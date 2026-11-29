@@ -63,21 +63,27 @@ export function wordsToday(documents: Item[], now: number, each?: Map<string, nu
   return total
 }
 
+/** Words pasted into the new document being written, before its first save gave it an id: where its count starts (`startedHere`). */
+let unsaved = 0
+
 /**
  * A document the writer has just started in the editor. It is first saved
  * only when they pause, so it would otherwise be first seen with its opening
- * words already in it; this counts it from nothing, for the day and for a
- * sprint under way. Overwrites, in case the count ran first.
+ * words already in it; this counts it from nothing, or from the words pasted
+ * into it before then (`pastedHere`), for the day and for a sprint under way.
+ * Overwrites, in case the count ran first.
  */
 export function startedHere(id: string, now = Date.now()) {
+  const from = unsaved
+  unsaved = 0
   const today = localDay(now)
   const stored = readJson<Day>(DAY_KEY, { day: '', base: {} })
   const day: Day = stored.day === today ? stored : { day: today, base: {} }
-  day.base[id] = 0
+  day.base[id] = from
   writeJson(DAY_KEY, day)
   const sprint = readJson<Running | null>(SPRINT_KEY, null)
   if (sprint) {
-    sprint.base[id] = 0
+    sprint.base[id] = from
     writeJson(SPRINT_KEY, sprint)
   }
   // The count usually runs the moment the save lands, before this does.
@@ -102,6 +108,66 @@ export function notWrittenHere(id: string, words: number, now = Date.now()) {
     writeJson(SPRINT_KEY, sprint)
   }
   recount.forEach((listener) => listener())
+}
+
+/**
+ * The words last cut in the editor, from which document (null for a new one,
+ * not saved yet), and what they read: pasted back anywhere, they were moved,
+ * not written or unwritten.
+ */
+let lastCut: { id: string | null; words: number; text: string } | null = null
+
+/** Words cut from a document in the editor, `id` null for a new one not saved yet, and what they read (`text`), for the paste that may put them back (`pastedHere`). */
+export function cutHere(id: string | null, words: number, text: string) {
+  lastCut = words > 0 ? { id, words, text } : null
+}
+
+/**
+ * What a paste left out of the day's count (`pastedHere`): `left` words of
+ * the document it went into, and, for one of what was cut from another, the
+ * words given back to that one (`from`).
+ */
+export type Pasted = { left: number; from: { id: string; moved: number } | null }
+
+/**
+ * Words pasted or dropped into a document in the editor (`id` null for a new
+ * one, not saved yet): written somewhere else, or already counted where they
+ * were cut from, so not today's writing (Docs/audit-2026-11-25.md M4). A
+ * paste of what was last cut (`text`, read as the cut's was) puts back as
+ * many words as were cut, in the count of the document they were cut from,
+ * so a passage moved within a document, or from one to another, leaves the
+ * day's count as it was; a paste of anything else gives nothing back. A drop
+ * (`dropped`) is from somewhere else, as a picture's words are: a move within
+ * the page is the editor's own, and moves no count. Says what it left out,
+ * for an undo to put back (`leftOut`).
+ */
+export function pastedHere(id: string | null, words: number, { text, dropped = false, now = Date.now() }: { text?: string; dropped?: boolean; now?: number } = {}): Pasted | null {
+  if (words <= 0) return null
+  const from = !dropped && lastCut?.text === text ? lastCut : null
+  const moved = from ? Math.min(from.words, words) : 0
+  const pasted = { left: from && from.id === id ? words - moved : words, from: from?.id && from.id !== id ? { id: from.id, moved } : null }
+  leftOut(id, pasted, true, now)
+  if (!dropped) lastCut = null
+  return pasted
+}
+
+/**
+ * A paste's words (`pastedHere`) left out of the day's count (`out`), as it
+ * goes in or is redone, or put back in it, as it's undone or they're taken
+ * out of the page; and the words it gave back to where they were cut from
+ * the same way round. `id`: the document they're in now, null for a new one
+ * not saved yet.
+ */
+export function leftOut(id: string | null, pasted: Pasted, out: boolean, now = Date.now()) {
+  const sign = out ? 1 : -1
+  if (pasted.from) notWrittenHere(pasted.from.id, -sign * pasted.from.moved, now)
+  if (id === null) unsaved += sign * pasted.left
+  else notWrittenHere(id, sign * pasted.left, now)
+}
+
+/** A new document begun in the editor: nothing pasted into one left unsaved before it is counted against this one. */
+export function draftBegun() {
+  unsaved = 0
 }
 
 /** Who's told when the count moves without the documents changing. */

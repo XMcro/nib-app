@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Where Nib opens, and where what's written next goes (Settings → Customize,
+ * Where Nib opens, and where what's written next goes (Settings → Writing,
  * Nib Plus): on Notes, on Pages, or on the document that was open when Nib
  * was last closed; with one folder showing, or everything; and a folder that
  * a new note or page goes into when no folder is showing. Kept on this

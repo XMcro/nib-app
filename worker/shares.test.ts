@@ -638,6 +638,22 @@ describe('a share to be read once, over the wire', () => {
     expect(used()).toBe(before)
   })
 
+  // A page on any site could post text/plain to it, which goes unasked, and use up the reader's tries for the day
+  // from the reader's own network (the audit of 2026-11-25).
+  it('can’t be asked for from a page on another site, which can only post text/plain unasked', async () => {
+    const { create, request, quotas } = server()
+    const token = 'T'.repeat(43)
+    await create({ once: true, reveal: await sha256(token) })
+    const reveal = (type: string, given = 'U'.repeat(43)) =>
+      request(`/v1/shares/${SLUG}/reveal`, { method: 'POST', headers: { 'Content-Type': type, 'CF-Connecting-IP': '203.0.113.7', Origin: 'https://evil.example' }, body: JSON.stringify({ token: given }) })
+    const statuses = []
+    for (let i = 0; i < REVEALS_PER_NETWORK_PER_DAY + 1; i++) statuses.push((await reveal('text/plain')).status)
+    expect(statuses).toEqual(Array(REVEALS_PER_NETWORK_PER_DAY + 1).fill(415))
+    expect((await reveal('text/plain; application/json', token)).status).toBe(415)
+    expect(quotas.size).toBe(0)
+    expect((await reveal('application/json', token)).status).toBe(200)
+  })
+
   it('counts nothing against anyone for a slug that isn’t a draft to be read once, or asks for no token', async () => {
     const { create, request, quotas } = server()
     const reveal = (slug: string) => request(`/v1/shares/${slug}/reveal`, { method: 'POST', headers: { 'CF-Connecting-IP': '203.0.113.7' }, body: JSON.stringify({ token: 'U'.repeat(43) }) })

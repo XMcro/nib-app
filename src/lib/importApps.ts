@@ -106,7 +106,7 @@ const INFLATE_STEP = 64 * 1024
 /** Past this many, files a zip held that Nib left out are summed up, not listed. */
 const MAX_LISTED = 10
 
-const NIB_BACKUP = 'This is a Nib backup. Use Restore from a backup in Settings instead.'
+const NIB_BACKUP = 'This is a Nib backup. Use Restore from a backup in Settings, under Sync & backup, instead.'
 const TOO_LARGE = '[picture not imported: too large]'
 const NOT_READ = '[picture not imported: not a format Nib reads]'
 

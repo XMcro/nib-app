@@ -81,3 +81,11 @@ describe('exportFilename', () => {
     expect(file).not.toContain(photo.slice(photo.indexOf(',') + 1))
   })
 })
+
+// As the rich exports do (documentExport): a picture Nib wouldn't show isn't written out either (the audit of 25 November, M3).
+it('leaves out a picture whose source Nib doesn’t take', () => {
+  const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Before ' }, { type: 'image', attrs: { src: 'javascript:alert(1)', alt: 'x' } }] }] }
+  const output = buildExport([{ ...item('note', 'a'), body }], [], AT)
+  expect(output).toContain('Before')
+  expect(output).not.toContain('javascript')
+})

@@ -7,6 +7,7 @@ import './index.css'
 import { db } from './db/db'
 import * as items from './db/items'
 import { localDay } from './lib/time'
+import { plainText } from './lib/text'
 
 /**
  * Side by side (components/BesidePane), in the Mac app: a second document
@@ -116,6 +117,9 @@ describe('Side by side', () => {
     expect(to.getText()).toBe('The Crossing\n\nThe ferry leaves at seven.Tides at seven')
     // Copied, not taken: the one beside is never changed.
     expect(from.getText()).toBe('Research notes\n\nTides at seven and nine.')
+    // And saved into the one being written, before the test is over: a save left waiting ran on into the next
+    // test's library, where the document had gone, and kept its words in a new one (lib/useOpenDocument).
+    await expect.poll(async () => (await db.items.toArray()).map((item) => plainText(item.body)), { timeout: 3000 }).toContain('The Crossing\nThe ferry leaves at seven.Tides at seven')
   })
 
   it('leaves the writing its own count and outline, in its own half', async () => {

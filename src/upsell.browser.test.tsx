@@ -287,6 +287,19 @@ describe('the free folders and categories', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Icon of Novel' })).toBeNull()
   })
 
+  // From a backup made by hand, or a device not the writer's: taken for a
+  // colour and an icon of Nib's, the icon was drawn, and the library opened on
+  // the error screen; given none, the picker showed neither chosen.
+  it('takes a colour and an icon named for what every object has as none', async () => {
+    state.active = true
+    replaceFolderSettings({ novel: { at: 1, color: 'constructor', icon: 'constructor' } })
+    await act(async () => void render(<App />))
+    await manage()
+    await userEvent.click(screen.getByRole('button', { name: 'Colour and icon of Novel' }))
+    expect(within(screen.getByRole('radiogroup', { name: 'Colour of Novel' })).getByRole('radio', { name: 'No colour' }).getAttribute('aria-checked')).toBe('true')
+    expect(within(screen.getByRole('radiogroup', { name: 'Icon of Novel' })).getByRole('radio', { name: 'Folder' }).getAttribute('aria-checked')).toBe('true')
+  })
+
   it('makes as many as asked with Plus', async () => {
     state.active = true
     await act(async () => void render(<App />))

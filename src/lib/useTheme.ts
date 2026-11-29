@@ -7,7 +7,7 @@ import { nativeApp } from './platform'
 import { applyTheme, effectiveTheme, isDark, NAMED, named, readTheme, WINTER, writeTheme, type Theme } from './theme'
 
 /** The theme and the look, put on the page; changing the theme; and the theme's rows in the palette. */
-export function useTheme(plusGate: { active: boolean; known: boolean }) {
+export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyles: readonly string[] = []) {
   const [theme, setTheme] = useState<Theme>(readTheme)
 
   // Lives here rather than in Settings: 'system' must keep tracking the OS
@@ -18,7 +18,7 @@ export function useTheme(plusGate: { active: boolean; known: boolean }) {
   // on <html> before the first paint, so a chosen size or font never shows
   // the default first.
   const look = useLook()
-  useEffect(() => setLookPlus(plusGate))
+  useEffect(() => setLookPlus(plusGate, keptStyles))
   useLayoutEffect(() => applyLook(look), [look])
   useEffect(() => {
     // The app's window takes the page's light or dark: on the Mac the title

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { render, screen, waitFor, cleanup } from '@testing-library/react'
+import { act, render, screen, waitFor, cleanup } from '@testing-library/react'
 import { Editor } from '@tiptap/core'
 import { nibExtensions } from './extensions'
 import { fold } from './fold'
@@ -43,6 +43,7 @@ const activeEntry = () =>
   screen.getAllByRole('button').find((button) => button.getAttribute('aria-current') === 'location')?.textContent
 
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   editor?.destroy()
   editor = undefined
@@ -117,6 +118,25 @@ describe('OutlineRail', () => {
     const last = editor!.view.dom.querySelector('h2')!
     // At the top, give or take the margin ProseMirror keeps; left to itself it would stop at the bottom.
     await waitFor(() => expect(Math.abs(last.getBoundingClientRect().top - scroller.getBoundingClientRect().top)).toBeLessThanOrEqual(6))
+  })
+
+  it('neither draws its entries again nor measures the headings for a key typed above them', async () => {
+    mount(`<p>Before them all.</p>${'<h2>A heading</h2><p>Under it.</p>'.repeat(30)}`)
+    // Once it has found where the reader is, as it does a frame on.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(activeEntry()).toBe('A heading')
+    const entries = screen.getAllByRole('button')
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    act(() => editor!.view.dispatch(editor!.state.tr.insertText('More. ', 1)))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(screen.getAllByRole('button').every((entry, i) => entry === entries[i])).toBe(true)
+    expect(measured.mock.contexts.filter((element) => element instanceof HTMLHeadingElement)).toHaveLength(0)
+    // A heading made is listed, as one renamed is.
+    act(() => editor!.commands.insertContentAt(0, '<h1>First of all</h1>'))
+    await waitFor(() => expect(screen.getAllByRole('button')[0].textContent).toBe('First of all'))
+    expect(screen.getAllByRole('button')).toHaveLength(31)
+    act(() => editor!.view.dispatch(editor!.state.tr.insertText(', and last', 13)))
+    await waitFor(() => expect(screen.getAllByRole('button')[0].textContent).toBe('First of all, and last'))
   })
 
   it('jumps to the heading you click', async () => {

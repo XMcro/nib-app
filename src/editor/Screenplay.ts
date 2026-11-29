@@ -3,6 +3,7 @@ import { Slice } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { asElement, fromFountain, isCue, nextElement, readLines, type Element, type Line, type Settable } from '../lib/fountain'
+import { IndexedSet, Parts } from './indexedSet'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -88,39 +89,6 @@ function marks(raw: string, element: Element): [number, number][] {
   return []
 }
 
-/** A set as ProseMirror makes one inside itself: its constructor isn't in the public types. */
-const Parts = DecorationSet as unknown as new (local: Decoration[], children: (number | DecorationSet)[]) => DecorationSet
-
-/**
- * The script's decorations, put together in one pass from the two parts
- * ProseMirror keeps a set as: those on the document's own children (`local`,
- * in order: each line's element), and, for each child with any inside it,
- * where the child starts and ends and a set of its own (`children`, in
- * order: a line's forcing marks).
- *
- * ProseMirror's own ways cost with the square of the script's length, on
- * every key, and a film script is 6,000 lines: `create` and `map` look each
- * line up from the top for each line's decoration (64 ms a key there), and
- * drawing asks `forChild` for every line, which reads through every `local`
- * for ones that reach inside the line (21 ms). None here does: a line's
- * element is on the line, and its marks are in its own set, so `forChild`
- * here is that set, looked up.
- *
- * Screenplay.test.ts holds every set made here to the one `create` makes of
- * the same decorations, part for part and child for child: if ProseMirror
- * ever keeps a set another way, that says so.
- */
-class ScriptSet extends Parts {
-  private readonly inside = new Map<number, DecorationSet>()
-  constructor(local: Decoration[], children: (number | DecorationSet)[]) {
-    super(local, children)
-    for (let i = 0; i < children.length; i += 3) this.inside.set(children[i] as number, children[i + 2] as DecorationSet)
-  }
-  override forChild(offset: number): DecorationSet {
-    return this.inside.get(offset) ?? DecorationSet.empty
-  }
-}
-
 /** A line's forcing marks shown faint, as a set of the line's own, by where they are in it: a script has only a few kinds. */
 const faintSets = new Map<string, DecorationSet>()
 
@@ -131,6 +99,10 @@ function read(state: EditorState, at: Writer): ScriptState {
   const lines = readLines(how === 'typing' ? raw.map((line, i) => (i === caret ? 'x' : line)) : raw)
   if (how === 'typing') lines[caret] = { ...lines[caret], text: '' }
   if (how === 'cue' && lines[caret].element === 'action') lines[caret] = { element: 'character', text: raw[caret].trim() }
+  // In one pass, as the two parts ProseMirror keeps a set as (./indexedSet):
+  // each line's element on the line (`local`), and its forcing marks in a set
+  // of its own (`children`). `create` would cost with the square of the
+  // script's length, on every key, and a film script is 6,000 lines.
   const local: Decoration[] = []
   const children: (number | DecorationSet)[] = []
   state.doc.forEach((node, offset, index) => {
@@ -146,7 +118,7 @@ function read(state: EditorState, at: Writer): ScriptState {
     if (!set) faintSets.set(key, (set = new Parts(faint.map(([from, to]) => Decoration.inline(from, to, { class: 'nib-sp-mark' })), [])))
     children.push(offset, offset + node.nodeSize, set)
   })
-  return { lines, caret, seen: how ? `${caret}:${how}` : '', decorations: local.length === 0 ? DecorationSet.empty : new ScriptSet(local, children), ...at }
+  return { lines, caret, seen: how ? `${caret}:${how}` : '', decorations: local.length === 0 ? DecorationSet.empty : new IndexedSet(local, children), ...at }
 }
 
 /**

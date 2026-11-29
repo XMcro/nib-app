@@ -267,7 +267,7 @@ describe('what the privacy policy promises', () => {
     }
     expect(read('src/components/PasswordDialog.tsx')).toContain('on this device, and doesn’t keep it.')
     const settings = read('src/components/Settings.tsx')
-    const line = /Markdown, a Word document, a Fountain or Final Draft screenplay, or an export from ([^<]+)</.exec(settings)?.[1] ?? ''
+    const line = /Markdown, a Word document, a Fountain or Final Draft screenplay, or an export from ([^<"]+)[<"]/.exec(settings)?.[1] ?? ''
     expect(line.split(/, | or /)).toEqual(['Simplenote', 'Bear', 'Evernote', 'Notesnook', 'Obsidian', 'Apple Notes', 'Google Keep', 'Joplin', 'UpNote', 'Zoho Notebook', 'FuseBase', 'ColorNote'])
     // Each is one the importer has words for.
     const importer = read('src/lib/importApps.ts')

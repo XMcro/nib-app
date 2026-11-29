@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import type { Sync } from '../sync'
 import { Settings } from './Settings'
 
-/** The room full-quality pictures take, said under Advanced (Settings `FilesLine`): on this device, and on the server with sync on. Each number is kept on a line with its unit (a no-break space), as a phone showed it needs. */
+/** The room full-quality pictures take, said in Sync & backup (Settings `FilesLine`): on this device, and on the server with sync on. Each number is kept on a line with its unit (a no-break space), as a phone showed it needs. */
 
 const device = vi.hoisted(() => ({ files: [] as { id: string; size: number }[] }))
 vi.mock('../lib/files', () => ({ listFiles: async () => device.files }))
@@ -31,7 +31,7 @@ const sync = (room: Awaited<ReturnType<Sync['filesRoom']>>, code: string | null 
 async function advanced(with_: Sync, onAttachments?: () => void) {
   const noop = vi.fn()
   render(<Settings theme="system" canExportCurrent goal={0} subscription={{ active: false }} plus={false} sync={with_} openTo={{ view: 'main', at: 1 }} onThemeChange={noop} onExport={noop} onExportCurrent={noop} onExportCurrentAs={noop} onGoalChange={noop} onImport={noop} onBackup={noop} onRestore={noop} onPlusChange={noop} onAttachments={onAttachments} />)
-  await userEvent.click(screen.getByRole('button', { name: /Advanced/ }))
+  await userEvent.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
 }
 const line = () => screen.queryByText(/^Full-quality pictures and attachments take/)
 

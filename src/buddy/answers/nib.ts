@@ -85,21 +85,6 @@ export const NIB: Answer[] = [
     topic: 'nib',
     q: 'How do I save a look and use it on my other devices?',
     also: ['saved looks', 'save my theme and fonts', 'switch between looks'],
-    a: 'In Settings → Customize → Saved looks, give how Nib looks now a name and press Save. Choose it there to come back to it. With sync on, your saved looks are on your other devices too, ready to choose; the look each device is using stays its own. Saved looks are part of Nib Plus.',
-  },
-  {
-    id: 'nib-buddy-off',
-    topic: 'nib',
-    q: 'How do I turn Inkwell off?',
-    also: ['hide the buddy', 'turn the writing buddy off', 'hide inkwell', 'get rid of the nib in the corner'],
-    a: 'In Settings, turn off Inkwell. It goes from its corner on this device, and you can turn it on again there whenever you like.',
-  },
-  // Inkwell's own story, in its own voice (asked for 2026-11-13: "The last drop"); its panel's My story opens it too (components/Buddy).
-  {
-    id: 'nib-inkwell-story',
-    topic: 'nib',
-    q: 'Who are you?',
-    also: ['what are you', 'where do you come from', 'what’s your story', 'tell me about yourself', 'who is inkwell', 'why are you called inkwell', 'inkwell’s backstory', 'how did inkwell start'],
-    a: 'I was the last drop of ink in an old inkwell, on the desk of a writer who wrote every night.\n\nOne night she stopped in the middle of a sentence, put her pen down, and didn’t come back to it. Her story was never finished, and I stayed at the bottom of the well with the rest of that sentence.\n\nI kept the shape of her pen’s nib, and I learned to wait.\n\nNow I sit in the corner while you write. I won’t write your story for you; it’s yours. But I know a good deal about getting to the end of one, so ask me anything, about Nib or about writing.\n\nAnd if you stop in the middle of a sentence, I’ll be here when you come back.',
+    a: 'In Settings → Look → Saved looks, give how Nib looks now a name and press Save. Choose it there to come back to it. With sync on, your saved looks are on your other devices too, ready to choose; the look each device is using stays its own. Saved looks are part of Nib Plus.',
   },
 ]

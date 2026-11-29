@@ -38,7 +38,9 @@ const here = () => [...device.files.keys()]
 let stored: Map<string, string>
 
 beforeEach(async () => {
-  await Promise.all([db.items.clear(), db.revisions.clear()])
+  await Promise.all([db.items.clear(), db.revisions.clear(), db.syncMeta.clear()])
+  // In step with its library: sync has fetched everything from it since its state was last cleared (sync/files `nameFiles`).
+  await db.syncMeta.put({ k: 'named', v: 1 })
   device.files.clear()
   stored = new Map()
   vi.stubGlobal('localStorage', { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v), removeItem: (k: string) => stored.delete(k) })
@@ -120,6 +122,25 @@ describe('clearing the files nothing uses', () => {
     expect(here()).toEqual([full.id])
     await sweepFiles(START + 2 * DAY)
     expect(here()).toEqual([])
+  })
+
+  // Seen in the audit of 25 November: an older backup restored, and no sync for a day, and the look took off the server
+  // the files that newer documents, on the server and the other devices, still named.
+  it('takes nothing off the server after a backup is restored, till sync has fetched everything from it again', async () => {
+    const full = original()
+    await items.create('note', pictured('Newer than the backup', full))
+    await items.replaceAll([], [])
+    // And a look since, cut off part way: what it fetched says nothing of what's still to come.
+    await db.syncMeta.put({ k: 'cursor', v: 2 })
+    await sweepFiles(START)
+    await sweepFiles(START + DAY)
+    expect(filesGone()).toEqual([])
+    // Fetched again, and still named by nothing: then it goes.
+    await db.syncMeta.put({ k: 'named', v: START + 2 * DAY })
+    original()
+    await sweepFiles(START + 2 * DAY)
+    await sweepFiles(START + 3 * DAY)
+    expect(filesGone()).toHaveLength(1)
   })
 
   it('goes on looking whatever the device’s storage holds where its list was', async () => {

@@ -49,7 +49,7 @@ export function FeedbackOffer({ gift, onSend, onLater }: { gift: boolean; onSend
   return (
     <Card title="What should Nib do next?" onDismiss={onLater}>
       <p className="mt-2 text-[12px] leading-[1.5] text-muted">
-        {gift ? 'Tell us what you’d like to see in Nib, and get 2 weeks of Nib Plus for free: everything but sync.' : 'Tell us what you’d like to see in Nib. We read every message.'} You’ll always find it in Settings, under Send feedback.
+        {gift ? 'Tell us what you’d like to see in Nib, and get 2 weeks of Nib Plus for free: everything but sync.' : 'Tell us what you’d like to see in Nib. We read every message.'} You’ll always find it in Settings, under Help & about.
       </p>
       <div className="mt-3 flex items-center justify-end gap-4">
         <button onClick={onLater} className={quiet}>
@@ -63,7 +63,7 @@ export function FeedbackOffer({ gift, onSend, onLater }: { gift: boolean; onSend
   )
 }
 
-/** Settings → Send feedback, Commands, or the offer. `subscribed`: Plus already, so nothing to give. */
+/** Settings → Help & about → Send feedback, Commands, or the offer. `subscribed`: Plus already, so nothing to give. */
 export function FeedbackDialog({ subscribed, onGift, onClose }: { subscribed: boolean; onGift: () => number | null; onClose: () => void }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)

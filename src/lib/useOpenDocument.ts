@@ -12,6 +12,7 @@ import { filterBodyImages } from './image'
 import { COPY_KEPT, type Notice } from './notices'
 import { aboutToType, caretInText } from './quiet'
 import { createSaveQueue } from './saveQueue'
+import { written, type Typed } from './typed'
 import { countWords } from './stats'
 import { plainText } from './text'
 import * as vault from './vault'
@@ -32,6 +33,15 @@ const editorKey = {
 /** Everything locked, trash included: the vault's passcode proves against these, and changing it reseals them all. */
 async function lockedItems() {
   return (await items.listAll()).flatMap((item) => (item.vault ? [{ id: item.id, vault: item.vault }] : []))
+}
+
+/**
+ * The seals copies of locked notes wait under (items.sealCopies), bound to the
+ * note each came from. The vault opens with their passcode too: after a change
+ * of passcode, an edit kept as a copy under the one before opened with neither.
+ */
+async function waitingSeals() {
+  return (await items.listAll()).flatMap((item) => (item.unsealed && 'vault' in item.unsealed ? [{ id: item.unsealed.from, vault: item.unsealed.vault, copy: true as const }] : []))
 }
 
 /**
@@ -100,7 +110,10 @@ export function useOpenDocument({
   // A draft begun as a screenplay (lib/fountain) is made one at its first save.
   const screenplayDraft = useRef(false)
   const [draftScreenplay, setDraftScreenplay] = useState(false)
-  const pending = useRef<JSONContent | null>(null)
+  // What's typed, waiting for the save: written out then (lib/typed).
+  const pending = useRef<Typed | null>(null)
+  // The document just left, for what its editor says before React has drawn the next one in its place.
+  const leaving = useRef<{ key: string; id: string; version: number | undefined; wasLocked: boolean; kind: Kind } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const drafts = useRef(0)
   // The document a draft's first save created. A save queued before that one
@@ -115,6 +128,8 @@ export function useOpenDocument({
   // another device, by id, with the version the save was refused at, kept
   // until the new passcode is given (see keepLocked).
   const lockedElsewhere = useRef(new Map<string, { kind: Kind; body: JSONContent; version?: number; copy: string }>())
+  // The document what's typed into one deleted for good elsewhere is kept in, by the id of the one deleted (see keepLocked).
+  const purgedKept = useRef(new Map<string, string>())
   // Counts selections, so one still opening (a locked document takes a while)
   // when a later one has started knows to drop what it found.
   const selections = useRef(0)
@@ -167,13 +182,14 @@ export function useOpenDocument({
   // can wait for it. The queue never rejects, so ignoring the result is safe.
   function flush(): Promise<void> {
     clearTimeout(timer.current)
-    const body = pending.current
+    const typed = pending.current
     // Not Promise.resolve(): with nothing pending there may still be a write in
     // flight on the queue — a blur enqueues one and clears `pending` — and
     // `await flush()` is what export, the only backup this app has, relies on
     // to be reading the newest text. Join the queue rather than skipping it.
-    if (!body) return enqueue.current(async () => {})
+    if (!typed) return enqueue.current(async () => {})
     pending.current = null
+    const body = written(typed)
 
     const id = idRef.current
     const writeKind = kindRef.current
@@ -207,7 +223,7 @@ export function useOpenDocument({
         const from = own && expected !== undefined && expected >= own.first && expected < own.last ? own.last : expected
         const next = await items
           .update(target, body, { expectedVersion: from, wasLocked })
-          .catch((error: unknown) => keepLocked(error, target, writeKind, body))
+          .catch((error: unknown) => keepLocked(error, target, writeKind, body, wasLocked))
         if (next === null) return
         if (from !== undefined) ownSaves.current = { id: target, first: own && from === own.last ? own.first : from, last: next }
         // Guarded for the same reason: a write resolving after the user has
@@ -237,12 +253,40 @@ export function useOpenDocument({
    * unlocked, into a document locked since: the lock wins, as in sync, and the
    * text becomes a separate locked note. Text opened locked, after the vault's
    * passcode changed: kept here until the new one is given (answerVault).
+   * `wasLocked`: the text was opened locked.
    */
-  async function keepLocked(error: unknown, id: string, kind: Kind, body: JSONContent): Promise<null> {
+  async function keepLocked(error: unknown, id: string, kind: Kind, body: JSONContent, wasLocked: boolean): Promise<null> {
+    if (error instanceof items.Purged) {
+      // Deleted for good elsewhere, on another device or in another window, while it was open here: every save was
+      // refused, and the words were on the screen alone. Kept in a document of their own: a new one, which is the one
+      // on screen from now on, as a draft becomes one at its first save; or, opened locked, a separate locked note,
+      // one copy of the latest words, as below for a passcode changed elsewhere.
+      const into = purgedKept.current.get(id)
+      if (wasLocked) {
+        purgedKept.current.set(id, await items.addCopy(kind, { body }))
+        if (into) await items.purge(into)
+        await items.sealCopiesIfOpen()
+      } else if (into) {
+        // Another save of it refused, queued before the first was: into the same one, not a second.
+        const version = await items.update(into, body)
+        if (idRef.current === into) versionRef.current = version
+      } else {
+        const made = crypto.randomUUID()
+        purgedKept.current.set(id, made)
+        // Before it's written: what's typed meanwhile is saved to it, after it, on this queue.
+        if (idRef.current === id) {
+          setId(made)
+          versionRef.current = 1
+        }
+        await items.create(kind, body, { id: made, ...filingRef.current })
+      }
+      setNotice(`This note was deleted for good elsewhere. What you typed is kept as ${wasLocked ? 'a separate locked note' : 'a new note'}.`)
+      return null
+    }
     if (error instanceof items.LockedElsewhere) {
       // What was typed since this save was queued goes with it.
       if (idRef.current === id && pending.current) {
-        body = pending.current
+        body = written(pending.current)
         pending.current = null
         clearTimeout(timer.current)
       }
@@ -334,7 +378,15 @@ export function useOpenDocument({
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
 
-  function handleChange(body: JSONContent) {
+  /**
+   * The editor's text, as it changes. `key` is the key its editor was made
+   * under: one other than the open document's is from the editor of the one
+   * just left, still on the page until React draws the next. A link opening
+   * a document (a widget, a Shortcut) moves which is open at once, and a
+   * keystroke or an inbox capture in that moment went into the new one.
+   */
+  function handleChange(body: Typed, key?: string) {
+    if (key !== undefined && key !== keyRef.current) return saveLeft(key, body)
     pending.current = body
     clearTimeout(timer.current)
     timer.current = setTimeout(() => latest.current.flush(), SAVE_DELAY)
@@ -360,12 +412,25 @@ export function useOpenDocument({
       // A search result may live in the other tab; follow it there.
       if (item.kind !== kindRef.current) setOpenKind(item.kind)
       if (id !== idRef.current) leave()
+      const was = idRef.current
+      leaving.current = was === null ? null : { key: keyRef.current, id: was, version: versionRef.current ?? undefined, wasLocked: seededLocked.current, kind: kindRef.current }
       setId(id)
       seat(item, readable)
     } catch (error) {
       console.error('Nib: could not open item', error)
       setSaveFailed(true)
     }
+  }
+
+  /** What the editor of the document just left said after it was left: saved to that document, after what's queued for it. */
+  function saveLeft(key: string, typed: Typed) {
+    const left = leaving.current
+    if (left?.key !== key) return console.warn('Nib: words from an editor already gone, not saved', key)
+    const body = written(typed)
+    void enqueue.current(async () => {
+      const next = await items.update(left.id, body, { expectedVersion: left.version, wasLocked: left.wasLocked }).catch((error: unknown) => keepLocked(error, left.id, left.kind, body, left.wasLocked))
+      if (next !== null) left.version = next
+    })
   }
 
   /**
@@ -456,6 +521,8 @@ export function useOpenDocument({
             seededLocked.current = false
             versionRef.current = item.version
           }
+          // The passcode was changed on another device, and the vault here is open to the one before (lib/vault `sealingSalt`): the new one is asked for, as with the vault shut.
+          if (error instanceof vault.VaultError) return setVaultAsk({ mode: 'open', then: 'lock' })
           throw error
         }
         // Hidden by the lock, not unwritten: today's count keeps them.
@@ -495,6 +562,9 @@ export function useOpenDocument({
   async function answerVault(passcode: string) {
     const ask = vaultAsk!
     if (ask.mode === 'change') {
+      // Copies sealed now, under their own ids, are changed with the rest; one whose passcode isn't open would be stranded.
+      await items.sealCopies()
+      if ((await waitingSeals()).length) throw new vault.VaultError('A copy of a locked note is under an earlier passcode. Open the vault with that passcode too, then change it.')
       await afresh(async () => {
         const locked = await lockedItems()
         const { sealed, adopt } = await vault.changePasscode(passcode, locked)
@@ -504,7 +574,7 @@ export function useOpenDocument({
       setNotice('The vault’s passcode is changed.')
       return
     }
-    await vault.openVault(passcode, await lockedItems())
+    const { old } = await vault.openVault(passcode, [...(await lockedItems()), ...(await waitingSeals())])
     const kept = [...lockedElsewhere.current]
     lockedElsewhere.current.clear()
     for (const [id, { kind, body, version, copy }] of kept) {
@@ -515,7 +585,7 @@ export function useOpenDocument({
           setNotice('This note changed again on another device. What you typed is kept as a separate locked note.')
           return
         }
-        const next = await items.update(id, body, { expectedVersion: version }).catch((error: unknown) => keepLocked(error, id, kind, body))
+        const next = await items.update(id, body, { expectedVersion: version }).catch((error: unknown) => keepLocked(error, id, kind, body, true))
         // Saved, or kept again, as a copy of its own: this one is spent.
         await items.purge(copy)
         if (next !== null && idRef.current === id) versionRef.current = next
@@ -523,11 +593,28 @@ export function useOpenDocument({
     }
     // After, so a copy just spent isn't sealed, and sent, first.
     await guarded(() => items.sealCopies())
+    // Made before Argon2id, a vault stayed on PBKDF2 for good: now its passcode is known, it's resealed with it (lib/vault `toArgon2id`).
+    if (old) {
+      await guarded(() =>
+        afresh(async () => {
+          const locked = await lockedItems()
+          const moved = await vault.toArgon2id(passcode, locked)
+          if (!moved) return
+          await items.reseal(moved.sealed, locked, { moved: false })
+          moved.adopt()
+        }),
+      )
+    }
     if (ask.then === 'lock') await lockCurrent()
     if (idRef.current && sealedOpen === idRef.current) await select(idRef.current)
-    // Set before passcodes were asked to be longer and more than digits
-    // (vault checkPasscode), it still opens the vault.
-    if (vault.checkPasscode(passcode)) {
+    // What was typed into a locked note before its passcode changed on another device opens only with the
+    // passcode it was typed under: asked for, or the writer, given the new one, would never know to (the audit of 25 November, H2).
+    // And it's sealed again only under the new one (items `sealCopies`): given the one before, the new one is asked for.
+    if ((await waitingSeals()).length) {
+      setNotice({ text: 'What you typed in a locked note before its passcode changed waits for the earlier passcode and the new one. Open the vault with the other one too to keep it.', action: { label: 'Open the vault', run: () => setVaultAsk({ mode: 'open', then: 'none' }) } })
+    } else if (vault.checkPasscode(passcode)) {
+      // Set before passcodes were asked to be longer and more than digits
+      // (vault checkPasscode), it still opens the vault.
       setNotice('The vault’s passcode could be guessed from a copy of your library. Change it from the palette.')
     }
   }
@@ -610,7 +697,8 @@ export function useOpenDocument({
     // Another document opened during these writes: this one is restored, and
     // what's on screen, with its version, stays that one's.
     if (idRef.current === id) versionRef.current = version
-    await revisionStore.record(id, next, { force: true, now: at + 1 })
+    // As the version the restore made: the next save folds into it, as into any save's (db/revisions `record`).
+    await revisionStore.record(id, next, { force: true, now: at + 1, version })
     if (idRef.current === id) showAnew(next)
   }
 
@@ -678,6 +766,8 @@ export function useOpenDocument({
     currentId: () => idRef.current,
     /** Likewise: a tab just changed hasn't rendered yet. */
     currentKind: () => kindRef.current,
+    /** And the key the open document's editor is made under: until React draws again, the editor on the page can be the last one's. */
+    currentKey: () => keyRef.current,
     /** A draft with nothing written in it is all that's open: what the tabs kept on this device can take the place of. */
     idle: () => idRef.current === null && pending.current === null,
     keptAs,

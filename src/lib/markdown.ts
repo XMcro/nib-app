@@ -77,8 +77,8 @@ function block(node: JSONContent, depth = 0): string {
       // Its name, and that it isn't here: Markdown has no way to hold a file.
       return `*${escapeText(attachedName(node))}* (${NOT_INCLUDED})`
     case 'mathBlock':
-      // As Pandoc, Obsidian and GitHub write one: its LaTeX as it is, between dollars on lines of their own.
-      return ['$$', texOf(node), '$$'].join('\n')
+      // As Pandoc, Obsidian and GitHub write one: its LaTeX (texOut), between dollars on lines of their own.
+      return ['$$', texOut(node), '$$'].join('\n')
     case 'callout':
       // GitHub's and Obsidian's alert, its `-` Obsidian's for folded.
       return [`[!${(asCalloutKind(node.attrs?.kind) ?? 'note').toUpperCase()}]${node.attrs?.collapsed === true ? '-' : ''}`, ...children(node, depth).split('\n')].map((line) => `> ${line}`).join('\n')
@@ -179,8 +179,8 @@ function inline(node: JSONContent, hardBreak = '  \n'): string {
       // an empty string.
       // A link to another note, as Bear and Obsidian write one, by what it is called now.
       if (child.type === 'noteLink') return `[[${escapeText(wikiTarget(child))}]]`
-      // A formula, its LaTeX as it is: escaped, its backslashes would be doubled.
-      if (child.type === 'mathInline') return `$${texOf(child)}$`
+      // A formula, its LaTeX (texOut): escaped as text is, its backslashes would be doubled.
+      if (child.type === 'mathInline') return `$${texOut(child)}$`
       if (child.type === 'image') {
         const alt = escapeText(String(child.attrs?.alt ?? ''))
         return `![${alt}](${encodeHref(String(child.attrs?.src ?? ''))})`
@@ -202,6 +202,17 @@ function inline(node: JSONContent, hardBreak = '  \n'): string {
 
 /** A formula's LaTeX: the node's own text. */
 const texOf = (node: JSONContent) => (node.content ?? []).map((child) => child.text ?? '').join('')
+
+/**
+ * A formula's LaTeX as written out, with a space after any `<` that would
+ * open an HTML tag (one straight before a letter, `/`, `!` or `?`): LaTeX
+ * reads a formula the same with it, and HTML reads no tag. As it was, a
+ * formula from an imported page, a capture or an inbox post that held
+ * `<img onerror=...>` was live HTML in the .md, in every app that shows the
+ * HTML in Markdown (the audit of 25 November, M3). Chemistry's `<=>` and
+ * `<-`, and `x < y`, are no tag, and go as they are.
+ */
+const texOut = (node: JSONContent) => texOf(node).replace(/<(?=[A-Za-z/!?])/g, '< ')
 
 /**
  * Written as HTML rather than as a marker, because `Footnote.parseHTML` already

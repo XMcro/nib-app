@@ -1,0 +1,550 @@
+/* Styles (Nib Plus, lib/look STYLES): the shape of things, where the theme is
+   their colour, so any style goes with any theme. Each is drawn only under its
+   own :root[data-style], so Plain, the default and Nib as it always was, has
+   no rule here at all. What's written keeps its fonts (Customize) in every
+   style.
+
+   Outside Tailwind's layers, so a style's rule wins over a utility class. */
+
+/* A page in the default Sans stays in Inter while a style letters Nib's own
+   words in something else; a screenplay keeps its Courier, and a font chosen
+   in Settings → Writing has its own rule. */
+:root[data-style]:not([data-pages-font]) .nib-editor-page:not(.nib-screenplay) {
+  font-family: var(--font-sans);
+}
+
+/* A field being typed in still says so where a style has drawn its edge. */
+:root[data-style] :is(input, textarea).border:focus {
+  border-color: var(--color-accent);
+}
+
+/* Notebook: ruled paper with a margin line, handwritten headings, and buttons
+   like strips of tape. */
+:root[data-style='notebook'] {
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+}
+
+:root[data-style='notebook'] .nib-library {
+  background-image:
+    linear-gradient(to right, transparent 11px, color-mix(in srgb, #d4573b 55%, transparent) 11px 12px, transparent 12px),
+    repeating-linear-gradient(to bottom, transparent 0 27px, color-mix(in srgb, var(--color-accent) 16%, transparent) 27px 28px);
+}
+
+:root[data-style='notebook'] .font-semibold {
+  font-family: 'Caveat', cursive;
+  font-weight: 600;
+  font-size-adjust: 0.5;
+}
+
+:root[data-style='notebook'] .nib-card > button:first-child,
+:root[data-style='notebook'] [role='dialog'].border {
+  border-radius: 2px 12px 12px 2px;
+  background-image: linear-gradient(to right, transparent 9px, color-mix(in srgb, #d4573b 55%, transparent) 9px 10px, transparent 10px);
+}
+
+:root[data-style='notebook'] button.bg-ink {
+  background-color: var(--color-highlight);
+  color: var(--color-ink);
+  rotate: -1deg;
+}
+
+/* Typewriter: everything typed, square, with carbon-copy cards. */
+:root[data-style='typewriter'] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
+:root[data-style='typewriter'] body {
+  font-family: var(--font-mono);
+}
+
+:root[data-style='typewriter'] .font-semibold {
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+:root[data-style='typewriter'] .border.border-line {
+  border-color: color-mix(in srgb, var(--color-ink) 55%, transparent);
+}
+
+:root[data-style='typewriter'] .nib-card > button:first-child {
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--color-ink) 15%, transparent);
+}
+
+:root[data-style='typewriter'] [role='dialog'].border {
+  border-style: double;
+  border-width: 4px;
+}
+
+:root[data-style='typewriter'] [role='switch'],
+:root[data-style='typewriter'] [role='switch'] > span {
+  border-radius: 0;
+}
+
+/* Letterpress: a book's serif in small capitals, and a printer's frame inside
+   each card and sheet. */
+:root[data-style='letterpress'] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
+:root[data-style='letterpress'] body {
+  font-family: var(--nib-serif);
+}
+
+:root[data-style='letterpress'] .font-semibold {
+  font-weight: 500;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.04em;
+}
+
+:root[data-style='letterpress'] .nib-card::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1px solid var(--color-line);
+  pointer-events: none;
+}
+
+:root[data-style='letterpress'] .nib-card .line-clamp-3 {
+  font-style: italic;
+}
+
+:root[data-style='letterpress'] [role='dialog'].border {
+  box-shadow:
+    inset 0 0 0 5px var(--color-paper),
+    inset 0 0 0 6px var(--color-line);
+}
+
+:root[data-style='letterpress'] button.bg-ink {
+  font-variant-caps: small-caps;
+  letter-spacing: 0.06em;
+}
+
+/* Bold: square corners, thick ink lines and hard shadows. */
+:root[data-style='bold'] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
+:root[data-style='bold'] .border {
+  border-width: 2px;
+}
+
+:root[data-style='bold'] .border.border-line {
+  border-color: var(--color-ink);
+}
+
+:root[data-style='bold'] .font-semibold {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+:root[data-style='bold'] [role='switch'],
+:root[data-style='bold'] [role='switch'] > span {
+  border-radius: 0;
+}
+
+/* A box's shadow is set off by its own width, and a button pressed goes down into it. */
+:root[data-style='bold'] [role='dialog'].border {
+  box-shadow: 6px 6px 0 var(--color-ink);
+}
+
+:root[data-style='bold'] button.border:not(:disabled) {
+  box-shadow: 2px 2px 0 var(--color-ink);
+  transition:
+    translate calc(80ms * var(--m)) ease,
+    box-shadow calc(80ms * var(--m)) ease;
+}
+
+:root[data-style='bold'] button.border:not(:disabled):active {
+  translate: 2px 2px;
+  box-shadow: none;
+}
+
+/* A library card stands on its shadow, rises off it under a pointer, and is pressed down onto it. */
+:root[data-style='bold'] .nib-card > button:first-child {
+  box-shadow: 4px 4px 0 var(--color-ink);
+  translate: none;
+}
+
+@media (hover: hover) {
+  :root[data-style='bold'] .nib-card:hover {
+    transform: translate(-2px, -2px);
+  }
+
+  :root[data-style='bold'] .nib-card:hover > button:first-child {
+    box-shadow: 6px 6px 0 var(--color-ink);
+  }
+}
+
+:root[data-style='bold'] .nib-card:has(> button:first-child:active) {
+  transform: translate(3px, 3px);
+}
+
+:root[data-style='bold'] .nib-card > button:first-child:active {
+  box-shadow: 1px 1px 0 var(--color-ink);
+}
+
+/* Sketch: lines drawn by hand, a little crooked, and handwritten headings. */
+:root[data-style='sketch'] .font-semibold {
+  font-family: 'Caveat', cursive;
+  font-weight: 600;
+  font-size-adjust: 0.5;
+}
+
+:root[data-style='sketch'] .border.border-line {
+  border-color: var(--color-ink);
+  border-width: 1.5px;
+  border-radius: 255px 15px 225px 15px / 15px 225px 15px 255px;
+}
+
+:root[data-style='sketch'] .nib-card:nth-child(odd) {
+  rotate: -0.5deg;
+}
+
+:root[data-style='sketch'] .nib-card:nth-child(even) {
+  rotate: 0.5deg;
+}
+
+:root[data-style='sketch'] button.bg-ink {
+  background-color: var(--color-highlight);
+  color: var(--color-ink);
+  border-radius: 15px 225px 15px 255px / 255px 15px 225px 15px;
+}
+
+/* Soft: round and padded, lifted on soft shadows rather than drawn round. */
+:root[data-style='soft'] {
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-2xl: 28px;
+}
+
+:root[data-style='soft'] .font-semibold {
+  font-weight: 700;
+}
+
+:root[data-style='soft'] .nib-card > button:first-child.border-line {
+  border-color: transparent;
+}
+
+:root[data-style='soft'] .nib-card > button:first-child {
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--color-ink) 9%, transparent);
+}
+
+:root[data-style='soft'] [role='dialog'].border {
+  border-color: transparent;
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--color-ink) 18%, transparent);
+}
+
+:root[data-style='soft'] button.bg-ink {
+  border-radius: 999px;
+}
+
+/* Glass: frosted panes over a wash of the theme's colours. The blur is only
+   on sheets, one at a time: on every card it would slow the library down. A
+   sheet reads without it too, where a web view doesn't draw it. */
+:root[data-style='glass'] {
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+}
+
+:root[data-style='glass'] .nib-library {
+  background-image:
+    radial-gradient(circle at 15% 8%, color-mix(in srgb, var(--color-accent) 38%, transparent), transparent 45%),
+    radial-gradient(circle at 88% 88%, color-mix(in srgb, var(--color-highlight) 90%, transparent), transparent 45%),
+    radial-gradient(circle at 70% 30%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 55%);
+}
+
+:root[data-style='glass'] .nib-card > button:first-child.bg-paper {
+  background-color: color-mix(in srgb, var(--color-paper) 55%, transparent);
+}
+
+:root[data-style='glass'] .nib-card > button:first-child.border-line {
+  border-color: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+
+:root[data-style='glass'] [role='dialog'].bg-paper {
+  background-color: color-mix(in srgb, var(--color-paper) 88%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+
+:root[data-style='glass'] button.bg-ink {
+  background-color: var(--color-accent);
+  color: var(--color-paper);
+}
+
+/* Blueprint: graph paper, dashed lines, crop marks, and labels in capitals. */
+:root[data-style='blueprint'] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
+:root[data-style='blueprint'] .nib-library {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--color-accent) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(color-mix(in srgb, var(--color-accent) 8%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 8%, transparent) 1px, transparent 1px);
+  background-size:
+    60px 60px,
+    60px 60px,
+    12px 12px,
+    12px 12px;
+}
+
+:root[data-style='blueprint'] .border.border-line {
+  border-style: dashed;
+  border-color: var(--color-accent);
+}
+
+:root[data-style='blueprint'] .font-semibold {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+:root[data-style='blueprint'] .nib-card::before,
+:root[data-style='blueprint'] .nib-card::after {
+  content: '';
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid var(--color-accent);
+  pointer-events: none;
+}
+
+:root[data-style='blueprint'] .nib-card::before {
+  top: -5px;
+  left: -5px;
+  border-top-width: 1.5px;
+  border-left-width: 1.5px;
+}
+
+:root[data-style='blueprint'] .nib-card::after {
+  right: -5px;
+  bottom: -5px;
+  border-right-width: 1.5px;
+  border-bottom-width: 1.5px;
+}
+
+:root[data-style='blueprint'] button.bg-ink {
+  background-color: var(--color-accent);
+  color: var(--color-paper);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Deco: cut corners, double rules in the accent, and 1920s capitals. */
+:root[data-style='deco'] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
+:root[data-style='deco'] .font-semibold {
+  font-family: 'Poiret One', sans-serif;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  -webkit-text-stroke: 0.3px currentColor;
+}
+
+:root[data-style='deco'] .nib-card > button:first-child {
+  border-top: 3px double var(--color-accent);
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+}
+
+:root[data-style='deco'] [role='dialog'].border {
+  border-color: var(--color-accent);
+  box-shadow:
+    inset 0 0 0 4px var(--color-paper),
+    inset 0 0 0 5px var(--color-accent);
+}
+
+:root[data-style='deco'] button.bg-ink {
+  background-color: var(--color-accent);
+  color: var(--color-paper);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+/* Scrapbook: kraft paper, cards stuck down with washi tape, their bottoms torn
+   off, and buttons in label tape. */
+:root[data-style='scrapbook'] {
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+}
+
+:root[data-style='scrapbook'] .nib-library {
+  background-color: color-mix(in srgb, #b8935a 26%, var(--color-shell));
+  background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 9%, transparent) 1px, transparent 1.4px);
+  background-size: 9px 9px;
+}
+
+:root[data-style='scrapbook'] .nib-card > button:first-child {
+  border-color: transparent;
+  padding-top: 22px;
+  padding-bottom: 20px;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 10px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 10px 100%;
+}
+
+:root[data-style='scrapbook'] .nib-card:nth-child(odd) {
+  rotate: -0.8deg;
+}
+
+:root[data-style='scrapbook'] .nib-card:nth-child(even) {
+  rotate: 0.9deg;
+}
+
+:root[data-style='scrapbook'] .nib-card::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  left: calc(50% - 34px);
+  width: 68px;
+  height: 18px;
+  background: color-mix(in srgb, var(--color-accent) 42%, transparent);
+  rotate: -3deg;
+  pointer-events: none;
+}
+
+:root[data-style='scrapbook'] .nib-card:nth-child(3n + 2)::before {
+  left: auto;
+  right: 22px;
+  background: color-mix(in srgb, var(--color-highlight) 92%, transparent);
+  rotate: 4deg;
+}
+
+:root[data-style='scrapbook'] button.bg-ink {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* Index card: a library catalogue's cards, ruled in blue under a red line,
+   punched at the foot, typed titles, and labels in brass. */
+:root[data-style='index'] {
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-2xl: 3px;
+}
+
+:root[data-style='index'] .nib-card > button:first-child.bg-paper {
+  background-image:
+    linear-gradient(var(--color-paper) 0 41px, color-mix(in srgb, #d4573b 80%, transparent) 41px 42.5px, transparent 42.5px),
+    repeating-linear-gradient(transparent 0 18.5px, color-mix(in srgb, #4f9bd9 30%, transparent) 18.5px 19.5px);
+  background-position:
+    0 0,
+    0 47px;
+}
+
+:root[data-style='index'] .nib-card [data-title] {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: 13.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+:root[data-style='index'] .nib-card::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 4.5px);
+  bottom: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--color-shell);
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--color-ink) 30%, transparent);
+  pointer-events: none;
+}
+
+:root[data-style='index'] button.border.border-line {
+  border-color: #c99a2e;
+  background-color: color-mix(in srgb, #c99a2e 14%, var(--color-paper));
+}
+
+/* Pixel: stepped edges and lettering from an old game. */
+:root[data-style='pixel'] {
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+}
+
+:root[data-style='pixel'] .font-semibold {
+  font-family: 'Silkscreen', monospace;
+  font-weight: 400;
+}
+
+:root[data-style='pixel'] .border.border-line {
+  border-color: transparent;
+  box-shadow:
+    0 -2px 0 var(--color-ink),
+    0 2px 0 var(--color-ink),
+    -2px 0 0 var(--color-ink),
+    2px 0 0 var(--color-ink);
+}
+
+:root[data-style='pixel'] .nib-card > button:first-child.border-line,
+:root[data-style='pixel'] [role='dialog'].border-line {
+  box-shadow:
+    0 -3px 0 var(--color-ink),
+    0 3px 0 var(--color-ink),
+    -3px 0 0 var(--color-ink),
+    3px 0 0 var(--color-ink),
+    6px 6px 0 color-mix(in srgb, var(--color-ink) 20%, transparent);
+}
+
+:root[data-style='pixel'] :is(input, textarea).border:focus {
+  box-shadow:
+    0 -2px 0 var(--color-accent),
+    0 2px 0 var(--color-accent),
+    -2px 0 0 var(--color-accent),
+    2px 0 0 var(--color-accent);
+}
+
+:root[data-style='pixel'] [role='switch'],
+:root[data-style='pixel'] [role='switch'] > span {
+  border-radius: 0;
+}
+
+:root[data-style='pixel'] button.bg-ink {
+  background-color: var(--color-accent);
+  color: var(--color-paper);
+  font-family: 'Silkscreen', monospace;
+}

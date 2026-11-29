@@ -1,12 +1,12 @@
 import type { Item } from '../db/db'
-import { withoutAboutIn } from './image'
+import { filterBodyImages, withoutAboutIn } from './image'
 import { toMarkdown } from './markdown'
 import { nameOf } from './fountain'
 
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 
 const entry = (item: Item) =>
-  [`### ${nameOf(item)}`, `*${isoDay(item.createdAt)}*`, toMarkdown(withoutAboutIn(item.body))]
+  [`### ${nameOf(item)}`, `*${isoDay(item.createdAt)}*`, toMarkdown(withoutAboutIn(filterBodyImages(item.body)))]
     .filter(Boolean)
     .join('\n\n')
 

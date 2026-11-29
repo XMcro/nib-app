@@ -6,7 +6,7 @@ import { CHRISTMAS, DOORS, EVERYDAY, MOTIFS, PROMPTS, WINTER_PROMPTS } from './s
 /**
  * Daily rewards, free: the first time Nib opens on a day, a pack of stamps
  * waits to be opened, kept on this device to look back on. It holds three of
- * the stampbook's 300 (lib/stampbook `packFor`), new ones first, and a prompt
+ * the stampbook's 425 (lib/stampbook `packFor`), new ones first, and a prompt
  * to write from. A holiday's pack holds its stamp too (lib/holidays).
  *
  * In December the stamps for the 1st to the 24th are the Christmas
@@ -48,7 +48,7 @@ export function catchUp(stamps: string[], today: string): string | null {
 }
 
 /** `no`: the stampbook's number (lib/stampbook), for one of its 200. */
-export type Stamp = { day: string; motif: number; ink: string; prompt: string; rarity?: Rarity; ground?: Ground; no?: number }
+export type Stamp = { day: string; motif: number; ink: string; prompt: string; rarity?: Rarity; ground?: Ground; no?: number; /** Stars added from its repeats, 1 to 4 (components/StampArt draws each level). */ stars?: number }
 
 /** Whether a day's stamp is drawn from the stampbook: every day but a door's, a holiday's and a keepsake day's, which are their own. */
 export function drawnOn(day: string): boolean {

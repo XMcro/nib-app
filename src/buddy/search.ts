@@ -9,10 +9,18 @@
  * itself counting most, and by how many of them it has.
  */
 
-export type Topic = 'nib' | 'grammar' | 'punctuation' | 'usage' | 'style' | 'story' | 'poetry' | 'unstuck'
+export type Topic = 'nib' | 'grammar' | 'punctuation' | 'usage' | 'style' | 'story' | 'forms' | 'poetry' | 'publishing' | 'unstuck' | 'talk'
 
-/** `q`: the question, as the list and the heading show it. `also`: other ways it's asked. `a`: the answer, its paragraphs apart by a blank line, a line starting "- " a point in a list. `see`: answers to offer after it, by id. */
-export type Answer = { id: string; topic: Topic; q: string; also?: string[]; a: string; see?: string[] }
+/**
+ * `q`: the question, as the list and the heading show it. `also`: other ways
+ * it's asked. `a`: the answer, its paragraphs apart by a blank line, a line
+ * starting "- " a point in a list. `see`: answers to offer after it, by id.
+ * `when`: what's said to Inkwell, as a whole and put plainly, that this
+ * answers before anything else: small talk ("thanks", "how are you"), which
+ * is in words too small for the rest to place. One of topic `talk` (answers/
+ * talk) is only ever found that way, and is under none of the TOPICS.
+ */
+export type Answer = { id: string; topic: Topic; q: string; also?: string[]; a: string; see?: string[]; when?: RegExp }
 
 export const TOPICS: { topic: Topic; name: string }[] = [
   { topic: 'nib', name: 'Using Nib' },
@@ -21,7 +29,9 @@ export const TOPICS: { topic: Topic; name: string }[] = [
   { topic: 'usage', name: 'Word pairs' },
   { topic: 'style', name: 'Style' },
   { topic: 'story', name: 'Story' },
+  { topic: 'forms', name: 'Kinds of writing' },
   { topic: 'poetry', name: 'Poetry' },
+  { topic: 'publishing', name: 'Getting published' },
   { topic: 'unstuck', name: 'Getting unstuck' },
 ]
 
@@ -91,13 +101,14 @@ type Indexed = { answer: Answer; fields: { weight: number; counts: Map<string, n
 /** How much a word counts in each part of an answer: the question most, then the other ways it's asked, then the answer. */
 const WEIGHTS = { q: 3, also: 2.5, a: 1 }
 
-export type Knowledge = { answers: Answer[]; byId: Map<string, Answer>; indexed: Indexed[]; rarity: Map<string, number>; vocabulary: string[] }
+export type Knowledge = { answers: Answer[]; byId: Map<string, Answer>; indexed: Indexed[]; rarity: Map<string, number>; vocabulary: string[]; said: Answer[] }
 
 const counted = (words: string[]) => words.reduce((counts, word) => counts.set(word, (counts.get(word) ?? 0) + 1), new Map<string, number>())
 
 /** Every answer made ready to search, once, as the buddy opens. */
 export function know(answers: Answer[]): Knowledge {
-  const indexed = answers.map((answer) => ({
+  // Small talk is said, not searched for: "how are you" isn't an answer to how you do anything.
+  const indexed = answers.filter((answer) => answer.topic !== 'talk').map((answer) => ({
     answer,
     fields: [
       { weight: WEIGHTS.q, counts: counted(wordsOf(answer.q, true)) },
@@ -107,21 +118,34 @@ export function know(answers: Answer[]): Knowledge {
   }))
   const having = new Map<string, number>()
   for (const { fields } of indexed) for (const word of new Set(fields.flatMap((field) => [...field.counts.keys()]))) having.set(word, (having.get(word) ?? 0) + 1)
-  const rarity = new Map([...having].map(([word, n]) => [word, Math.log(1 + (answers.length - n + 0.5) / (n + 0.5))]))
-  return { answers, byId: new Map(answers.map((answer) => [answer.id, answer])), indexed, rarity, vocabulary: [...having.keys()].filter((word) => !QUIET.has(word)) }
+  const rarity = new Map([...having].map(([word, n]) => [word, Math.log(1 + (indexed.length - n + 0.5) / (n + 0.5))]))
+  return { answers, byId: new Map(answers.map((answer) => [answer.id, answer])), indexed, rarity, vocabulary: [...having.keys()].filter((word) => !QUIET.has(word)), said: answers.filter((answer) => answer.when) }
 }
 
 /**
  * A question put to Inkwell itself, "who are you", "what's your story": in
  * words too small or too common for the rest to place, or that they'd place
  * elsewhere ("who" with who's and whose, "story" with storey), so its own
- * story (answers/nib) comes first, said here.
+ * story (answers/nib-inkwell) comes first, said here.
  */
+/** What's said, as an answer's `when` reads it: in small letters, straight apostrophes, without Inkwell's name or the marks around it. */
+export const plainly = (said: string) =>
+  said
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\binkwell\b/g, ' ')
+    .replace(/[^a-z0-9' ]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
 const ABOUT_ME = /\b(who|what)\s*(are|r|['’]re)\s*(you|u)\b|\bwhere\s+(do|did)\s+you\s+come\s+from\b|\babout\s+yourself\b|\byour\s+(back)?story\b|\byour\s+name\b|\bwho\s+(made|named)\s+you\b/i
 export const MY_STORY = 'nib-inkwell-story'
 
 /** The answers to a question, best first; none for a question it can't place. The last word, still being typed, matches as a beginning too. */
 export function ask(knowledge: Knowledge, question: string): Answer[] {
+  const put = plainly(question)
+  const said = knowledge.said.find((answer) => answer.when!.test(put))
+  if (said) return [said]
   const story = ABOUT_ME.test(question) ? knowledge.byId.get(MY_STORY) : undefined
   if (story) return [story]
   const main = [...new Set(wordsOf(question))]
@@ -159,6 +183,21 @@ export function ask(knowledge: Knowledge, question: string): Answer[] {
   const kept = scored.filter(({ matched, score }) => score > 0 && matched / sought.length >= 0.5).sort((a, b) => b.score - a.score)
   // Not those far behind the best: one word of the question in passing isn't an answer to it.
   return kept.filter(({ score }) => score >= kept[0]?.score * NEAR).map(({ answer }) => answer)
+}
+
+/**
+ * For what it can't answer, the topics its words come up in most, by how
+ * telling a word they are: three at most, and none for words that come up
+ * nowhere (components/BuddyAsk).
+ */
+export function nearTopics(knowledge: Knowledge, question: string): Topic[] {
+  const words = [...new Set(wordsOf(question))]
+  const near = new Map<Topic, number>()
+  for (const { answer, fields } of knowledge.indexed) for (const word of words) if (fields.some(({ counts }) => counts.has(word))) near.set(answer.topic, (near.get(answer.topic) ?? 0) + (knowledge.rarity.get(word) ?? 0))
+  return [...near]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([topic]) => topic)
 }
 
 /** How near the best an answer has to score to be offered with it. */

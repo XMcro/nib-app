@@ -7,6 +7,7 @@ import * as items from '../db/items'
 import * as revisions from '../db/revisions'
 import { restoreBackup, buildBackup, serializeBackup } from '../lib/backup'
 import { LOCKED_BODY, unbox } from '../lib/vault'
+import * as vault from '../lib/vault'
 import { plainText } from '../lib/text'
 import { SyncHttpError, type Api, type Wire } from './api'
 import { fakeServer } from './fakeServer'
@@ -153,7 +154,7 @@ describe('syncOnce', () => {
     const created = (await items.get(id))!
     // Saved without a history entry, so only the merge can put it there.
     await items.update(id, doc('Phone edit'), { record: false })
-    await otherDevice({ id, kind: 'note', body: doc('iPad edit, later'), createdAt: created.createdAt, updatedAt: Date.now() + HOUR })
+    await otherDevice({ id, kind: 'note', body: doc('iPad edit, later'), createdAt: created.createdAt, updatedAt: Date.now() + MINUTE })
     await syncOnce(keys, server.api)
     expect(await text(id)).toBe('iPad edit, later')
     expect(await history(id)).toContain('Phone edit')
@@ -178,7 +179,7 @@ describe('syncOnce', () => {
     await syncOnce(keys, server.api)
     const created = (await items.get(id))!
     await items.update(id, doc('Phone edit'), { record: false })
-    await otherDevice({ id, kind: 'note', body: doc('iPad edit, later'), createdAt: created.createdAt, updatedAt: Date.now() + HOUR })
+    await otherDevice({ id, kind: 'note', body: doc('iPad edit, later'), createdAt: created.createdAt, updatedAt: Date.now() + MINUTE })
     // A minute on, the pass and the next save land in the same millisecond.
     vi.spyOn(Date, 'now').mockReturnValue(created.createdAt + MINUTE)
     await syncOnce(keys, server.api)
@@ -431,7 +432,10 @@ describe('syncOnce', () => {
     const k = await recordKey(keys, 'item', id)
     expect(await open(keys, k, server.records.get(k)!.p!)).toMatchObject({ t: 'gone' })
 
+    // As it goes: put in the Trash, on every device, then emptied from it on the iPad.
     const other = await items.create('note', doc('Purged on the iPad'))
+    await syncOnce(keys, server.api)
+    await items.remove(other)
     await syncOnce(keys, server.api)
     await otherDeviceDeletes(other)
     await syncOnce(keys, server.api)
@@ -478,6 +482,9 @@ describe('syncOnce', () => {
   it('sends back a note restored from a backup after another device purged it, instead of conflicting forever', async () => {
     const id = await items.create('note', doc('Worth keeping'))
     const backup = serializeBackup(buildBackup(await items.listAll(), await revisions.listAll(), {}, Date.now()))
+    await syncOnce(keys, server.api)
+    // Put in the Trash everywhere, then emptied from it on another device.
+    await items.remove(id)
     await syncOnce(keys, server.api)
     await otherDeviceDeletes(id)
     await syncOnce(keys, server.api)
@@ -622,6 +629,54 @@ describe('a delete without a seal', () => {
     const sent = countSent()
     await syncOnce(keys, server.api, Date.now() + HOUR)
     expect(sent.records).toBe(0)
+  })
+})
+
+// A sealed delete is another device's, which holds the code: and so whoever
+// holds it, a code given away or seen. Of a document in the Trash here it's
+// the Trash emptied there. Of one that isn't, it only moves it to the Trash
+// here, history and all, held, as one without a seal does: a code's holder
+// can't destroy the writing here (the audit of 25 November, M2).
+describe('a sealed delete of a document not in the Trash here', () => {
+  async function purgedThere(words: string) {
+    const id = await items.create('note', doc(words))
+    await syncOnce(keys, server.api, Date.now() + HOUR) // history settled, and sent
+    const [revision] = await revisions.list(id)
+    await otherDeviceDeletes(id)
+    await otherDeviceDeletes(revision.id, { type: 'revision' })
+    return id
+  }
+
+  it('moves it to the Trash here, history and all, and sends nothing back', async () => {
+    const id = await purgedThere('Not theirs to destroy')
+    const sent = countSent()
+    const { changed } = await syncOnce(keys, server.api, Date.now() + HOUR)
+    expect(changed).toEqual([id])
+    expect(await text(id)).toBe('Not theirs to destroy')
+    expect((await items.get(id))!.deletedAt).toBeDefined()
+    expect(await history(id)).toEqual(['Not theirs to destroy'])
+    await syncOnce(keys, server.api, Date.now() + 2 * HOUR)
+    expect(sent.records).toBe(0)
+  })
+
+  it('keeps its history when the history’s deletes come first', async () => {
+    const id = await items.create('note', doc('History first'))
+    await syncOnce(keys, server.api, Date.now() + HOUR)
+    const [revision] = await revisions.list(id)
+    await otherDeviceDeletes(revision.id, { type: 'revision' })
+    await syncOnce(keys, server.api, Date.now() + HOUR)
+    expect(await history(id)).toEqual(['History first'])
+    await otherDeviceDeletes(id)
+    await syncOnce(keys, server.api, Date.now() + 2 * HOUR)
+    expect(await history(id)).toEqual(['History first'])
+  })
+
+  it('sends it back to every device once restored from the Trash here', async () => {
+    const id = await purgedThere('Mine after all')
+    await syncOnce(keys, server.api, Date.now() + HOUR)
+    await items.restore(id)
+    await syncOnce(keys, server.api, Date.now() + HOUR)
+    expect(plainText(((await serverItem(id)) as Item).body)).toBe('Mine after all')
   })
 })
 
@@ -924,7 +979,7 @@ describe('a lock against an edit', () => {
     await lockHere(id)
     await syncOnce(keys, server.api)
     const created = (await items.get(id))!
-    await otherDevice({ id, kind: 'note', body: LOCKED_BODY, vault: SEALED_ELSEWHERE, createdAt: created.createdAt, updatedAt: Date.now() + HOUR })
+    await otherDevice({ id, kind: 'note', body: LOCKED_BODY, vault: SEALED_ELSEWHERE, createdAt: created.createdAt, updatedAt: Date.now() + MINUTE })
     await db.items.update(id, { vault: { ...SEALED, sealed: 'D'.repeat(40) }, rev: created.rev! + 1 })
 
     const { copies } = await syncOnce(keys, server.api)
@@ -1409,5 +1464,175 @@ describe('an answer to a pull whose numbers can’t be right', () => {
     right()
     await syncOnce(keys, server.api)
     expect((await db.items.toArray()).map((item) => plainText(item.body)).sort()).toEqual(['One', 'Two'])
+  })
+})
+
+// Seen in the audit of 25 November: the whole document went to whichever side edited its text last, so a
+// folder renamed on one device went back to its old name everywhere when a chapter was edited offline on
+// another, and left its book. Its filing has a time of its own now (Item.filedAt), and the later filing stays.
+describe('a document’s folder against an edit of its text', () => {
+  beforeEach(async () => {
+    await Promise.all([db.items.clear(), db.revisions.clear(), db.syncRecords.clear(), db.syncMeta.clear()])
+    keys = await deriveKeys(newCode())
+    server = fakeServer()
+  })
+  async function serverItem(id: string) {
+    const k = await recordKey(keys, 'item', id)
+    return (await open(keys, k, server.records.get(k)!.p!)) as { v: Item; n: number }
+  }
+
+  it('keeps a folder renamed on another device when the text was edited here since', async () => {
+    const id = await items.create('page', doc('Chapter one'), { folder: 'Novel', createdAt: 1000, updatedAt: 1000 })
+    await syncOnce(keys, server.api)
+    const there = await serverItem(id)
+    await otherDevice({ ...there.v, folder: 'Book', filedAt: Date.now() }, there.n + 1, there.n)
+    await items.update(id, doc('Chapter one, revised on the train'), { expectedVersion: (await items.get(id))!.version })
+    await syncOnce(keys, server.api)
+    const here = (await items.get(id))!
+    expect([here.folder, plainText(here.body)]).toEqual(['Book', 'Chapter one, revised on the train'])
+    expect((await serverItem(id)).v.folder).toBe('Book')
+  })
+
+  it('keeps a folder renamed here when the text was edited on another device since', async () => {
+    const id = await items.create('page', doc('Chapter one'), { folder: 'Novel', createdAt: 1000, updatedAt: 1000 })
+    await syncOnce(keys, server.api)
+    const there = await serverItem(id)
+    await items.refile((item) => item.folder === 'Novel', (item) => void (item.folder = 'Book'))
+    await otherDevice({ ...there.v, body: doc('Chapter one, revised on the phone'), updatedAt: Date.now() + 60_000 }, there.n + 1, there.n)
+    await syncOnce(keys, server.api)
+    const here = (await items.get(id))!
+    expect([here.folder, plainText(here.body)]).toEqual(['Book', 'Chapter one, revised on the phone'])
+    await syncOnce(keys, server.api)
+    expect((await serverItem(id)).v.folder).toBe('Book')
+  })
+})
+
+// Seen in the audit of 25 November: an edit taken from another device left no version, so the next save here
+// folded into the version from before it, and what that edit replaced was in no version anywhere.
+describe('history after another device’s edit', () => {
+  beforeEach(async () => {
+    await Promise.all([db.items.clear(), db.revisions.clear(), db.syncRecords.clear(), db.syncMeta.clear()])
+    keys = await deriveKeys(newCode())
+    server = fakeServer()
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('keeps what was written here, when the other device’s edit took it out and this one typed on within five minutes', async () => {
+    const at = (h: number, m: number) => new Date(2026, 10, 25, h, m).getTime()
+    vi.setSystemTime(at(9, 0))
+    const id = await items.create('note', doc('Opening line.'))
+    await syncOnce(keys, server.api)
+    vi.setSystemTime(at(10, 0))
+    await items.update(id, { type: 'doc', content: [...doc('Opening line.').content!, ...doc('The paragraph written here.').content!] }, { expectedVersion: (await items.get(id))!.version })
+    await syncOnce(keys, server.api)
+    // The other device takes it out, at 10:02; this one takes that at 10:03 and types on at 10:04.
+    vi.setSystemTime(at(10, 2))
+    const k = await recordKey(keys, 'item', id)
+    const there = (await open(keys, k, server.records.get(k)!.p!)) as { v: Item; n: number }
+    await otherDevice({ ...there.v, body: doc('Opening line.'), updatedAt: at(10, 2) }, there.n + 1, there.n)
+    vi.setSystemTime(at(10, 3))
+    await syncOnce(keys, server.api)
+    vi.setSystemTime(at(10, 4))
+    await items.update(id, doc('Opening line. And on.'), { expectedVersion: (await items.get(id))!.version })
+    const kept = (await revisions.list(id)).map((one) => plainText(one.body))
+    expect(kept.some((text) => text.includes('The paragraph written here.'))).toBe(true)
+  })
+})
+
+
+// Seen in the audit of 25 November: the passcode changed on another device, then a later edit here, not yet sent,
+// to a note locked under the one before. The newer edit stayed, under the passcode before, and went back to every
+// device; and new locks here, the vault open to the passcode before alone, went under it too.
+describe('a passcode changed on another device, against a later edit here', () => {
+  const P1 = 'first passcode, long'
+  const P2 = 'second passcode, longer'
+  const lockedItems = async () => (await items.listAll()).flatMap((item) => (item.vault ? [{ id: item.id, vault: item.vault }] : []))
+  const waitingSeals = async () => (await items.listAll()).flatMap((item) => (item.unsealed && 'vault' in item.unsealed ? [{ id: item.unsealed.from, vault: item.unsealed.vault, copy: true as const }] : []))
+
+  /** A note locked here under P1 and synced; the other device's change to P2, sent; then an edit here, later. */
+  async function changedThereEditedHere() {
+    await vault.openVault(P1, [])
+    const id = await items.create('note', doc('chapter one'))
+    await items.lock(id, doc('chapter one'), (await items.get(id))!.version)
+    await syncOnce(keys, server.api)
+    const before = (await items.get(id))!.vault!
+    const k = await recordKey(keys, 'item', id)
+    const record = server.records.get(k)!
+    const was = (await open(keys, k, record.p!)) as { v: Item; n: number }
+    const { sealed } = await vault.changePasscode(P2, [{ id, vault: was.v.vault! }])
+    const changed = sealed.get(id)!
+    await server.api.push([{ k, b: record.s, p: await seal(keys, k, { t: 'item', v: { ...was.v, vault: changed, updatedAt: Date.now() - 1_000 }, n: Math.max(was.n + 1, Date.now()), b: was.n }) }])
+    await items.update(id, doc('chapter one, and more'), { wasLocked: true })
+    await syncOnce(keys, server.api)
+    return { id, before, changed }
+  }
+
+  afterEach(() => vault.closeVault())
+
+  it('keeps the note under the new passcode, here and on the server, and the edit as a copy under the one it was typed under', async () => {
+    const { id, before, changed } = await changedThereEditedHere()
+    expect((await items.get(id))!.vault).toEqual(changed)
+    expect(((await serverItem(id)) as Item).vault).toEqual(changed)
+    const [copy] = await copiesHere()
+    expect(copy.unsealed).toMatchObject({ vault: { salt: before.salt }, from: id })
+    expect(await vault.unseal(id, (copy.unsealed as { vault: typeof before }).vault)).toEqual(doc('chapter one, and more'))
+  })
+
+  it('seals nothing more under the passcode before: a lock, or the copy, waits for the new one, and goes under it whichever is given first', async () => {
+    const { id, changed } = await changedThereEditedHere()
+    const other = await items.create('note', doc('a new secret'))
+    await expect(items.lock(other, doc('a new secret'), 1)).rejects.toThrow(vault.VaultError)
+    await items.sealCopies()
+    expect(await waitingSeals()).toHaveLength(1)
+
+    // Given the new passcode, then the one before: the vault holds both, and seals under the new.
+    vault.closeVault()
+    await vault.openVault(P2, [...(await lockedItems()), ...(await waitingSeals())])
+    await vault.openVault(P1, [...(await lockedItems()), ...(await waitingSeals())])
+    await items.lock(other, doc('a new secret'), 1)
+    expect((await items.get(other))!.vault!.salt).toBe(changed.salt)
+    await items.sealCopies()
+    expect(await waitingSeals()).toEqual([])
+    const copy = (await items.listAll()).find((item) => item.id !== id && item.id !== other)!
+    expect(copy.vault!.salt).toBe(changed.salt)
+    expect((await items.opened(copy))!.body).toEqual(doc('chapter one, and more'))
+  })
+})
+
+// Seen in the audit of 25 November: of two edits made at once, the one stamped later stays current, and a device
+// whose clock ran fast stamped each of its edits later than any here: it won every time.
+describe('an edit from a device whose clock is wrong', () => {
+  const DAY = 24 * HOUR
+  const counted = async (id: string) => {
+    const k = await recordKey(keys, 'item', id)
+    return ((await open(keys, k, server.records.get(k)!.p!)) as { n: number }).n
+  }
+
+  it('doesn’t stay over one made here because it’s stamped ahead of this device’s clock: this one does, and that goes into history', async () => {
+    const id = await items.create('note', doc('Original'))
+    await syncOnce(keys, server.api)
+    const created = (await items.get(id))!
+    const before = await counted(id)
+    await otherDevice({ id, kind: 'note', body: doc('iPad edit, its clock a day fast'), createdAt: created.createdAt, updatedAt: Date.now() + DAY }, Date.now() + DAY, before)
+    await items.update(id, doc('Phone edit'))
+    await syncOnce(keys, server.api)
+    expect(await text(id)).toBe('Phone edit')
+    expect(await history(id)).toContain('iPad edit, its clock a day fast')
+    expect(plainText(((await serverItem(id)) as Item).body)).toBe('Phone edit')
+  })
+
+  it('nor, locked, under the same passcode', async () => {
+    const id = await items.create('note', doc('Original'))
+    await lockHere(id)
+    await syncOnce(keys, server.api)
+    const created = (await items.get(id))!
+    const before = await counted(id)
+    await otherDevice({ id, kind: 'note', body: LOCKED_BODY, vault: SEALED_ELSEWHERE, createdAt: created.createdAt, updatedAt: Date.now() + DAY }, Date.now() + DAY, before)
+    await db.items.update(id, { vault: { ...SEALED, sealed: 'D'.repeat(40) }, rev: created.rev! + 1, updatedAt: Date.now() })
+    await syncOnce(keys, server.api)
+    expect((await items.get(id))!.vault).toEqual({ ...SEALED, sealed: 'D'.repeat(40) })
+    const [copy] = await copiesHere()
+    expect(copy.unsealed).toEqual({ vault: SEALED_ELSEWHERE, from: id })
   })
 })

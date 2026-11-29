@@ -6,8 +6,8 @@ import { motion } from '../lib/motion'
 import { macApp, nativeApp } from '../lib/platform'
 import { bookStamp } from '../lib/rewards'
 import { BOOK } from '../lib/stampbook'
+import { later } from './later'
 import { NibMark } from './NibMark'
-import { PackArt } from './Pack'
 import { Sheet } from './Sheet'
 import { StampArt } from './StampArt'
 
@@ -20,6 +20,9 @@ import { StampArt } from './StampArt'
  * each page's picture on one side and its words on the other. Once only
  * (lib/newDevice).
  */
+
+// The pack's drawing comes with the rest of the pack (components/useRewardSheets), not at every launch.
+const PackArt = later(() => import('./Pack').then((module) => module.PackArt))
 
 /** Each part rises in turn (index.css .nib-hello), this long after its page is shown. */
 const after = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties

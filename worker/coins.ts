@@ -21,7 +21,8 @@ import { CLAIM, COIN_REFUSED, endOfDay, MAX_COINS, realDay, utcDay, type CoinRef
  * `code` is a fingerprint, 64 hex digits. `claim` is the app's own id for
  * one attempt, kept until its coins are: the same claim again is answered
  * the same, and counted once, for a day (CLAIM_AGAIN_MS); after that it's
- * used up. The coins come signed (`sig`, with COINS_SIGNING_KEY), so the app
+ * used up, or, on a code with no count, forgotten (`forget`) and a new use.
+ * The coins come signed (`sig`, with COINS_SIGNING_KEY), so the app
  * believes only coins from here. New uses are counted by network too, for the
  * day (UTC), so one person can't use up a code given to many. Making, reading and ending need
  * `Authorization: Bearer <COINS_ADMIN>`, a secret on the Worker and on the
@@ -105,15 +106,23 @@ export class CoinCodes {
     })
   }
 
-  /** The networks counted before `today`, forgotten. */
-  forget(today: string) {
-    this.sql.run('DELETE FROM networks WHERE day < ?', today)
+  /**
+   * The networks counted before today, forgotten; and the claims on a code with no count that are past being
+   * answered again. Such a code kept every claim on it for good, in the one object every code is kept in (the audit
+   * of 2026-11-25). Forgotten, the same claim again is a new use, counted on the code and its network as any new
+   * claim is, which anyone can make: past its day, it takes nothing uncounted either way. The code's uses are
+   * counted on the code, not from its claims. A code with a count keeps its claims, no more than its uses, and one
+   * past its day is used up there, as it was.
+   */
+  forget(now: number) {
+    this.sql.run('DELETE FROM networks WHERE day < ?', utcDay(now))
+    this.sql.run('DELETE FROM claims WHERE at <= ? AND code IN (SELECT code FROM codes WHERE uses IS NULL)', now - CLAIM_AGAIN_MS)
   }
 }
 
 const NO_SUCH_CODE: Call = { status: 404, body: { error: 'unknown' } }
 
-/** The codes' requests, for their Durable Object. `alarm` is when the networks counted today are forgotten. */
+/** The codes' requests, for their Durable Object. `alarm` is when the networks counted today are forgotten, and claims past their day (`forget`). */
 export function coinRequests(codes: CoinCodes, effects: { alarm(at: number): Promise<void> }, clock: () => number = Date.now) {
   return {
     async redeem(code: string, claim: string, networks: [string, string]): Promise<Call> {

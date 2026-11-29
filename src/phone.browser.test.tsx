@@ -82,15 +82,15 @@ describe('the top of the text', () => {
 })
 
 describe('the settings screen', () => {
-  it('scrolls, with Advanced open, rather than running past the top of a short screen', async () => {
+  it('scrolls, in its longest place, rather than running past the top of a short screen', async () => {
     await page.viewport(874, 402)
     await act(async () => void render(<App />))
     await act(async () => within(library()).getByRole('button', { name: 'Settings' }).click())
-    await act(async () => screen.getByRole('button', { name: /Advanced/ }).click())
+    await act(async () => screen.getByRole('button', { name: /^Look,/ }).click())
     const sheet = screen.getByRole('dialog', { name: 'Settings' }).getBoundingClientRect()
     expect(sheet.top).toBeGreaterThanOrEqual(0)
     expect(sheet.bottom).toBeLessThanOrEqual(402)
-    let scroller: HTMLElement | null = screen.getByRole('button', { name: /Advanced/ })
+    let scroller: HTMLElement | null = screen.getByRole('radiogroup', { name: 'Themes' })
     while (scroller && !(scroller.scrollHeight > scroller.clientHeight && getComputedStyle(scroller).overflowY === 'auto')) scroller = scroller.parentElement
     expect(screen.getByRole('dialog', { name: 'Settings' }).contains(scroller)).toBe(true)
   })

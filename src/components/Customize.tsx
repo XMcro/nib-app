@@ -60,26 +60,33 @@ const ICONS = [
 ]
 
 /**
- * Settings → Customize (lib/look). Everything starts as Nib always looked. The
- * locked half is Nib Plus: without it, choosing one leads to Billing, and what
- * shows selected is what is drawn.
+ * How Nib looks and reads (lib/look), in Settings' Look and Writing (`part`),
+ * or both together. Everything starts as Nib always looked. The locked half is
+ * Nib Plus: without it, choosing one leads to Billing, and what shows selected
+ * is what is drawn.
  */
 export function Customize({
+  part,
   plus,
   theme,
   onThemeChange,
   folders = [],
   onOpenBilling,
-  onBack,
 }: {
+  /** Look's half (accent, highlight, a theme of one's own, the app icon, saved looks) or Writing's; both without. */
+  part?: 'look' | 'writing'
   plus: boolean
   theme: Theme
   onThemeChange: (theme: Theme) => void
   /** Every folder, by its whole name (lib/folders). */
   folders?: string[]
   onOpenBilling: () => void
-  onBack: () => void
+  /** Not used: the way back is Settings' own. */
+  onBack?: () => void
 }) {
+  const looks = part !== 'writing'
+  const writing = part !== 'look'
+  const back = part === 'look' ? 'Look' : part === 'writing' ? 'Writing' : 'Customize'
   const look = useLook()
   const chosen = useChosenLook()
   const [page, setPage] = useState<'main' | 'toolbars' | 'saved'>('main')
@@ -92,7 +99,7 @@ export function Customize({
   if (page === 'saved') {
     return (
       <div key="saved" className="nib-swap">
-        <Header title="Saved looks" back="Customize" onBack={() => setPage('main')} />
+        <Header title="Saved looks" back={back} onBack={() => setPage('main')} />
         <SavedLooks
           theme={theme}
           onUse={(saved) => {
@@ -107,7 +114,7 @@ export function Customize({
   if (page === 'toolbars') {
     return (
       <div key="toolbars" className="nib-swap">
-        <Header title="Toolbar buttons" back="Customize" onBack={() => setPage('main')} />
+        <Header title="Toolbar buttons" back={back} onBack={() => setPage('main')} />
         <Tools
           title="Selection toolbar"
           pool={TOOLBAR_TOOLS}
@@ -115,7 +122,7 @@ export function Customize({
           chosen={look.toolbar}
           onChange={(toolbar) => setLook({ toolbar })}
         />
-        <p className="mt-1 text-[11px] leading-[1.5] text-faint">The rest are under its ••• button.</p>
+        <p className="mt-1 text-[13px] leading-[1.5] text-faint">The rest are under its ••• button.</p>
         {touchApp && (
           <Tools
             title="Above the keyboard"
@@ -127,7 +134,7 @@ export function Customize({
         )}
         <button
           onClick={() => setLook({ toolbar: DEFAULT_LOOK.toolbar, keyboardBar: DEFAULT_LOOK.keyboardBar })}
-          className="nib-tap mt-3 cursor-pointer text-[11px] text-muted hover:text-ink"
+          className="nib-tap mt-3 cursor-pointer text-[13px] text-muted hover:text-ink"
         >
           Put the buttons back
         </button>
@@ -136,10 +143,12 @@ export function Customize({
   }
 
   return (
-    <div key="customize" className="nib-swap">
-      <Header title="Customize" back="Back" onBack={onBack} />
-      {!plus && <p className="mt-2 text-[11px] leading-[1.5] text-muted">The ones with a lock are Nib Plus.</p>}
+    <div key={part ?? 'customize'} className="nib-swap">
+      {/* In Look, Settings says it over the themes, the first locks there are. */}
+      {!plus && part !== 'look' && <p className="mt-2 text-[12.5px] leading-[1.5] text-muted">The ones with a lock are Nib Plus.</p>}
 
+      {writing && (
+      <>
       <Section title="Text">
         <Choice
           label="Size"
@@ -231,7 +240,7 @@ export function Customize({
         />
       </Section>
 
-      <Section title="Writing" locked={!plus}>
+      <Section title="While you write" locked={!plus}>
         <div className="mt-1 flex flex-col gap-0.5">
           {(
             [
@@ -239,7 +248,7 @@ export function Customize({
               ['dim', 'In focus mode, fade all but the paragraph I’m in'],
             ] as const
           ).map(([part, label]) => (
-            <label key={part} className="flex cursor-pointer items-start gap-2 py-0.5 text-[11.5px] leading-[1.4] text-ink pointer-coarse:py-1.5">
+            <label key={part} className="flex cursor-pointer items-start gap-2 py-0.5 text-[13.5px] leading-[1.4] text-ink pointer-coarse:py-1.5">
               <input type="checkbox" className="mt-px" checked={look[part]} onChange={(event) => plusOnly({ [part]: event.target.checked })} />
               {label}
             </label>
@@ -256,7 +265,7 @@ export function Customize({
               ['linkedFrom', 'Linked from'],
             ] as const
           ).map(([part, label]) => (
-            <label key={part} className="flex cursor-pointer items-center gap-2 py-0.5 text-[11.5px] text-ink pointer-coarse:py-1.5">
+            <label key={part} className="flex cursor-pointer items-center gap-2 py-0.5 text-[13.5px] text-ink pointer-coarse:py-1.5">
               <input type="checkbox" checked={look[part]} onChange={(event) => setLook({ [part]: event.target.checked })} />
               {label}
             </label>
@@ -280,6 +289,19 @@ export function Customize({
         <FolderChoice label="New notes and pages go in" none="No folder" folders={folders} value={start.newIn} onChange={(newIn) => startAt({ newIn })} />
       </Section>
 
+      <button
+        onClick={() => (plus ? setPage('toolbars') : onOpenBilling())}
+        className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-item-hover"
+      >
+        <span className="flex-1 text-[14px] font-medium">Toolbar buttons</span>
+        {!plus && <Lock />}
+        <span className="text-[16px] text-faint">›</span>
+      </button>
+      </>
+      )}
+
+      {looks && (
+      <>
       <Section title="Accent" locked={!plus}>
         <div role="radiogroup" aria-label="Accent" className="mt-1.5 flex flex-wrap gap-2">
           <Swatch label="The theme’s own" checked={look.accent === 'theme'} onClick={() => plusOnly({ accent: 'theme' })} />
@@ -314,7 +336,7 @@ export function Customize({
         {plus ? (
           <OwnTheme inUse={theme === 'custom'} onUse={() => onThemeChange('custom')} />
         ) : (
-          <button onClick={onOpenBilling} className="nib-tap mt-1 cursor-pointer text-[11.5px] text-muted hover:text-ink">
+          <button onClick={onOpenBilling} className="nib-tap mt-1 cursor-pointer text-[13.5px] text-muted hover:text-ink">
             Choose your page, text and accent, or install a theme ›
           </button>
         )}
@@ -328,29 +350,23 @@ export function Customize({
       )}
 
       <button
-        onClick={() => (plus ? setPage('toolbars') : onOpenBilling())}
-        className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-      >
-        <span className="flex-1 text-[12px] font-medium">Toolbar buttons</span>
-        {!plus && <Lock />}
-        <span className="text-[11px] text-muted">›</span>
-      </button>
-      <button
         onClick={() => (plus ? setPage('saved') : onOpenBilling())}
-        className="nib-tap mt-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
+        className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-item-hover"
       >
-        <span className="flex-1 text-[12px] font-medium">Saved looks</span>
+        <span className="flex-1 text-[14px] font-medium">Saved looks</span>
         {!plus && <Lock />}
-        <span className="text-[11px] text-muted">›</span>
+        <span className="text-[16px] text-faint">›</span>
       </button>
 
       <button
         onClick={resetLook}
         disabled={JSON.stringify(chosen) === JSON.stringify(DEFAULT_LOOK)}
-        className="nib-tap mt-3 cursor-pointer text-[11px] text-muted hover:text-ink disabled:cursor-default disabled:text-faint"
+        className="nib-tap mt-3 cursor-pointer text-[12.5px] text-muted hover:text-ink disabled:cursor-default disabled:text-faint"
       >
         Reset to default
       </button>
+      </>
+      )}
     </div>
   )
 }
@@ -411,7 +427,7 @@ function OwnTheme({ inUse, onUse }: { inUse: boolean; onUse: () => void }) {
             ['accent', 'Accent'],
           ] as const
         ).map(([part, label]) => (
-          <label key={part} className="flex cursor-pointer flex-col items-center gap-1 text-[11px] text-muted">
+          <label key={part} className="flex cursor-pointer flex-col items-center gap-1 text-[13px] text-muted">
             <input
               type="color"
               aria-label={`${label} colour`}
@@ -425,7 +441,7 @@ function OwnTheme({ inUse, onUse }: { inUse: boolean; onUse: () => void }) {
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-1.5">
         {OWN_EXTRAS.map(([part, label]) => (
-          <div key={part} className="flex flex-col items-center gap-1 text-[11px] text-muted">
+          <div key={part} className="flex flex-col items-center gap-1 text-[13px] text-muted">
             <input
               type="color"
               aria-label={`${label} colour`}
@@ -447,23 +463,23 @@ function OwnTheme({ inUse, onUse }: { inUse: boolean; onUse: () => void }) {
         ))}
       </div>
       <div className="mt-1.5 rounded-md border border-line p-1.5" style={{ background: worked.shell }}>
-        <div className="rounded px-2 py-1.5 text-[12px]" style={{ background: draft.paper, color: draft.ink }}>
+        <div className="rounded px-2 py-1.5 text-[14px]" style={{ background: draft.paper, color: draft.ink }}>
           Your words, <span style={{ color: draft.accent, textDecoration: 'underline' }}>a link</span>, and <span style={{ background: worked.highlight }}>a highlight</span>.
         </div>
       </div>
       {unread && (
-        <p role="status" className="mt-1.5 text-[11px] leading-[1.5] text-ink">
+        <p role="status" className="mt-1.5 text-[13px] leading-[1.5] text-ink">
           {unread[1]} would read at {unread[0]!.toFixed(1)}:1{unread[2]} Nothing changes until it reads.
         </p>
       )}
       {inUse ? (
-        <p className="mt-1.5 text-[11px] text-muted">In use</p>
+        <p className="mt-1.5 text-[13px] text-muted">In use</p>
       ) : (
-        <button onClick={onUse} className="nib-tap mt-1.5 cursor-pointer text-[11px] font-medium text-ink">
+        <button onClick={onUse} className="nib-tap mt-1.5 cursor-pointer text-[13px] font-medium text-ink">
           Use it
         </button>
       )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
         <button onClick={save} className="nib-tap cursor-pointer hover:text-ink pointer-coarse:min-h-11">
           Save as a file
         </button>
@@ -482,7 +498,7 @@ function OwnTheme({ inUse, onUse }: { inUse: boolean; onUse: () => void }) {
         </label>
       </div>
       {said && (
-        <p aria-live="polite" className="mt-1 text-[11px] leading-[1.5] text-ink">
+        <p aria-live="polite" className="mt-1 text-[13px] leading-[1.5] text-ink">
           {said}
         </p>
       )}
@@ -539,21 +555,21 @@ function SavedLooks({ theme, onUse }: { theme: Theme; onUse: (saved: SavedLook) 
   return (
     <>
       {saved.length === 0 && (
-        <p className="mt-3 text-[11px] leading-[1.5] text-muted">Save how Nib looks now, its theme too, to come back to it in one tap.</p>
+        <p className="mt-3 text-[13px] leading-[1.5] text-muted">Save how Nib looks now, its theme too, to come back to it in one tap.</p>
       )}
       <ul className="mt-2 flex flex-col">
         {saved.map((entry) => (
-          <li key={entry.name} className="flex items-center gap-2 py-1 text-[12px] pointer-coarse:py-2">
+          <li key={entry.name} className="flex items-center gap-2 py-1 text-[14px] pointer-coarse:py-2">
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-            <span className="shrink-0 text-[10.5px] text-faint">{isTheme(entry.theme) ? themeLabel(entry.theme) : ''}</span>
+            <span className="shrink-0 text-[12.5px] text-faint">{isTheme(entry.theme) ? themeLabel(entry.theme) : ''}</span>
             {entry.theme === theme && JSON.stringify(entry.look) === JSON.stringify(chosen) ? (
-              <span className="text-[11px] text-muted">In use</span>
+              <span className="text-[13px] text-muted">In use</span>
             ) : (
-              <button onClick={() => onUse(entry)} className="cursor-pointer text-[11px] font-medium text-ink pointer-coarse:px-2">
+              <button onClick={() => onUse(entry)} className="cursor-pointer text-[13px] font-medium text-ink pointer-coarse:px-2">
                 Use
               </button>
             )}
-            <button aria-label={`Delete ${entry.name}`} onClick={() => deleteSavedLook(entry.name)} className="cursor-pointer text-[11px] text-muted hover:text-ink pointer-coarse:px-2">
+            <button aria-label={`Delete ${entry.name}`} onClick={() => deleteSavedLook(entry.name)} className="cursor-pointer text-[13px] text-muted hover:text-ink pointer-coarse:px-2">
               ×
             </button>
           </li>
@@ -573,13 +589,13 @@ function SavedLooks({ theme, onUse }: { theme: Theme; onUse: (saved: SavedLook) 
           aria-label="Name this look"
           placeholder="Name this look"
           maxLength={40}
-          className="min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1.5 py-0.5 text-[11.5px] outline-none placeholder:text-faint pointer-coarse:py-1.5 pointer-coarse:text-[16px]"
+          className="min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1.5 py-0.5 text-[13.5px] outline-none placeholder:text-faint pointer-coarse:py-1.5 pointer-coarse:text-[16px]"
         />
-        <button type="submit" disabled={!name.trim() || full} className="nib-tap cursor-pointer text-[11px] font-medium text-ink disabled:cursor-default disabled:text-faint">
+        <button type="submit" disabled={!name.trim() || full} className="nib-tap cursor-pointer text-[13px] font-medium text-ink disabled:cursor-default disabled:text-faint">
           {replacing ? 'Replace' : 'Save'}
         </button>
       </form>
-      {full && <p className="mt-1 text-[11px] leading-[1.5] text-faint">Eight is the most. Delete one to save another.</p>}
+      {full && <p className="mt-1 text-[13px] leading-[1.5] text-faint">Eight is the most. Delete one to save another.</p>}
     </>
   )
 }
@@ -587,18 +603,18 @@ function SavedLooks({ theme, onUse }: { theme: Theme; onUse: (saved: SavedLook) 
 function Header({ title, back, onBack }: { title: string; back: string; onBack: () => void }) {
   return (
     <div className="flex items-center justify-between">
-      <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
+      <button onClick={onBack} className="nib-tap cursor-pointer text-[13px] text-muted hover:text-ink">
         ← {back}
       </button>
-      <span className="text-[11px] text-faint">{title}</span>
+      <span className="text-[13px] text-faint">{title}</span>
     </div>
   )
 }
 
 function Section({ title, locked, children }: { title: string; locked?: boolean; children: ReactNode }) {
   return (
-    <section className="mt-4">
-      <h3 className="flex items-center gap-1.5 text-[11px] text-muted">
+    <section className="mt-5">
+      <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
         {title}
         {locked && <Lock />}
       </h3>
@@ -624,14 +640,14 @@ function Choice<T extends string>({
   options: [T, string, string?, CSSProperties?][]
 }) {
   return (
-    <div className="mt-1.5">
+    <div className="mt-3">
       {!hideLabel && (
-        <div className="flex items-center gap-1.5 text-[11px] text-faint">
+        <div className="flex items-center gap-1.5 text-[13.5px] text-muted">
           {label}
           {locked && <Lock />}
         </div>
       )}
-      <div role="radiogroup" aria-label={label} className="mt-1 flex gap-px rounded-md border border-line p-px">
+      <div role="radiogroup" aria-label={label} className="mt-1.5 flex gap-px rounded-lg border border-line p-px">
         {options.map(([option, name, shown, style]) => (
           <button
             key={option}
@@ -640,7 +656,7 @@ function Choice<T extends string>({
             aria-label={shown ? name : undefined}
             onClick={() => onChange(option)}
             style={style}
-            className={`flex-1 cursor-pointer rounded-[4px] py-1 text-[11px] leading-[1.4] transition-colors pointer-coarse:py-2 ${
+            className={`flex-1 cursor-pointer rounded-[7px] py-1.5 text-[13.5px] leading-[1.4] transition-colors pointer-coarse:py-2 ${
               option === value ? 'bg-item-active font-medium text-ink' : 'text-muted hover:text-ink'
             }`}
           >
@@ -655,12 +671,12 @@ function Choice<T extends string>({
 /** One folder or none. A folder chosen that has since gone shows as none, as it then counts for nothing (lib/useStartAt, lib/folders filing). */
 function FolderChoice({ label, none, folders, value, onChange }: { label: string; none: string; folders: string[]; value: string | null; onChange: (folder: string | null) => void }) {
   return (
-    <label className="mt-1.5 flex items-center justify-between gap-2 text-[11.5px] text-ink pointer-coarse:min-h-11">
+    <label className="mt-1.5 flex items-center justify-between gap-2 text-[13.5px] text-ink pointer-coarse:min-h-11">
       {label}
       <select
         value={folders.find((folder) => value !== null && sameName(folder, value)) ?? ''}
         onChange={(event) => onChange(event.target.value || null)}
-        className="min-w-0 max-w-[55%] cursor-pointer bg-transparent text-right text-[11.5px] text-ink outline-none pointer-coarse:text-[16px]"
+        className="min-w-0 max-w-[55%] cursor-pointer bg-transparent text-right text-[13.5px] text-ink outline-none pointer-coarse:text-[16px]"
       >
         <option value="">{none}</option>
         {folders.map((folder) => (
@@ -729,12 +745,12 @@ function Tools({
 
   return (
     <div role="group" aria-label={title} className="mt-3">
-      <div className="text-[11px] text-muted">
+      <div className="text-[13px] text-muted">
         {title} · up to {max}
       </div>
       <ul className="mt-1 flex flex-col">
         {chosen.map((id, index) => (
-          <li key={id} className="flex items-center gap-1 py-0.5 text-[11.5px] pointer-coarse:py-1.5">
+          <li key={id} className="flex items-center gap-1 py-0.5 text-[13.5px] pointer-coarse:py-1.5">
             <label className="flex flex-1 cursor-pointer items-center gap-2">
               <input type="checkbox" checked onChange={() => onChange(chosen.filter((other) => other !== id))} />
               {label(id)}
@@ -750,7 +766,7 @@ function Tools({
         {pool
           .filter((tool) => !chosen.includes(tool.id))
           .map((tool) => (
-            <li key={tool.id} className="py-0.5 text-[11.5px] text-muted pointer-coarse:py-1.5">
+            <li key={tool.id} className="py-0.5 text-[13.5px] text-muted pointer-coarse:py-1.5">
               <label className="flex cursor-pointer items-center gap-2">
                 <input type="checkbox" checked={false} disabled={chosen.length >= max} onChange={() => onChange([...chosen, tool.id])} />
                 {tool.label}

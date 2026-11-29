@@ -127,7 +127,7 @@ public class NibFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
             var taken: [String] = []
             for (path, parts, data, fresh) in files {
                 let file = Self.at(folder, parts)
-                if fresh && FileManager.default.fileExists(atPath: file.path) {
+                if fresh && FileManager.default.anythingAt(file) {
                     taken.append(path)
                     continue
                 }
@@ -200,5 +200,19 @@ public class NibFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
 
     private static func at(_ folder: URL, _ parts: [String]) -> URL {
         parts.reduce(folder) { $0.appendingPathComponent($1) }
+    }
+}
+
+// MARK: - Whether a file is there
+
+extension FileManager {
+    /// Whether anything is at `file`, a file iCloud Drive has evicted too. On
+    /// iOS 15–16 and macOS 12–13 one it has taken off the device to save room
+    /// is there only as a hidden `.name.icloud` beside its place, till it's
+    /// downloaded again, and nothing is at the place itself: a write there
+    /// would go over the writer's file.
+    func anythingAt(_ file: URL) -> Bool {
+        let evicted = file.deletingLastPathComponent().appendingPathComponent(".\(file.lastPathComponent).icloud")
+        return fileExists(atPath: file.path) || fileExists(atPath: evicted.path)
     }
 }

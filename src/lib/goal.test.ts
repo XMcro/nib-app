@@ -10,7 +10,7 @@ import { readCalendar, recordDay, streakAfter, useDailyGoal } from './goal'
 import { cardToOffer, rememberCardOffered } from './yearCard'
 import { KEEP_DAYS, readFolders, readHours } from './writingStats'
 import { useSprint } from './sprint'
-import { notWrittenHere, startedHere, wordsToday } from './writtenHere'
+import { cutHere, draftBegun, leftOut, notWrittenHere, pastedHere, startedHere, wordsToday } from './writtenHere'
 import { localDay } from './time'
 
 const words = (n: number): JSONContent => ({
@@ -68,6 +68,79 @@ describe('wordsToday', () => {
     expect(wordsToday([doc('a', 330, LAST_WEEK)], MONDAY + 2000)).toBe(30)
     notWrittenHere('a', -330, MONDAY + 3000)
     expect(wordsToday([doc('a', 0, LAST_WEEK)], MONDAY + 3000)).toBe(30)
+  })
+
+  // Docs/audit-2026-11-25.md M4: a chapter moved to another page was paid as 2,600 words written.
+  it('counts neither words pasted in nor a passage moved by cut and paste, within a document or to another', () => {
+    wordsToday([doc('a', 2600, LAST_WEEK), doc('b', 100, LAST_WEEK)], MONDAY)
+    // 300 typed into the chapter, then all of it cut and pasted into the other page, and 250 typed there.
+    expect(wordsToday([doc('a', 2900, LAST_WEEK), doc('b', 100, LAST_WEEK)], MONDAY + 1000)).toBe(300)
+    cutHere('a', 2900, 'the chapter')
+    expect(wordsToday([doc('a', 0, LAST_WEEK), doc('b', 100, LAST_WEEK)], MONDAY + 2000)).toBe(0)
+    pastedHere('b', 2900, { text: 'the chapter', now: MONDAY + 3000 })
+    expect(wordsToday([doc('a', 0, LAST_WEEK), doc('b', 3000, LAST_WEEK)], MONDAY + 3000)).toBe(300)
+    expect(wordsToday([doc('a', 0, LAST_WEEK), doc('b', 3250, LAST_WEEK)], MONDAY + 4000)).toBe(550)
+    // Pasted again: a copy, not written.
+    pastedHere('b', 2900, { text: 'the chapter', now: MONDAY + 5000 })
+    expect(wordsToday([doc('a', 0, LAST_WEEK), doc('b', 6150, LAST_WEEK)], MONDAY + 5000)).toBe(550)
+    // A paragraph moved within a document: as it was.
+    cutHere('b', 50, 'a paragraph')
+    pastedHere('b', 50, { text: 'a paragraph', now: MONDAY + 6000 })
+    expect(wordsToday([doc('a', 0, LAST_WEEK), doc('b', 6150, LAST_WEEK)], MONDAY + 6000)).toBe(550)
+    // Words from somewhere else altogether.
+    pastedHere('a', 700, { text: 'from elsewhere', now: MONDAY + 7000 })
+    expect(wordsToday([doc('a', 700, LAST_WEEK), doc('b', 6150, LAST_WEEK)], MONDAY + 7000)).toBe(550)
+    // Dropped in: not written here, and no cut is put back by it.
+    cutHere('b', 100, 'more')
+    pastedHere('a', 100, { dropped: true, now: MONDAY + 8000 })
+    expect(wordsToday([doc('a', 800, LAST_WEEK), doc('b', 6050, LAST_WEEK)], MONDAY + 8000)).toBe(450)
+  })
+
+  // Docs/audit-2026-11-25.md, left from M4: anything pasted after a cut gave the cut words back, as though they'd been moved.
+  it('gives words cut back only to a paste of what was cut', () => {
+    wordsToday([doc('a', 500, LAST_WEEK), doc('b', 100, LAST_WEEK)], MONDAY)
+    // 300 typed into the one, then 200 of them cut, and something else pasted into the other.
+    expect(wordsToday([doc('a', 800, LAST_WEEK), doc('b', 100, LAST_WEEK)], MONDAY + 1000)).toBe(300)
+    cutHere('a', 200, 'two hundred of them')
+    pastedHere('b', 200, { text: 'two hundred others', now: MONDAY + 2000 })
+    expect(wordsToday([doc('a', 600, LAST_WEEK), doc('b', 300, LAST_WEEK)], MONDAY + 2000)).toBe(100)
+    // Within a document too.
+    cutHere('a', 50, 'fifty of them')
+    pastedHere('a', 50, { text: 'fifty others', now: MONDAY + 3000 })
+    expect(wordsToday([doc('a', 600, LAST_WEEK), doc('b', 300, LAST_WEEK)], MONDAY + 3000)).toBe(50)
+    // What was cut, pasted elsewhere, then something else: only the first is a move.
+    cutHere('a', 50, 'fifty more')
+    pastedHere('b', 50, { text: 'fifty more', now: MONDAY + 4000 })
+    pastedHere('b', 50, { text: 'fifty besides', now: MONDAY + 5000 })
+    expect(wordsToday([doc('a', 550, LAST_WEEK), doc('b', 400, LAST_WEEK)], MONDAY + 5000)).toBe(50)
+  })
+
+  // Docs/audit-2026-11-25.md, left from M4: undone, a paste stayed out of the count, and took as many words typed with it.
+  it('puts the words a paste left out back in the count as it’s undone, and leaves them out again as it’s redone', () => {
+    wordsToday([doc('a', 100, LAST_WEEK), doc('b', 100, LAST_WEEK)], MONDAY)
+    // 40 typed into each; 30 of the one's cut and pasted into the other.
+    cutHere('a', 30, 'thirty')
+    const pasted = pastedHere('b', 30, { text: 'thirty', now: MONDAY + 1000 })!
+    expect(wordsToday([doc('a', 110, LAST_WEEK), doc('b', 170, LAST_WEEK)], MONDAY + 1000)).toBe(80)
+    // Undone: back out of the other, as though only cut.
+    leftOut('b', pasted, false, MONDAY + 2000)
+    expect(wordsToday([doc('a', 110, LAST_WEEK), doc('b', 140, LAST_WEEK)], MONDAY + 2000)).toBe(50)
+    leftOut('b', pasted, true, MONDAY + 3000)
+    expect(wordsToday([doc('a', 110, LAST_WEEK), doc('b', 170, LAST_WEEK)], MONDAY + 3000)).toBe(80)
+  })
+
+  it('counts a new document from the words pasted into it before its first save, and only its own', () => {
+    wordsToday([], MONDAY)
+    draftBegun()
+    pastedHere(null, 600, { now: MONDAY })
+    startedHere('new', MONDAY)
+    expect(wordsToday([doc('new', 650, MONDAY)], MONDAY + 1000)).toBe(50)
+    // One pasted into and left unsaved: nothing of it is taken from the next.
+    draftBegun()
+    pastedHere(null, 300, { now: MONDAY + 2000 })
+    draftBegun()
+    startedHere('next', MONDAY + 3000)
+    expect(wordsToday([doc('new', 650, MONDAY), doc('next', 20, MONDAY)], MONDAY + 3000)).toBe(70)
   })
 
   it('starts again the next day', () => {

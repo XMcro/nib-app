@@ -14,8 +14,11 @@ const SECRET = 'A'.repeat(43)
 const AUTH = { Authorization: `Bearer ${ID}.${SECRET}` }
 const PURCHASED = Date.UTC(2026, 0, 1)
 
-/** The sync API through the front door, wired to real Library and Subscriber objects in memory, as index.ts wires Durable Objects. */
-function server(verify: Deps['verify'] = async () => ({ productId: 'p', originalTransactionId: 'o', expiresAt: Date.now() + 86_400_000, purchasedAt: PURCHASED, environment: 'Production' })) {
+/**
+ * The sync API through the front door, wired to real Library and Subscriber objects in memory, as index.ts wires Durable Objects.
+ * `around`, to stand between the API and those objects: to hold an answer back, as a Durable Object's may be.
+ */
+function server(verify: Deps['verify'] = async () => ({ productId: 'p', originalTransactionId: 'o', expiresAt: Date.now() + 86_400_000, purchasedAt: PURCHASED, environment: 'Production' }), around = (deps: Deps) => deps) {
   // Each region's libraries, and each one's SQLite, to see what a library stores where.
   const regions = { eu: new Map<string, { library: Library; sql: ReturnType<typeof sqlite> }>(), before: new Map<string, { library: Library; sql: ReturnType<typeof sqlite> }>() }
   const subscribers = new Map<string, Subscriber>()
@@ -36,8 +39,9 @@ function server(verify: Deps['verify'] = async () => ({ productId: 'p', original
     quota: (key) => quotaRequests(quotas.get(key) ?? quotas.set(key, new FreeQuota(sqlite())).get(key)!, { alarm: async () => {} }),
     secret: 'test-secret',
   }
+  const wired = around(deps)
   const call = (path: string, init: RequestInit = {}) =>
-    frontDoor(new Request(`https://nib.test${path}`, { ...init, headers: { ...AUTH, 'Content-Type': 'application/json', ...init.headers } }), { sync: (asked) => handleSync(asked, deps) } as Routes)
+    frontDoor(new Request(`https://nib.test${path}`, { ...init, headers: { ...AUTH, 'Content-Type': 'application/json', ...init.headers } }), { sync: (asked) => handleSync(asked, wired) } as Routes)
   const tables = (region: Region, id: string) => regions[region].get(id)?.sql.all("SELECT name FROM sqlite_master WHERE type = 'table'").length ?? 0
   return Object.assign(call, { subscribers, open, tables })
 }
@@ -162,6 +166,53 @@ describe('sync API', () => {
     const wrong = { Authorization: `Bearer ${ID}.${'B'.repeat(43)}` }
     expect((await call('/v1/entitlement', { ...post({ jws: 'signed' }), headers: wrong })).status).toBe(401)
     expect(subscriber.paidTo(Date.now() + 86_400_000, PURCHASED)).toEqual([ID])
+  })
+
+  // A stranger who knew a library's id sent two receipts of their own for it at once, with the wrong code: the first
+  // took a place for it in the stranger's subscription, the second counted on that place, both were refused, and
+  // neither gave it back. The stranger's renewals then paid the library on past its deletion (the audit of 2026-11-25).
+  it('gives back the place a stranger’s receipts sent at once took for a library whose code they haven’t got', async () => {
+    const stranger = await sha256('stranger')
+    // The library answers neither of the stranger's receipts till both have been counted.
+    let counted = 0
+    let bothCounted = () => {}
+    const both = new Promise<void>((resolve) => (bothCounted = resolve))
+    const call = server(
+      async (jws) => ({ productId: 'p', originalTransactionId: jws, expiresAt: Date.now() + 86_400_000, purchasedAt: PURCHASED, environment: 'Production' }),
+      (deps) => ({
+        ...deps,
+        subscriber: (key) => {
+          const stub = deps.subscriber(key)
+          if (key !== stranger) return stub
+          return {
+            ...stub,
+            claimLibrary: async (...args: Parameters<typeof stub.claimLibrary>) => {
+              const claimed = await stub.claimLibrary(...args)
+              if (++counted === 2) bothCounted()
+              return claimed
+            },
+          }
+        },
+        library: (id, region) => {
+          const stub = deps.library(id, region)
+          return {
+            ...stub,
+            entitle: async (...args: Parameters<typeof stub.entitle>) => {
+              await both
+              return stub.entitle(...args)
+            },
+          }
+        },
+      }),
+    )
+    expect((await call('/v1/library', post({ jws: 'owner' }))).status).toBe(200)
+    const wrong = { Authorization: `Bearer ${ID}.${'B'.repeat(43)}` }
+    const tries = await Promise.all([1, 2].map(() => call('/v1/entitlement', { ...post({ jws: 'stranger' }), headers: wrong })))
+    expect([tries.map((one) => one.status), counted]).toEqual([[401, 401], 2])
+    expect(call.subscribers.get(stranger)!.paidTo(0, PURCHASED)).toEqual([])
+    // The owner's place stays, whatever code comes with its receipt.
+    expect((await call('/v1/entitlement', { ...post({ jws: 'owner' }), headers: wrong })).status).toBe(401)
+    expect(call.subscribers.get(await sha256('owner'))!.paidTo(0, PURCHASED)).toEqual([ID])
   })
 
   // A device still on a deleted library's code sends its receipt at every look (src/sync/session). Each was counted

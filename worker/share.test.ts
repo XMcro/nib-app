@@ -227,6 +227,44 @@ describe('Subscriber', () => {
     expect(sql.all('SELECT id FROM libraries')).toEqual([])
   })
 
+  // Given back only by the claim that took it, a place two refused claims at once had counted on was kept by both
+  // (the audit of 2026-11-25).
+  it('gives back a library’s place once every claim counted on it since it was taken is refused, and keeps one any was taken for', () => {
+    const sql = sqlite()
+    const subscriber = new Subscriber(sql)
+    const held = () => sql.all('SELECT id, renewed FROM libraries ORDER BY id')
+    const claim = (id: string, now = NOW) => (subscriber.claimLibrary(id, now), subscriber.claimOf(id))
+    const [first, second] = [claim('both refused'), claim('both refused')]
+    subscriber.releaseLibrary('both refused', second)
+    expect(held()).toEqual([{ id: 'both refused', renewed: NOW }])
+    subscriber.releaseLibrary('both refused', first)
+    expect(held()).toEqual([])
+
+    // The first taken, the second refused.
+    claim('first taken')
+    subscriber.releaseLibrary('first taken', claim('first taken'))
+    expect(held()).toEqual([{ id: 'first taken', renewed: NOW }])
+    subscriber.releaseLibrary('first taken')
+
+    // Gone idle and taken afresh by both: back to idle, still on the list.
+    claim('idle')
+    const later = NOW + LIBRARY_IDLE_MS + DAY
+    const both = [claim('idle', later), claim('idle', later)]
+    for (const one of both) subscriber.releaseLibrary('idle', one)
+    expect(held()).toEqual([{ id: 'idle', renewed: NOW }])
+  })
+
+  it('keeps a place held from before claims were counted this way, whatever claim since is refused', () => {
+    const sql = sqlite()
+    sql.run('CREATE TABLE meta (k TEXT PRIMARY KEY, v)')
+    sql.run('CREATE TABLE libraries (id TEXT PRIMARY KEY, renewed INTEGER NOT NULL, claim INTEGER NOT NULL DEFAULT 0, was INTEGER)')
+    sql.run("INSERT INTO libraries (id, renewed, claim, was) VALUES ('kept', ?, 3, NULL)", NOW)
+    const subscriber = new Subscriber(sql)
+    expect(subscriber.claimLibrary('kept', NOW)).toBe(false)
+    subscriber.releaseLibrary('kept', subscriber.claimOf('kept'))
+    expect(sql.all('SELECT id FROM libraries')).toEqual([{ id: 'kept' }])
+  })
+
   it('keeps a share’s place that another request has counted on since it was taken, and gives back one that’s its own', () => {
     const sql = sqlite()
     const subscriber = new Subscriber(sql)

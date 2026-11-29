@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { render, screen, waitFor, cleanup } from '@testing-library/react'
+import { act, render, screen, waitFor, cleanup } from '@testing-library/react'
 import { Editor } from '@tiptap/core'
+import { Fragment } from '@tiptap/pm/model'
 import type { JSONContent } from '@tiptap/react'
 import type { Item } from '../db/db'
 import type { DailyGoal } from '../lib/goal'
 import { localDay } from '../lib/time'
-import { describeLength } from '../lib/stats'
+import { countCharacters, countWords, describeLength } from '../lib/stats'
 import { plainText } from '../lib/text'
 import { nibExtensions } from './extensions'
 import { EditorStatus, type GoalControls } from './EditorStatus'
@@ -111,6 +112,29 @@ describe('EditorStatus', () => {
     await userEvent.click(status())
     // "hi 👋" is four code points.
     expect(screen.getByText('4')).toBeTruthy()
+  })
+
+  it('reads again only the paragraph a key is typed in, on a long page', async () => {
+    mount(Array.from({ length: 200 }, (_, n) => `<p>Line ${n} of the long page.</p>`).join(''))
+    expect(status().textContent).toBe('1,200 words · 6 min')
+    const read = vi.spyOn(Fragment.prototype, 'textBetween')
+    act(() => editor!.view.dispatch(editor!.state.tr.insertText(' More.', 25)))
+    await waitFor(() => expect(status().textContent).toBe('1,201 words · 6 min'))
+    // The letters read, which were the whole page's, every key.
+    expect(read.mock.calls.reduce((all, [from, to]) => all + to - from, 0)).toBeLessThan(100)
+  })
+
+  // Counted a block at a time now, as the whole text of the document was: the same words and characters.
+  it.each([
+    ['lines of every kind', '<h2>A title</h2><p>Some prose.</p><ul><li><p>one</p><ul><li><p>two, under it</p></li></ul></li></ul><div data-attachment data-name="tides.pdf"></div><blockquote><p>a</p><p></p><p>b c</p></blockquote><p></p><pre><code>let x = 1</code></pre>'],
+    ['a checklist and a table', '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>Buy milk</p></li></ul><table><tbody><tr><td><p>a b</p></td><td><p>c</p></td></tr></tbody></table><p>after 👋</p>'],
+    ['a hard break and a footnote', '<p>before<br>after</p><p>A claim<sup data-footnote data-text="Pevensie 1950 page 12"></sup> made.</p>'],
+  ])('counts %s as the whole of its text', async (_label, content) => {
+    mount(content)
+    const whole = editor!.state.doc.textBetween(0, editor!.state.doc.content.size, '\n', ' ')
+    await userEvent.click(status())
+    expect(screen.getByText('Words').nextSibling!.textContent).toBe(countWords(whole).toLocaleString())
+    expect(screen.getByText('Characters').nextSibling!.textContent).toBe(countCharacters(whole).toLocaleString())
   })
 
   // The regression the audit found: these two counts are shown side by side in

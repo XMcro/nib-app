@@ -15,12 +15,12 @@ describe('reading a stored look', () => {
   it('is the default when nothing is stored, or nothing usable', () => {
     expect(parseLook(undefined)).toEqual(DEFAULT_LOOK)
     expect(parseLook('large')).toEqual(DEFAULT_LOOK)
-    expect(parseLook({ size: 'huge', side: 'top', accent: 'toString', wordCount: 'no' })).toEqual(DEFAULT_LOOK)
+    expect(parseLook({ size: 'huge', side: 'top', accent: 'toString', wordCount: 'no', style: 'wobbly' })).toEqual(DEFAULT_LOOK)
   })
 
   it('keeps what it knows', () => {
-    const look = parseLook({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false })
-    expect(look).toMatchObject({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false })
+    const look = parseLook({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false, style: 'bold' })
+    expect(look).toMatchObject({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false, style: 'bold' })
   })
 
   // A toolbar is a list from storage: anything unknown, repeated or past the
@@ -135,9 +135,16 @@ describe('the look without Nib Plus', () => {
   const chosen = parseLook({ size: 'large', motion: 'less', notesFont: 'serif', accent: 'pink', toolbar: ['link'] })
 
   it('keeps the free half and draws the Plus half as it always was', () => {
-    const shown = shownLook({ ...chosen, spacing: 'airy', highlight: 'green', paragraphs: 'indented', align: 'justified' }, { active: false, known: true })
+    const shown = shownLook({ ...chosen, spacing: 'airy', highlight: 'green', paragraphs: 'indented', align: 'justified', style: 'bold' }, { active: false, known: true })
     expect(shown).toMatchObject({ size: 'large', motion: 'less', spacing: 'airy' })
-    expect(shown).toMatchObject({ notesFont: 'mono', paragraphs: 'lines', align: 'ragged', accent: 'theme', highlight: 'theme', toolbar: DEFAULT_LOOK.toolbar })
+    expect(shown).toMatchObject({ notesFont: 'mono', paragraphs: 'lines', align: 'ragged', accent: 'theme', highlight: 'theme', toolbar: DEFAULT_LOOK.toolbar, style: 'plain' })
+  })
+
+  it('keeps a style kept for good with coins, and only that one', () => {
+    const gate = { active: false, known: true }
+    expect(shownLook({ ...chosen, style: 'notebook' }, gate, ['notebook']).style).toBe('notebook')
+    expect(shownLook({ ...chosen, style: 'pixel' }, gate, ['notebook']).style).toBe('plain')
+    expect(shownLook({ ...chosen, style: 'notebook' }, gate, ['notebook']).accent).toBe('theme')
   })
 
   // As with a Plus theme: a subscriber's look mustn't flicker through the
@@ -157,8 +164,8 @@ describe('putting the look on the page', () => {
 
   it('marks each choice that differs, and takes it off again', () => {
     const root = document.documentElement
-    applyLook(parseLook({ size: 'small', width: 'narrow', motion: 'none', spacing: 'tight', notesFont: 'sans', pagesFont: 'serif', accent: 'green', highlight: 'blue' }))
-    expect({ ...root.dataset }).toEqual({ size: 'small', width: 'narrow', motion: 'none', spacing: 'tight', notesFont: 'sans', pagesFont: 'serif', accent: 'green', highlight: 'blue' })
+    applyLook(parseLook({ size: 'small', width: 'narrow', motion: 'none', spacing: 'tight', notesFont: 'sans', pagesFont: 'serif', accent: 'green', highlight: 'blue', style: 'bold' }))
+    expect({ ...root.dataset }).toEqual({ size: 'small', width: 'narrow', motion: 'none', spacing: 'tight', notesFont: 'sans', pagesFont: 'serif', accent: 'green', highlight: 'blue', style: 'bold' })
 
     applyLook(DEFAULT_LOOK)
     expect({ ...root.dataset }).toEqual({})

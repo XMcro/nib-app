@@ -141,31 +141,49 @@ export function BuddyCorner({ onOpen, plus = false }: { onOpen: () => void; plus
   )
 }
 
-/** The buddy, opened: what it knows, to ask (components/BuddyAsk). */
-export function BuddyPanel({ onClose, plus = false }: { onClose: () => void; plus?: boolean }) {
+/**
+ * The buddy, opened: a conversation with it (components/BuddyAsk). The whole
+ * screen on a phone, as Settings is, and elsewhere a sheet of one size. It
+ * stands larger at the top till something's asked, then steps up into the bar;
+ * on an iPad or a Mac its topics run down the side.
+ */
+export function BuddyPanel({ onClose, plus = false, wrote = false, onFinish }: { onClose: () => void; plus?: boolean; wrote?: boolean; onFinish?: () => void }) {
   const heading = useId()
   // Opened, it perks up; then it's moved by what's asked (components/BuddyAsk).
   const [mood, setMood] = useState<Mood>('perk')
-  // Its own story, from My story, how many times it's been asked for.
-  const [storyAsked, setStoryAsked] = useState(0)
   return (
-    <Sheet aria-labelledby={heading} onClose={onClose} top="pt-[8vh]" focusOnTouch className="nib-pop h-fit w-[min(480px,92vw)] rounded-lg border border-line bg-paper p-4">
-      <div className="flex items-start gap-3">
-        <BuddyFace className="h-[44px] shrink-0 text-ink" mood={mood} onSettled={() => setMood(null)} plus={plus} />
-        <div className="min-w-0 flex-1">
-          <h2 id={heading} className="text-[14px] font-medium">
-            Inkwell
-          </h2>
-          <p className="mt-0.5 text-[12px] leading-[1.5] text-muted">Ask me about Nib, or about writing.</p>
-          <button onClick={() => setStoryAsked((times) => times + 1)} className="nib-tap mt-0.5 cursor-pointer text-[12px] text-muted underline underline-offset-2 hover:text-ink">
-            My story
-          </button>
-        </div>
-        <button onClick={onClose} className="nib-tap cursor-pointer text-[12px] text-muted hover:text-ink">
-          Done
-        </button>
-      </div>
-      <BuddyAsk onMood={setMood} storyAsked={storyAsked} />
+    <Sheet
+      aria-labelledby={heading}
+      onClose={onClose}
+      overlay="z-50 flex items-center justify-center bg-black/30 phone:items-stretch"
+      focusOnTouch
+      className="nib-pop flex h-[min(720px,calc(100dvh-4rem))] w-[min(820px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_30px_80px_rgba(10,20,40,0.25)] phone:h-auto phone:w-full phone:rounded-none phone:border-0 phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)]"
+    >
+      <BuddyAsk
+        onMood={setMood}
+        wrote={wrote}
+        onFinish={onFinish}
+        head={(talking, answers, startOver) => (
+          <div className={`relative flex shrink-0 border-b border-line px-4 ${talking ? 'items-center gap-2.5 py-2' : 'flex-col items-center pt-4 pb-3'}`}>
+            <BuddyFace className={`shrink-0 text-ink ${talking ? 'h-[34px]' : 'h-[64px]'}`} mood={mood} onSettled={() => setMood(null)} plus={plus} />
+            <div className={`min-w-0 ${talking ? 'flex-1' : 'mt-1.5 text-center'}`}>
+              <h2 id={heading} className="text-[16px] font-semibold tracking-[-0.01em]">
+                Inkwell
+              </h2>
+              <p className="text-[12px] text-muted">{answers ? `${answers.toLocaleString()} answers, on this device` : 'On this device'}</p>
+            </div>
+            {/* What's been said is kept while Nib is open (lib/buddy keptTalk); this clears it. */}
+            {talking && (
+              <button onClick={startOver} className="nib-tap cursor-pointer text-[15px] text-accent pointer-coarse:min-h-11">
+                Start over
+              </button>
+            )}
+            <button onClick={onClose} className={`nib-tap cursor-pointer text-[15px] font-semibold text-accent pointer-coarse:min-h-11 ${talking ? '' : 'absolute top-2.5 right-4'}`}>
+              Done
+            </button>
+          </div>
+        )}
+      />
     </Sheet>
   )
 }
@@ -182,7 +200,7 @@ export function BuddyOffer({ onAnswer, plus = false }: { onAnswer: (yes: boolean
             Meet Inkwell?
           </h2>
           <p className="mt-2 text-[12px] leading-[1.5] text-muted">
-            Inkwell is a small nib in the corner that answers questions about Nib and about writing, and cheers you on now and then. It’s free, and everything it does stays on this device. You can turn it off in Settings.
+            Inkwell is a small nib in the corner that answers questions about Nib and about writing, and cheers you on now and then. It’s free, and everything it does stays on this device. You can turn it off in Settings, under Help & about.
           </p>
         </div>
       </div>

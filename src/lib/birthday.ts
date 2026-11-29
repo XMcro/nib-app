@@ -9,7 +9,7 @@ import { STAMP_INKS } from './stampbook'
  * 12 June, the birthday of the one who made Nib. Opening Nib that day brings
  * a present, waiting beside the way back to the library as Christmas's does,
  * with a stamp found nowhere else: a cake in a shimmering foil, on confetti,
- * outside the stampbook's 300. It's kept from the first year it's opened, and
+ * outside the stampbook's 425. It's kept from the first year it's opened, and
  * the present comes back each 12 June to celebrate again. Free, and kept on
  * this device.
  */

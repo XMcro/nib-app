@@ -55,7 +55,10 @@
 	<!-- @capacitor/filesystem reads file timestamps (stat) and does not
 	     declare it itself. Only ever on files in Nib's own container.
 	     UserDefaults holds Lock Nib's setting and the install marker
-	     (NibLockPlugin, NibKeychainPlugin), read only by the app itself. -->
+	     (NibLockPlugin, NibKeychainPlugin), read only by the app itself; and,
+	     in the App Group's, whether Nib Plus is on, for the share extension
+	     (NibInbox.swift `plus`), which only the app and its extensions can
+	     read. -->
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
@@ -72,6 +75,7 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

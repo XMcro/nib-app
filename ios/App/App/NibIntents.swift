@@ -96,6 +96,8 @@ struct StartNibSprintIntent: AppIntent {
 struct NibTodaysWordsIntent: AppIntent {
     static var title: LocalizedStringResource = "Today’s words in Nib"
     static var description = IntentDescription("How many words you’ve written today, as Nib last saw them when you left it. With Nib Plus.")
+    // Not said aloud from a locked phone, to whoever is holding it: how much the writer wrote today is theirs.
+    static var authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
         guard let snapshot = NibSnapshot.read() else { throw NibPlusNeeded.plus }

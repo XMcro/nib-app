@@ -179,7 +179,14 @@ footer a {
   color: inherit;
 }
 
-/* A formula on its own lines (reader/math): MathML centres itself; a wide one scrolls, not the page. */
+/* A formula in a line (reader/math): what it draws is cut to a box of its own, as wide as the line at most, and a little round it for the ink of its letters. A raise or a kern back would otherwise hang a stranger's drawing over the page's own words and links. */
+.draft span.math {
+  display: inline-block;
+  max-width: 100%;
+  clip-path: inset(-0.5em);
+}
+
+/* A formula on its own lines (reader/math): MathML centres itself; a wide one scrolls, not the page, which cuts it to its box too. */
 .draft div.math {
   margin: 0 0 0.9em;
   overflow-x: auto;

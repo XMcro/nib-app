@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import './index.css'
 import { db } from './db/db'
 import * as items from './db/items'
+import { HER_SENTENCE, HER_TITLE } from './lib/buddy'
 import { localDay } from './lib/time'
 
 /**
@@ -184,10 +185,35 @@ describe('the writing buddy', () => {
     expect(localStorage.getItem('nib-buddy')).toBe('off')
     await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
     const settings = await screen.findByRole('dialog', { name: 'Settings' })
+    await userEvent.click(within(settings).getByRole('button', { name: /^Help & about,/ }))
     await userEvent.click(within(settings).getByRole('switch', { name: 'Inkwell' }))
     expect(within(settings).getByRole('switch', { name: 'Inkwell' }).getAttribute('aria-checked')).toBe('true')
     await userEvent.click(within(settings).getByRole('button', { name: 'Done' }))
     expect(corner()).toBeTruthy()
+  })
+
+  it('puts Nell’s sentence in a note to finish at the end of its story, and keeps Delivered once it’s written past', async () => {
+    localStorage.setItem('nib-buddy', 'on')
+    localStorage.setItem('nib-inkwell-story', '2026-11-01')
+    localStorage.setItem('nib-inkwell-chapter', JSON.stringify({ chapter: 8, day: '2026-11-08' }))
+    await act(async () => void render(<App />))
+    await userEvent.click(corner()!)
+    const inkwell = await screen.findByRole('dialog', { name: 'Inkwell' })
+    await userEvent.fill(within(inkwell).getByRole('textbox', { name: 'Ask Inkwell' }), 'What happened next?')
+    await userEvent.keyboard('{Enter}')
+    await userEvent.click(await within(inkwell).findByRole('button', { name: 'Finish her sentence' }))
+    await expect.poll(() => sheet('Inkwell')).toBeNull()
+    const [note] = await db.items.toArray()
+    expect(note.kind).toBe('note')
+    expect(note.body.content?.map((block) => block.content?.[0]?.text)).toEqual([HER_TITLE, `${HER_SENTENCE} `])
+    const writing = document.querySelector<HTMLElement>('.ProseMirror')!
+    await expect.poll(() => writing.textContent).toBe(`${HER_TITLE}${HER_SENTENCE} `)
+    // Opened, not yet written past.
+    await pause(1500)
+    expect(localStorage.getItem('nib-inkwell-delivered')).toBeNull()
+    await userEvent.keyboard('there stood the clerk herself')
+    await expect.poll(() => localStorage.getItem('nib-inkwell-delivered'), { timeout: 8000 }).toBe(localDay(Date.now()))
+    expect(await screen.findByText('Delivered, at last. Nell would be glad: there’s a stamp for it with your keepsakes.')).toBeTruthy()
   })
 
   it('leaves the screen to the writing in focus mode', async () => {

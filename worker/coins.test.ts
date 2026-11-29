@@ -213,11 +213,32 @@ describe('codes for coins, on the server', () => {
     codes.set(CODE, { coins: 10 })
     codes.redeem(CODE, 'claim-one-1', NETS, '2026-11-10', 1)
     codes.redeem(CODE, 'claim-two-2', ['there', 'wide'], '2026-11-11', 2)
-    codes.forget('2026-11-11')
+    codes.forget(Date.UTC(2026, 10, 11))
     expect(sql.all('SELECT network, n FROM networks ORDER BY network')).toEqual([
       { network: 'there', n: 1 },
       { network: 'wide', n: 1 },
     ])
+  })
+
+  // A code with no count kept every claim on it for good, in the one object every code is kept in (the audit of 2026-11-25).
+  it('forget a claim on a code with no count once it’s past being answered again, and keep every other', () => {
+    const sql = sqlite()
+    const codes = new CoinCodes(sql)
+    codes.set(CODE, { coins: 10 })
+    codes.set(OTHER, { coins: 10, uses: 5 })
+    const start = Date.UTC(2026, 10, 10)
+    codes.redeem(CODE, 'old-claim-1', NETS, '2026-11-10', start)
+    codes.redeem(OTHER, 'counted-claim', NETS, '2026-11-10', start)
+    codes.redeem(CODE, 'new-claim-1', NETS, '2026-11-10', start + CLAIM_AGAIN_MS / 2)
+    codes.forget(start + CLAIM_AGAIN_MS)
+    expect(sql.all('SELECT claim FROM claims ORDER BY claim')).toEqual([{ claim: 'counted-claim' }, { claim: 'new-claim-1' }])
+    // The one kept is answered again and counted once; the one forgotten is a new use, counted as any is.
+    expect(codes.redeem(CODE, 'new-claim-1', NETS, '2026-11-11', start + CLAIM_AGAIN_MS)).toEqual({ coins: 10 })
+    expect(codes.show(CODE)).toMatchObject({ used: 2 })
+    expect(codes.redeem(CODE, 'old-claim-1', NETS, '2026-11-11', start + CLAIM_AGAIN_MS)).toEqual({ coins: 10 })
+    expect(codes.show(CODE)).toMatchObject({ used: 3 })
+    // A code with a count keeps its claims, as many as its uses at most: a day on, one is used up, as it was.
+    expect(codes.redeem(OTHER, 'counted-claim', NETS, '2026-11-11', start + CLAIM_AGAIN_MS)).toBe('used up')
   })
 
   it('never keep the address, only a hash of the network keyed with the secret', async () => {

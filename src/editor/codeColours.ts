@@ -202,8 +202,9 @@ export function codeBlockView({ node: first, getPos, editor }: NodeViewRendererP
     }
     name.textContent = menu.selectedOptions[0].text
     language.toggleAttribute('data-plain', !chosen)
-    // A red line under `def`: code isn't words. A block with no language is usually text set in mono, and still is.
-    contentDOM.spellcheck = !chosen
+    // A red line under `def`: code isn't words. A block with no language is usually text set in mono, and still is: checked as the rest of the text is (lib/spelling).
+    if (chosen) contentDOM.spellcheck = false
+    else contentDOM.removeAttribute('spellcheck')
   }
   paint()
 

@@ -12,6 +12,7 @@ import { Fragment, Slice } from '@tiptap/pm/model'
 import { ATTACH_PROBLEMS, attachFile, withoutFiles } from './attach'
 import { Editor } from './Editor'
 import { nibExtensions } from './extensions'
+import { written } from '../lib/typed'
 
 /**
  * An attached file in the editor (editor/Attachment, editor/attach): attached
@@ -176,7 +177,7 @@ describe('a file that isn’t a picture, pasted or dropped into a note', () => {
     const notices: string[] = []
     render(
       <div data-scroll>
-        <Editor kind="note" focus={false} item={note(locked)} onChange={(body) => bodies.push(body)} onNotice={(message) => notices.push(message)} />
+        <Editor kind="note" focus={false} item={note(locked)} onChange={(body) => bodies.push(written(body))} onNotice={(message) => notices.push(message)} />
       </div>,
     )
     return { bodies, notices, dom: document.querySelector<HTMLElement>('.nib-editor')! }

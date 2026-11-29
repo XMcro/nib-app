@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { backUp, folderPlugin, lastBackup, setWhichFolders, whichFolders, type Last } from '../lib/backupFolder'
 import { saidAs } from '../lib/folders'
 
-const quiet = 'nib-tap cursor-pointer text-[11px] text-muted hover:text-ink disabled:cursor-default'
-const primary = 'nib-tap w-full cursor-pointer rounded-md bg-ink py-2 text-[12px] font-medium text-paper disabled:cursor-default disabled:opacity-50'
-const secondary = 'nib-tap w-full cursor-pointer rounded-md border border-line py-2 text-[12px] hover:bg-item-hover disabled:cursor-default disabled:opacity-50'
+const quiet = 'nib-tap cursor-pointer text-[13px] text-muted hover:text-ink disabled:cursor-default'
+const primary = 'nib-tap w-full cursor-pointer rounded-md bg-ink py-2 text-[14px] font-medium text-paper disabled:cursor-default disabled:opacity-50'
+const secondary = 'nib-tap w-full cursor-pointer rounded-md border border-line py-2 text-[14px] hover:bg-item-hover disabled:cursor-default disabled:opacity-50'
 
 const FAILED: Record<Extract<Last, { failed: unknown }>['failed'], string> = {
   lost: 'Nib couldn’t find the folder. Choose it again.',
@@ -23,12 +23,12 @@ function lastSaid(last: Last): string {
 }
 
 /**
- * Settings → Backup to a folder (Nib Plus, in the app): the folder Nib
+ * Settings → Sync & backup → Backup to a folder (Nib Plus, in the app): the folder Nib
  * writes the library to once a day (lib/backupFolder), chosen in the
  * system's picker, changed or let go; all the writing or chosen folders;
  * and how the last backup went, with Back up now.
  */
-export function BackupFolderPanel({ folders, onBack }: { folders: string[]; onBack: () => void }) {
+export function BackupFolderPanel({ folders }: { folders: string[]; /** Not used: Settings' bar is the way back. */ onBack?: () => void }) {
   // Not known till the app has looked.
   const [kept, setKept] = useState<{ name?: string; lost?: boolean } | null>(null)
   useEffect(() => {
@@ -66,20 +66,14 @@ export function BackupFolderPanel({ folders, onBack }: { folders: string[]; onBa
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className={quiet}>
-          ← Back
-        </button>
-        <span className="text-[11px] text-faint">Backup to a folder</span>
-      </div>
-      <p className="mt-3 text-[11px] leading-[1.5] text-muted">
+      <p className="mt-3 text-[13px] leading-[1.5] text-muted">
         Once a day, Nib writes your notes and pages to a folder you choose, as Markdown, with a full backup beside them to restore from: on iCloud Drive, Dropbox, a drive or this device.
       </p>
 
       {kept?.name ? (
         <>
-          <div className="mt-3 text-[12px] font-medium">Writing to {kept.name}</div>
-          {last && <p className="mt-0.5 text-[11px] text-muted">{lastSaid(last)}</p>}
+          <div className="mt-3 text-[14px] font-medium">Writing to {kept.name}</div>
+          {last && <p className="mt-0.5 text-[13px] text-muted">{lastSaid(last)}</p>}
           <button onClick={() => void backUpNow()} disabled={busy} className={`${primary} mt-3`}>
             {busy ? 'Backing up…' : 'Back up now'}
           </button>
@@ -93,7 +87,7 @@ export function BackupFolderPanel({ folders, onBack }: { folders: string[]; onBa
       ) : (
         kept && (
           <>
-            {kept.lost && <p className="mt-3 text-[11px] leading-[1.5] text-ink">Nib can’t find the folder it was writing to. Choose it, or another, again.</p>}
+            {kept.lost && <p className="mt-3 text-[13px] leading-[1.5] text-ink">Nib can’t find the folder it was writing to. Choose it, or another, again.</p>}
             <button onClick={() => void choose()} className={`${primary} mt-3`}>
               Choose a folder
             </button>
@@ -101,7 +95,7 @@ export function BackupFolderPanel({ folders, onBack }: { folders: string[]; onBa
         )
       )}
 
-      <div role="radiogroup" aria-label="What goes" className="mt-4 flex flex-col gap-1.5 text-[12px]">
+      <div role="radiogroup" aria-label="What goes" className="mt-4 flex flex-col gap-1.5 text-[14px]">
         <label className="flex cursor-pointer items-center gap-2">
           <input type="radio" name="which" checked={which === null} onChange={() => choosing(null)} />
           All your writing
@@ -112,8 +106,8 @@ export function BackupFolderPanel({ folders, onBack }: { folders: string[]; onBa
         </label>
       </div>
       {which !== null && (
-        <div role="group" aria-label="Folders" className="mt-1.5 ml-5 flex flex-col gap-1 text-[12px]">
-          {folders.length === 0 && <p className="text-[11px] text-muted">You have no folders yet.</p>}
+        <div role="group" aria-label="Folders" className="mt-1.5 ml-5 flex flex-col gap-1 text-[14px]">
+          {folders.length === 0 && <p className="text-[13px] text-muted">You have no folders yet.</p>}
           {folders.map((folder) => (
             <label key={folder} className="flex cursor-pointer items-center gap-2">
               <input
@@ -124,11 +118,11 @@ export function BackupFolderPanel({ folders, onBack }: { folders: string[]; onBa
               {saidAs(folder)}
             </label>
           ))}
-          <p className="text-[10.5px] leading-[1.5] text-faint">A folder takes the folders inside it. The full backup is written only for all your writing.</p>
+          <p className="text-[12.5px] leading-[1.5] text-faint">A folder takes the folders inside it. The full backup is written only for all your writing.</p>
         </div>
       )}
 
-      <p className="mt-3 text-[10.5px] leading-[1.5] text-faint">
+      <p className="mt-3 text-[12.5px] leading-[1.5] text-faint">
         Nib writes there from this device and touches only what it wrote. In a folder on iCloud Drive or Dropbox, your writing is kept by them, not encrypted by Nib. Locked notes go only into the full backup, sealed; notes kept on this device only never go.
       </p>
     </div>

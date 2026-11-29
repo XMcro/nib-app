@@ -144,6 +144,7 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
             times={history.times}
             onMore={history.showMore}
             now={activeItem?.body}
+            version={activeItem?.version}
             keepsAll={keepsAll}
             onBack={() => setViewingHistory(false)}
             onRestore={(revision) => void history.restore(revision)}

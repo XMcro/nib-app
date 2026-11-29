@@ -30,7 +30,6 @@ export function Goals({
   daily,
   plus,
   onOpenBilling,
-  onBack,
 }: {
   goal: number
   onGoalChange: (goal: number) => void
@@ -38,7 +37,8 @@ export function Goals({
   daily?: Pick<DailyReminder, 'time' | 'change' | 'invitations' | 'changeInvitations'>
   plus: boolean
   onOpenBilling: () => void
-  onBack: () => void
+  /** Not used: Settings' bar is the way back. */
+  onBack?: () => void
 }) {
   // Read once on opening: nothing is written while the writer is in here.
   const [calendar] = useState(readCalendar)
@@ -60,19 +60,13 @@ export function Goals({
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
-          ← Back
-        </button>
-        <span className="text-[11px] text-faint">Goals</span>
-      </div>
 
       {/* Free: the year's card, in December, once there's a word to put on it. */}
       {cardDue(Date.now()) && stats.total > 0 && <YearCard sums={stats} calendar={calendar} />}
 
       {/* Empty means no goal. */}
-      <label className="mt-3 flex w-full items-center gap-2 rounded-md border border-line px-2 py-1.5">
-        <span className="flex-1 text-[12px] font-medium whitespace-nowrap">Daily goal</span>
+      <label className="mt-3 flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2.5">
+        <span className="flex-1 text-[14px] font-medium whitespace-nowrap">Daily goal</span>
         <input
           type="number"
           inputMode="numeric"
@@ -82,9 +76,9 @@ export function Goals({
           placeholder="Off"
           onChange={(event) => onGoalChange(Number(event.target.value))}
           aria-label="Daily goal, in words"
-          className="w-12 min-w-0 bg-transparent text-right text-[11px] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+          className="w-12 min-w-0 bg-transparent text-right text-[13px] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
         />
-        {goal > 0 && <span className="text-[11px] text-muted">words</span>}
+        {goal > 0 && <span className="text-[13px] text-muted">words</span>}
       </label>
       {daily && <DailyRow daily={daily} />}
       {daily && invitationsHere && <InvitationsRow daily={daily} />}
@@ -92,14 +86,14 @@ export function Goals({
       {!plus ? (
         <button
           onClick={onOpenBilling}
-          className="nib-tap mt-3 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[11px] text-muted hover:text-ink"
+          className="nib-tap mt-3 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] text-muted hover:text-ink"
         >
           <span>Words each day, and your year’s stats</span>
           <span>Plus ›</span>
         </button>
       ) : (
         <>
-          <div className="mt-3 text-[11px] text-muted">Words each day</div>
+          <div className="mt-3 text-[13px] text-muted">Words each day</div>
           <div
             role="img"
             aria-label={summary}
@@ -117,7 +111,7 @@ export function Goals({
               />
             ))}
           </div>
-          <p className="mt-1.5 text-[11px] leading-[1.5] text-muted">
+          <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
             {summary}. Kept on this device.
           </p>
           <Stats sums={stats} />
@@ -142,7 +136,7 @@ export function YearCardOffer({ onDone }: { onDone: () => void }) {
       <h2 id={heading} className="text-[14px] font-medium">
         Your {sums.year}, as a card
       </h2>
-      <p className="mt-2 text-[12px] leading-[1.5] text-muted">Made from what you wrote on this device, to save or share. You’ll find it in Settings, under Goals, all December.</p>
+      <p className="mt-2 text-[14px] leading-[1.5] text-muted">Made from what you wrote on this device, to save or share. You’ll find it in Settings, under Goals, all December.</p>
       <YearCard sums={sums} calendar={calendar} onClose={onDone} />
     </Sheet>
   )
@@ -189,24 +183,24 @@ function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record
       ) : !card ? (
         <button
           onClick={() => void show()}
-          className="nib-tap flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
+          className="nib-tap flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-item-hover"
         >
           <span className="flex-1">
-            <span className="block text-[12px] font-medium">{title}</span>
-            <span className="block text-[11px] leading-[1.4] text-muted">Your {sums.year}, as a card to save or share.</span>
+            <span className="block text-[14px] font-medium">{title}</span>
+            <span className="block text-[13px] leading-[1.4] text-muted">Your {sums.year}, as a card to save or share.</span>
           </span>
-          <span className="text-[11px] text-muted">›</span>
+          <span className="text-[13px] text-muted">›</span>
         </button>
       ) : (
         <>
           <img src={card.src} alt={card.alt} className="w-full rounded-md border border-line" />
           <div className="mt-1.5 flex items-center justify-between gap-2">
-            <button onClick={onClose ?? (() => setCard(null))} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
+            <button onClick={onClose ?? (() => setCard(null))} className="nib-tap cursor-pointer text-[13px] text-muted hover:text-ink">
               {onClose ? 'Not now' : 'Close'}
             </button>
             <button
               onClick={() => void hand(card)}
-              className="nib-tap cursor-pointer rounded-md bg-ink px-2.5 py-1 text-[11px] font-medium text-paper"
+              className="nib-tap cursor-pointer rounded-md bg-ink px-2.5 py-1 text-[13px] font-medium text-paper"
             >
               {macApp ? 'Save…' : 'Share…'}
             </button>
@@ -214,7 +208,7 @@ function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record
         </>
       )}
       {message && (
-        <p role="alert" className="mt-1.5 text-[11px] leading-[1.4] text-ink">
+        <p role="alert" className="mt-1.5 text-[13px] leading-[1.4] text-ink">
           {message}
         </p>
       )}
@@ -224,7 +218,7 @@ function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record
 
 /** The year so far, Nib Plus: what it adds up to, its best day and runs, its busiest hour, and where the words went. */
 function Stats({ sums }: { sums: Summary }) {
-  if (sums.total === 0) return <p className="mt-3 text-[11px] leading-[1.5] text-muted">Nothing written in {sums.year} yet.</p>
+  if (sums.total === 0) return <p className="mt-3 text-[13px] leading-[1.5] text-muted">Nothing written in {sums.year} yet.</p>
   const { best, busiestHour } = sums
   const rows = (
     [
@@ -240,10 +234,10 @@ function Stats({ sums }: { sums: Summary }) {
   const books = sums.books.slice(0, BOOKS_SHOWN)
   return (
     <>
-      <div className="mt-3 text-[11px] text-muted">Your year</div>
+      <div className="mt-3 text-[13px] text-muted">Your year</div>
       <dl className="mt-1.5 rounded-md border border-line px-2 py-1">
         {rows.map(([name, value]) => (
-          <div key={name} className="flex items-baseline justify-between gap-2 py-0.5 text-[11px]">
+          <div key={name} className="flex items-baseline justify-between gap-2 py-0.5 text-[13px]">
             <dt className="text-muted">{name}</dt>
             <dd className="text-right tabular-nums">{value}</dd>
           </div>
@@ -251,10 +245,10 @@ function Stats({ sums }: { sums: Summary }) {
       </dl>
       {books.length > 0 && (
         <>
-          <div className="mt-3 text-[11px] text-muted">Books and folders</div>
+          <div className="mt-3 text-[13px] text-muted">Books and folders</div>
           <dl className="mt-1.5 rounded-md border border-line px-2 py-1">
             {books.map(({ name, words }) => (
-              <div key={name} className="flex items-baseline justify-between gap-2 py-0.5 text-[11px]">
+              <div key={name} className="flex items-baseline justify-between gap-2 py-0.5 text-[13px]">
                 <dt className={`min-w-0 truncate ${name ? '' : 'text-muted'}`}>{name || 'In no folder'}</dt>
                 <dd className="shrink-0 text-right tabular-nums">{wordsOf(words)}</dd>
               </div>
@@ -262,7 +256,7 @@ function Stats({ sums }: { sums: Summary }) {
           </dl>
         </>
       )}
-      <p className="mt-1.5 text-[11px] leading-[1.5] text-muted">
+      <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
         Kept on this device. Books, folders and hours are counted from this update on.
       </p>
     </>
@@ -284,11 +278,11 @@ function InvitationsRow({ daily }: { daily: Pick<DailyReminder, 'invitations' | 
   }
 
   return (
-    <div className="mt-1.5 rounded-md border border-line px-2 py-1.5">
+    <div className="mt-1.5 rounded-lg border border-line px-3 py-2.5">
       <div className="flex items-center gap-2">
         <span className="flex-1">
-          <span className="block text-[12px] font-medium">Invitations to write</span>
-          <span className="block text-[11px] leading-[1.4] text-muted">A short line to bring you back: your streak, your book, today’s pack. One a day at most, the reminder included, and none once you’ve written. On this device only.</span>
+          <span className="block text-[14px] font-medium">Invitations to write</span>
+          <span className="block text-[13px] leading-[1.4] text-muted">A short line to bring you back: your streak, your book, today’s pack. One a day at most, the reminder included, and none once you’ve written. On this device only.</span>
         </span>
         <button
           role="switch"
@@ -304,7 +298,7 @@ function InvitationsRow({ daily }: { daily: Pick<DailyReminder, 'invitations' | 
         </button>
       </div>
       {message && (
-        <p role="alert" className="mt-1.5 text-[11px] leading-[1.4] text-ink">
+        <p role="alert" className="mt-1.5 text-[13px] leading-[1.4] text-ink">
           {message}
         </p>
       )}
@@ -329,11 +323,11 @@ function DailyRow({ daily }: { daily: Pick<DailyReminder, 'time' | 'change'> }) 
   }
 
   return (
-    <div className="mt-1.5 rounded-md border border-line px-2 py-1.5">
+    <div className="mt-1.5 rounded-lg border border-line px-3 py-2.5">
       <div className="flex items-center gap-2">
         <span className="flex-1">
-          <span className="block text-[12px] font-medium">Daily reminder</span>
-          <span className="block text-[11px] leading-[1.4] text-muted">On each day your pack is still waiting. On this device only.</span>
+          <span className="block text-[14px] font-medium">Daily reminder</span>
+          <span className="block text-[13px] leading-[1.4] text-muted">On each day your pack is still waiting. On this device only.</span>
         </span>
         <button
           role="switch"
@@ -349,7 +343,7 @@ function DailyRow({ daily }: { daily: Pick<DailyReminder, 'time' | 'change'> }) 
         </button>
       </div>
       {on && (
-        <label className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
+        <label className="mt-1.5 flex items-center justify-between gap-2 text-[13px] text-muted">
           <span>At</span>
           <input
             type="time"
@@ -359,12 +353,12 @@ function DailyRow({ daily }: { daily: Pick<DailyReminder, 'time' | 'change'> }) 
               if (event.target.value) void change(event.target.value)
             }}
             aria-label="Daily reminder at"
-            className="bg-transparent text-right text-[11px] text-ink outline-none pointer-coarse:text-[16px]"
+            className="bg-transparent text-right text-[13px] text-ink outline-none pointer-coarse:text-[16px]"
           />
         </label>
       )}
       {message && (
-        <p role="alert" className="mt-1.5 text-[11px] leading-[1.4] text-ink">
+        <p role="alert" className="mt-1.5 text-[13px] leading-[1.4] text-ink">
           {message}
         </p>
       )}

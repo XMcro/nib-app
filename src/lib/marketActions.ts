@@ -1,8 +1,10 @@
 import { newClaim, normalCode } from '../../worker/wire.mjs'
 import { askForCoins, fingerprintOf } from './codes'
+import { earnedTo, wordsKept } from './earning'
 import { keepStamps, readBook, readTrades } from './collection'
 import { readJson, writeJson } from './jsonStorage'
-import { copiesOf, counted, dailyOf, FEEDBACK_GIFT, lastOne, loginFor, PACKS, PACKS_A_WEEK, PLUS_DAYS, plusCoinsOf, plusUntil, pointsOf, REROLL, REROLLS_A_WEEK, thisWeek, type Trade } from './market'
+import { isDay } from './time'
+import { copiesOf, counted, DAILY, DAILY_PLUS, dailyOf, FEEDBACK_GIFT, lastOne, loginFor, PACKS, PLUS_DAYS, plusCoinsOf, plusUntil, pointsOf, RARITY_PACKS, REROLL, STAR_COST, starCoins, starsOf, styleCoinsOf, STYLE_PRICE, stylesOf, thisDay, type Trade } from './market'
 import { bookStamp, type Pack, type Redeemed } from './rewards'
 import { BOOK, drawStamp, RARITIES, type Received } from './stampbook'
 
@@ -28,24 +30,56 @@ export type StampMarket = {
   /** The coins there are (lib/market). */
   points: number
   /** Today's coins for coming back, still to collect (lib/market's loginFor); null once they are. */
-  login: { step: number; coins: number; rest: number } | null
+  login: { step: number; coins: number } | null
   /** Collects them, once: the coins kept, worked out afresh, or null if there were none to collect. */
   collect: () => number | null
   /** Takes a code's coins from Nib's server (lib/codes): how many; or that it's no code, has ended, is used up, was used on this Apple Account or with sync, or the server couldn't be reached. */
   redeem: (code: string) => Promise<Redeemed>
-  /** Buys a pack of `size` stamps, each at the odds, and opens it; null if the points or this week's packs have run out. */
+  /** Buys a pack of `size` stamps, each at the odds, and opens it; null if the points or today's packs have run out. */
   buyPack: (size: number) => Pack | null
-  /** Draws today's stamp again, in place of the one there was; null without today's pack opened, the points, or this week's re-rolls. */
+  /** Buys a pack with better odds (lib/market RARITY_PACKS), a stamp at its own odds, as one of today's packs; null as for buyPack. */
+  buyBetter: (id: (typeof RARITY_PACKS)[number]['id']) => Pack | null
+  /** Draws today's stamp again, in place of the one there was; null without today's pack opened, the points, or today's re-rolls. */
   reroll: () => Pack | null
+  /** How many packs and re-rolls a day, more with Nib Plus (lib/market DAILY, DAILY_PLUS). */
+  daily: { packs: number; rerolls: number }
   /** Until when Nib Plus's features are open by points (lib/market): 0 for never. */
   plusUntil: number
   /** Buys so many days of Plus's features, if the points are there: whether it did. */
   buyPlus: (days: number) => boolean
   /** A first message of feedback's two weeks of Plus's features: until when they're open, or null if they've been given before. */
   giftPlus: () => number | null
+  /** The styles kept for good with coins (lib/look), by name. */
+  styles: string[]
+  /** Keeps a style for good, if the coins that keep one are there (not codes': lib/market styleCoinsOf) and it isn't kept already: whether it did. */
+  buyStyle: (style: string) => boolean
+  /** Puts the next star on stamp `no`, from its repeats, for their coins (starCoins): the stars it has now and the coins, or null without the repeats, at four, or with the date behind. */
+  addStar: (no: number) => { stars: number; coins: number } | null
+  /**
+   * Keeps what writing has earned and isn't kept yet (lib/earning), today's
+   * and the week's days before it (earnedTo): today's `words` so far, and
+   * each other day's by `wordsOn` (this device's), or by the coins another
+   * kept for it. What it kept, and the trades with it; none with the date
+   * behind.
+   */
+  earn: (words: number, wordsOn: (day: string) => number) => { got: Trade[]; trades: Trade[] }
 }
 
-/** What the stamps' hook holds, for the market to read and to keep its trades in. */
+/**
+ * What the market shows that's worked out from the whole log: the coins, the
+ * styles kept, and the trades that count (lib/market counted), for until when
+ * Plus's features are open by coins. Each reads every trade there's been, so
+ * lib/useStamps works them out once a change of the stamps or trades, not at
+ * every render.
+ */
+export type Figures = { points: number; styles: string[]; counted: Trade[] }
+export const figuresOf = (received: Received, trades: Trade[]): Figures => ({
+  points: pointsOf(received, trades),
+  styles: stylesOf(received, trades),
+  counted: counted(received, trades),
+})
+
+/** What the stamps' hook holds, for the market to read and to keep its trades in; and its figures, worked out here if not given. */
 type Holding = {
   today: string
   plus: boolean
@@ -55,9 +89,31 @@ type Holding = {
   waiting: boolean
   behind: string | null
   behindNow: () => boolean
+  figures?: Figures
 }
 
-export function marketOf({ today, plus, received, trades, setTrades, waiting, behind, behindNow }: Holding): StampMarket {
+/** Where the first day this device looked at the coins for writing is kept (`coinsFrom`). */
+export const COINS_FROM_KEY = 'nib-writing-coins-from'
+
+/**
+ * The first day this device looked at the coins for writing, kept from the
+ * first look on: days before it are paid late by no look here (earnedTo), as
+ * their words were written before coins for writing came to this device.
+ */
+function coinsFrom(today: string): string {
+  const kept = readJson<string>(COINS_FROM_KEY, '')
+  if (isDay(kept) && kept <= today) return kept
+  writeJson(COINS_FROM_KEY, today)
+  return today
+}
+
+export function marketOf({ today, plus, received, trades, setTrades, waiting, behind, behindNow, figures = figuresOf(received, trades) }: Holding): StampMarket {
+  /** The day's packs and re-rolls, more with Plus: the subscription's, or days of it from coins open now. */
+  const dailyIn = (book: Received, all: Trade[]) => (plus || plusUntil(counted(book, all), Date.now()) > Date.now() ? DAILY_PLUS : DAILY)
+  // Against the clock at each render, so days of Plus from coins that run out take the day's extra packs with them, and
+  // days bought with the clock set ahead open when their moment comes.
+  const until = plusUntil(figures.counted, Date.now())
+
   /** A trade kept, here and for sync. */
   function record(all: Trade[], trade: Trade): Trade[] {
     const next = [...all, trade]
@@ -105,7 +161,7 @@ export function marketOf({ today, plus, received, trades, setTrades, waiting, be
       })
       if (sold.length) record(all, { id: crypto.randomUUID(), day: today, sold })
     },
-    points: pointsOf(received, trades),
+    points: figures.points,
     login: behind || trades.some((trade) => trade.kind === 'login' && trade.day === today) ? null : loginFor(trades, today, plus),
     collect: () => {
       if (behindNow()) return null
@@ -148,14 +204,44 @@ export function marketOf({ today, plus, received, trades, setTrades, waiting, be
     buyPack: (size) => {
       const all = readTrades()
       const pack = PACKS.find((one) => one.size === size)
-      if (!pack || behindNow() || pointsOf(readBook(), all) < pack.price || thisWeek(all, 'pack', today) >= PACKS_A_WEEK) return null
+      const book = readBook()
+      if (!pack || behindNow() || pointsOf(book, all) < pack.price || thisDay(all, 'pack', today) >= dailyIn(book, all).packs) return null
       const id = crypto.randomUUID()
       // The rarest last, to come out face down.
       const rank = (no: number) => RARITIES.indexOf(BOOK[no - 1].rarity)
       const nos = Array.from({ length: size }, (_, i) => drawStamp(`${id}:${i}`)).sort((a, b) => rank(a) - rank(b) || a - b)
       return bought(all, { id, day: today, sold: [], kind: 'pack', spent: pack.price, bought: nos }, nos, new Map())
     },
-    plusUntil: plusUntil(counted(received, trades), Date.now()),
+    buyBetter: (which) => {
+      const all = readTrades()
+      const pack = RARITY_PACKS.find((one) => one.id === which)
+      const book = readBook()
+      if (!pack || behindNow() || pointsOf(book, all) < pack.price || thisDay(all, 'pack', today) >= dailyIn(book, all).packs) return null
+      const id = crypto.randomUUID()
+      const nos = [drawStamp(`${id}:0`, pack.odds)]
+      return bought(all, { id, day: today, sold: [], kind: 'pack', spent: pack.price, bought: nos }, nos, new Map())
+    },
+    daily: plus || until > Date.now() ? DAILY_PLUS : DAILY,
+    plusUntil: until,
+    styles: figures.styles,
+    addStar: (no) => {
+      const all = readTrades()
+      const book = readBook()
+      const level = starsOf(book, all).get(no) ?? 0
+      if (behindNow() || level >= STAR_COST.length || !BOOK[no - 1]) return null
+      const need = STAR_COST[level]
+      if ((copiesOf(book, all).get(no) ?? 0) - 1 < need) return null
+      const coins = starCoins(no, need)
+      record(all, { id: crypto.randomUUID(), day: today, sold: [], kind: 'star', gave: Array<number>(need).fill(no), earned: coins, at: Date.now() })
+      return { stars: level + 1, coins }
+    },
+    buyStyle: (style) => {
+      const all = readTrades()
+      const book = readBook()
+      if (behindNow() || stylesOf(book, all).includes(style) || styleCoinsOf(book, all) < STYLE_PRICE) return false
+      record(all, { id: `style:${style}`, day: today, sold: [], kind: 'style', spent: STYLE_PRICE, style, at: Date.now() })
+      return true
+    },
     buyPlus: (days) => {
       const all = readTrades()
       const length = PLUS_DAYS.find((one) => one.days === days)
@@ -169,13 +255,25 @@ export function marketOf({ today, plus, received, trades, setTrades, waiting, be
       const at = Date.now()
       return plusUntil(counted(readBook(), record(all, { id: FEEDBACK_GIFT.id, day: today, sold: [], kind: 'plus', days: FEEDBACK_GIFT.days, at })), at)
     },
+    earn: (words, wordsOn) => {
+      // Read afresh: kept already in another window, or on another device, is kept.
+      const all = readTrades()
+      if (behindNow()) return { got: [], trades: all }
+      const from = coinsFrom(today)
+      const got = earnedTo(all, today, words, (day) => Math.max(wordsOn(day), wordsKept(all, day), day === today ? words : 0), from)
+      if (!got.length) return { got, trades: all }
+      const next = [...all, ...got]
+      keepStamps({ trades: next })
+      setTrades(next)
+      return { got, trades: next }
+    },
     reroll: () => {
       const all = readTrades()
       const book = readBook()
       const daily = dailyOf(book, all)
       const old = daily.filter(([day]) => day === today).at(-1)?.[1]
       // Never the one of a stamp had before today that's always kept: its spares sold, today's is it.
-      if (!old || behindNow() || lastOne(book, all, old, today) || pointsOf(book, all) < REROLL || thisWeek(all, 'reroll', today) >= REROLLS_A_WEEK) return null
+      if (!old || behindNow() || lastOne(book, all, old, today) || pointsOf(book, all) < REROLL || thisDay(all, 'reroll', today) >= dailyIn(book, all).rerolls) return null
       const id = crypto.randomUUID()
       // At the day's odds, as the pack it stands in for.
       const no = drawStamp(`${today}:${id}`)

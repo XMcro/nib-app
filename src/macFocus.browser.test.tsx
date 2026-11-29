@@ -169,6 +169,8 @@ describe('in the Mac app', () => {
     await expect.poll(cards).toBe(1)
     await userEvent.fill(search(), 'lighthouse')
     await expect.poll(cards).toBe(1)
+    // One card before the search and after: wait for it to be searching, or the field's placeholder changes under the next fill.
+    await expect.poll(() => search().placeholder).toBe('Searching everything')
     await userEvent.fill(search(), '')
 
     await userEvent.click(document.querySelector<HTMLElement>('.nib-library [data-id] > button')!)
@@ -399,6 +401,9 @@ describe('in the Mac app', () => {
 })
 
 describe('a sheet in the Mac app', () => {
+  // What a test typed last is saved before the next begins: a save left waiting ran on into the next test's
+  // library, where the note had gone, and kept its words in a new one there (lib/useOpenDocument).
+  afterEach(() => act(() => new Promise((resolve) => setTimeout(resolve, 500))))
   const words = () => document.querySelector('main .ProseMirror')!.textContent
   const menu = (id: string) => act(async () => void window.dispatchEvent(Object.assign(new Event('nibmenu'), { id })))
 

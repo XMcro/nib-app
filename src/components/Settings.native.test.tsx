@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useState, type ComponentProps } from 'react'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Entitlement } from '../lib/plus'
 import type { Sync } from '../sync'
@@ -59,7 +59,7 @@ const props = (plus: Entitlement) => ({
   onPlusChange: vi.fn(),
 })
 
-async function open(plus: Entitlement, { goal = 0, onGoalChange = vi.fn() } = {}) {
+async function open(plus: Entitlement, { goal = 0, written = 0, onGoalChange = vi.fn() } = {}) {
   const onExportCurrentAs = vi.fn()
   render(
     <WithGear
@@ -73,6 +73,7 @@ async function open(plus: Entitlement, { goal = 0, onGoalChange = vi.fn() } = {}
       onExportCurrent={vi.fn()}
       onExportCurrentAs={onExportCurrentAs}
       goal={goal}
+      written={written}
       onGoalChange={onGoalChange}
       onImport={vi.fn()}
       onBackup={vi.fn()}
@@ -81,13 +82,13 @@ async function open(plus: Entitlement, { goal = 0, onGoalChange = vi.fn() } = {}
     />,
   )
   await userEvent.click(screen.getByLabelText('Settings'))
-  await userEvent.click(screen.getByRole('button', { name: /Advanced/ }))
   return onExportCurrentAs
 }
 
 describe('Word, PDF and HTML export in the app', () => {
   it('exports with Plus', async () => {
     const onExportCurrentAs = await open({ active: true })
+    await userEvent.click(screen.getByRole('button', { name: /^Import & export,/ }))
     await userEvent.click(screen.getByRole('button', { name: 'PDF' }))
     expect(onExportCurrentAs).toHaveBeenCalledWith('pdf')
     await userEvent.click(screen.getByRole('button', { name: 'Word' }))
@@ -96,6 +97,7 @@ describe('Word, PDF and HTML export in the app', () => {
 
   it('without Plus, shows the formats marked Plus and leads to Billing instead of exporting', async () => {
     const onExportCurrentAs = await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /^Import & export,/ }))
     expect(screen.getByText('Export this one as').parentElement!.textContent).toContain('Plus')
     await userEvent.click(screen.getByRole('button', { name: 'HTML' }))
     expect(onExportCurrentAs).not.toHaveBeenCalled()
@@ -104,6 +106,18 @@ describe('Word, PDF and HTML export in the app', () => {
 })
 
 describe('Goals', () => {
+  it('shows today’s words toward the goal on its tile, and only the goal with none set', async () => {
+    await open({ active: true }, { goal: 500, written: 312 })
+    const tile = screen.getByRole('button', { name: /^Goals,/ })
+    expect(tile.getAttribute('aria-label')).toBe('Goals, 500 a day')
+    expect(tile.textContent).toContain('312 written today')
+    expect(tile.textContent).toContain('62%')
+    cleanup()
+
+    await open({ active: true })
+    expect(screen.getByRole('button', { name: /^Goals,/ }).textContent).not.toContain('%')
+  })
+
   it('sets the daily goal in words with Plus, in the Goals view', async () => {
     const onGoalChange = vi.fn()
     await open({ active: true }, { onGoalChange })
@@ -224,6 +238,7 @@ describe('the style check rules', () => {
   it('switch on and off with Plus, on this device', async () => {
     localStorage.clear()
     await open({ active: true })
+    await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
     expect(screen.getByText('Checked on this device. Turn it on for a document from the palette.')).toBeTruthy()
     const passive = screen.getByLabelText('Passive voice') as HTMLInputElement
     expect(passive.checked).toBe(true)
@@ -236,6 +251,7 @@ describe('the style check rules', () => {
   it('switch on and off without Plus too, which only counts', async () => {
     localStorage.clear()
     await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
     expect(screen.getByText(/It counts what it finds; Nib Plus underlines each one\./)).toBeTruthy()
     await userEvent.click(screen.getByLabelText('Clichés'))
     expect(JSON.parse(localStorage.getItem('nib-style-off')!)).toEqual(['cliche'])

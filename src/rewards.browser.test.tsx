@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { StrictMode } from 'react'
 import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import './index.css'
+import { loadAll } from './components/later'
 import { db } from './db/db'
 import { localDay } from './lib/time'
 import * as items from './db/items'
 import { STAMPS_SYNCED } from './lib/collection'
 import { stampFor } from './lib/rewards'
 import { WINTER_PROMPTS } from './lib/stampWords'
-import { BOOK, packFor, RARITY_INKS, RARITY_NAMES } from './lib/stampbook'
+import { BOOK, packFor, RARITY_INKS, RARITY_NAMES, SERIES } from './lib/stampbook'
+import { pickOf } from './lib/market'
 
 /**
  * Stamps (lib/rewards, lib/stampbook, components/Pack) through the whole app,
@@ -53,6 +56,9 @@ vi.mock('./lib/codes', async (importOriginal) => {
 })
 
 const { App } = await import('./App')
+// The Stampbook, the Market and the pack load the first time they're opened (components/later): loaded here
+// first, for these tests of what's in them. lazyStamps.browser.test.tsx opens them as their code comes.
+await loadAll()
 
 const packDialog = () => screen.queryByRole('dialog', { name: 'Today’s pack' })
 const waitingPack = () => screen.queryByRole('button', { name: 'Today’s pack' })
@@ -232,7 +238,7 @@ describe('Today’s pack', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open the pack' }))
     await userEvent.click(screen.getByRole('button', { name: 'Stampbook' }))
     expect(packDialog()).toBeNull()
-    expect(within(screen.getByRole('dialog', { name: 'Stampbook' })).getByText(/ found, and /).textContent).toMatch(/^1 of 300 found, /)
+    expect(within(screen.getByRole('dialog', { name: 'Stampbook' })).getByText((_, element) => element?.tagName === 'P' && element.textContent === '1 of 425 found')).toBeTruthy()
     await userEvent.keyboard('{Escape}')
     await userEvent.keyboard('{Meta>}k{/Meta}')
     expect(screen.queryByRole('button', { name: /^Your stamps/ })).toBeNull()
@@ -348,32 +354,34 @@ describe('Today’s coins', () => {
     await arrives()
   })
 
-  it('after a whole week, are 10 a day till a new week starts', async () => {
+  it('start a new week the day after a whole one', async () => {
+    // Collected each day to yesterday, the 3rd: a whole week.
     const week = Array.from({ length: 7 }, (_, i) => {
-      const day = `2026-10-${25 + i}`
+      const day = new Date(Date.UTC(2026, 9, 28 + i)).toISOString().slice(0, 10)
       return { id: `login:${day}`, day, sold: [], kind: 'login', earned: 10 * 2 ** i, step: i + 1 }
     })
     localStorage.setItem('nib-trades', JSON.stringify(week))
     await act(async () => void render(<App />))
     const dialog = await coins()
-    expect(within(dialog).getByText('Today’s coins')).toBeTruthy()
-    expect(within(dialog).getByText('10 a day for now. A new week starts in 27 days.')).toBeTruthy()
-    expect(within(dialog).queryByRole('list')).toBeNull()
+    expect(within(dialog).getByText('Day 1 of 7')).toBeTruthy()
+    expect(within(dialog).getByText('Come back tomorrow for 20. Miss a day and the week starts over.')).toBeTruthy()
     await userEvent.keyboard('{Escape}')
-    expect(log().at(-1)).toMatchObject({ earned: 10, step: 0 })
+    expect(log().at(-1)).toMatchObject({ earned: 10, step: 1 })
   })
 
   // The card said 10 a day to a subscriber getting 25.
-  it('say the 25 a day after a whole week with Nib Plus', async () => {
+  it('say on a week’s seventh day that the next starts tomorrow, at 25 with Nib Plus', async () => {
     subscribed.on = true
     onTestFinished(() => void (subscribed.on = false))
-    const week = Array.from({ length: 7 }, (_, i) => {
-      const day = `2026-10-${25 + i}`
+    const days = Array.from({ length: 6 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 9, 29 + i)).toISOString().slice(0, 10)
       return { id: `login:${day}`, day, sold: [], kind: 'login', earned: 25 * 2 ** i, step: i + 1 }
     })
-    localStorage.setItem('nib-trades', JSON.stringify(week))
+    localStorage.setItem('nib-trades', JSON.stringify(days))
     await act(async () => void render(<App />))
-    expect(within(await coins()).getByText('25 a day for now. A new week starts in 27 days.')).toBeTruthy()
+    const dialog = await coins()
+    expect(within(dialog).getByText('Day 7 of 7: a whole week')).toBeTruthy()
+    expect(within(dialog).getByText('The most there is. Tomorrow a new week starts, at 25.')).toBeTruthy()
   })
 
   it('are two and a half times as many with Nib Plus', async () => {
@@ -416,8 +424,12 @@ describe('Today’s coins', () => {
     await userEvent.click(library.getByRole('button', { name: /^Market/ }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
     expect(market.getByRole('status').textContent).toMatch(/^Your stamps and coins have been used as late as .*2026, and this device’s date is earlier\./)
-    const spend = [...market.getAllByRole('button', { name: /^Buy a pack|of Nib Plus for/ }), market.getByRole('button', { name: /^Re-roll/ })]
+    // The packs, those with better odds and the day's pick, and today's stamp again; and in Plus's tile, its days.
+    const spend = [...market.getAllByRole('button', { name: /^Buy (a |today’s pick)/ }), market.getByRole('button', { name: /^Re-roll/ })]
     expect(spend.map((button) => (button as HTMLButtonElement).disabled)).toEqual(Array(8).fill(true))
+    await userEvent.click(market.getByRole('button', { name: 'Nib Plus, from coins' }))
+    // Once the panel's whole and what's in it shown.
+    expect((await market.findAllByRole('button', { name: /of Nib Plus for/ })).map((button) => (button as HTMLButtonElement).disabled)).toEqual(Array(4).fill(true))
     expect(log()).toHaveLength(2)
   })
 
@@ -480,13 +492,22 @@ describe('The stampbook', () => {
   })
   const stampbook = () => screen.getByRole('dialog', { name: 'Stampbook' })
   const longDate = (date: Date) => date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
-  /** The page showing, not one turning away. */
-  const showing = () => stampbook().querySelector<HTMLElement>('section:not([aria-hidden])')!
-  /** Turned to a part of the book from its contents. */
+  /** What the binder shows: its first page, a shelf, or a tale. */
+  const showing = () => stampbook().querySelector<HTMLElement>('section')!
+  /** Turned to a part of the book: back to its first page, then the part's tab, and a rarity's or a series' row. */
   async function turnTo(part: string) {
-    const contents = within(stampbook()).queryByRole('button', { name: 'Contents' })
-    if (contents) await userEvent.click(contents)
-    await userEvent.click(within(stampbook()).getByRole('button', { name: new RegExp(`^${part},`) }))
+    for (let back; (back = within(stampbook()).queryByRole('button', { name: /^Back to / })); ) await userEvent.click(back)
+    const tab = ['Holidays', 'Keepsakes', 'Tales'].includes(part) ? part : (SERIES as readonly string[]).includes(part) ? 'Series' : 'Rarity'
+    await userEvent.click(within(stampbook()).getByRole('tab', { name: tab }))
+    if (tab === 'Rarity' || tab === 'Series') await userEvent.click(within(stampbook()).getByRole('button', { name: new RegExp(`^${part},`) }))
+  }
+  /** A stamp's sleeve on the shelf showing, its pages turned until it's there. */
+  async function sleeve(name: string) {
+    for (;;) {
+      const there = within(showing()).queryByRole('button', { name })
+      if (there) return there
+      await userEvent.click(within(showing()).getByRole('button', { name: 'Next page' }))
+    }
   }
 
   // The bars had a blue and a violet of their own, apart from the pack's and the market's.
@@ -494,7 +515,6 @@ describe('The stampbook', () => {
     await act(async () => void render(<App />))
     await newNote()
     await command('Stampbook')
-    await waitFor(() => expect(stampbook().querySelector('[data-cover]')).toBeNull(), { timeout: 3000 })
     const probe = document.body.appendChild(document.createElement('i'))
     onTestFinished(() => probe.remove())
     const rgb = (colour: string) => {
@@ -513,72 +533,93 @@ describe('The stampbook', () => {
     await page.viewport(320, 568)
     onTestFinished(() => page.viewport(414, 896))
     await act(async () => void render(<App />))
+    // Measured where they rest, not sliding in.
+    stillMotion()
     await newNote()
     await command('Stampbook')
-    await waitFor(() => expect(stampbook().querySelector('[data-cover]')).toBeNull(), { timeout: 3000 })
-    await userEvent.click(within(showing()).getByRole('button', { name: /^Common/ }))
-    await waitFor(() => expect(showing().querySelectorAll('.grid > *').length).toBeGreaterThan(5))
     const book = stampbook().getBoundingClientRect()
-    expect([...showing().querySelectorAll('.grid > *')].every((mount) => mount.getBoundingClientRect().right <= book.right)).toBe(true)
-    expect(within(stampbook()).getByText(/ found, and /).getBoundingClientRect().height).toBeLessThan(60)
+    // The tabs scroll, and the rows stay inside.
+    expect([...showing().querySelectorAll('li > button')].every((row) => row.getBoundingClientRect().right <= book.right)).toBe(true)
+    await userEvent.click(within(showing()).getByRole('button', { name: /^Common/ }))
+    const sleeves = [...showing().querySelectorAll('.nib-sleeve')]
+    expect(sleeves).toHaveLength(20)
+    expect(sleeves.every((one) => one.getBoundingClientRect().right <= book.right)).toBe(true)
+    // Three to a row.
+    expect(new Set(sleeves.map((one) => Math.round(one.getBoundingClientRect().top))).size).toBe(7)
+    // The way back, the coins and Close on one line.
+    const tops = ['Back to Stampbook', 'Market, 0 coins', 'Close'].map((name) => within(stampbook()).getByRole('button', { name }).getBoundingClientRect().top)
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(6)
   })
 
-  it('is in Commands: a book whose cover swings open onto its contents, each rarity, the holidays and the keepsakes, found or not', async () => {
+  it('is in Commands: a binder of each rarity, each series, the holidays, the keepsakes and the tales, found or not', async () => {
     await act(async () => void render(<App />))
     await newNote()
     await command('Stampbook')
-    expect(within(stampbook()).getByText(/ found, and /).textContent).toBe('3 of 300 found, and 1 of 17 holidays. Kept on this device, and through iCloud on your others.')
-    expect(stampbook().querySelector('[data-cover]')).not.toBeNull()
-    await waitFor(() => expect(stampbook().querySelector('[data-cover]')).toBeNull(), { timeout: 3000 })
-    expect(showing().getAttribute('aria-label')).toBe('Contents')
-    expect(
+    expect(within(stampbook()).getByText((_, element) => element?.tagName === 'P' && element.textContent === '3 of 425 found')).toBeTruthy()
+    expect(within(stampbook()).getByText(/^1 of 17 holidays/)).toBeTruthy()
+    expect(within(stampbook()).getByText('Kept on this device, and through iCloud on your others.')).toBeTruthy()
+    expect(showing().getAttribute('aria-label')).toBe('Rarity')
+    const rows = () =>
       within(showing())
         .getAllByRole('button')
-        .map((row) => row.getAttribute('aria-label')),
-    ).toEqual([
-      'Common, 1 of 187 found, 70% of stamps drawn',
-      'Rare, 1 of 60 found, 23% of stamps drawn',
-      'Unique, 0 of 37 found, 5% of stamps drawn',
-      'Legendary, 1 of 10 found, 1.5% of stamps drawn',
-      'Mythic, 0 of 6 found, 0.5% of stamps drawn',
-      'Holidays, 1 of 17 found, in the day’s pack',
-      'Keepsakes, 0 of 32 found, milestones, special days, and christmas',
+        .map((row) => row.getAttribute('aria-label'))
+    expect(rows()).toEqual([
+      'Common, 1 of 250 found, 70% of stamps drawn',
+      'Rare, 1 of 100 found, 23% of stamps drawn',
+      'Unique, 0 of 50 found, 5% of stamps drawn',
+      'Legendary, 1 of 15 found, 1.5% of stamps drawn',
+      'Mythic, 0 of 10 found, 0.5% of stamps drawn',
     ])
-    expect(within(stampbook()).getByRole('button', { name: 'Previous page' }).hasAttribute('disabled')).toBe(true)
+    await userEvent.click(within(stampbook()).getByRole('tab', { name: 'Series' }))
+    expect(rows()).toEqual([
+      'The Writer’s Desk, 0 of 26 found, The Inkpot, 0 of 5 pages',
+      'Seasons and Weather, 0 of 25 found, A Year of Weather, 0 of 5 pages',
+      'The Sea, 0 of 26 found, The Keeper’s Voyage, 0 of 5 pages',
+      'The Night Sky, 0 of 24 found, The Star Chart, 0 of 5 pages',
+      'Myth and Fable, 0 of 24 found, The Hundredth Door, 0 of 5 pages',
+    ])
 
-    // Page by page to the end: common's 187 over eight, rare's 60 over three, unique's 37 over two, and the rest one each.
+    // Shelf by shelf, page by page: twenty to a page.
     const pages: [string, number][] = []
-    for (let i = 0; i < 16; i++) {
-      await userEvent.click(within(stampbook()).getByRole('button', { name: 'Next page' }))
-      pages.push([showing().getAttribute('aria-label')!, within(showing()).getAllByRole('button').length])
+    for (const rarity of ['Common', 'Rare', 'Unique', 'Legendary', 'Mythic']) {
+      await turnTo(rarity)
+      for (;;) {
+        pages.push([showing().getAttribute('aria-label')!, showing().querySelectorAll('.nib-sleeve').length])
+        const next = within(showing()).queryByRole('button', { name: 'Next page' })
+        if (!next || next.hasAttribute('disabled')) break
+        await userEvent.click(next)
+      }
     }
     expect(pages).toEqual([
-      ...Array.from({ length: 7 }, (_, i): [string, number] => [`Common, page ${i + 1} of 8`, 25]),
-      ['Common, page 8 of 8', 12],
-      ['Rare, page 1 of 3', 25],
-      ['Rare, page 2 of 3', 25],
-      ['Rare, page 3 of 3', 10],
-      ['Unique, page 1 of 2', 25],
-      ['Unique, page 2 of 2', 12],
-      ['Legendary', 10],
-      ['Mythic', 6],
-      ['Holidays', 17],
+      ...Array.from({ length: 13 }, (_, i): [string, number] => [`Common, page ${i + 1} of 13`, i < 12 ? 20 : 10]),
+      ...Array.from({ length: 5 }, (_, i): [string, number] => [`Rare, page ${i + 1} of 5`, 20]),
+      ['Unique, page 1 of 3', 20],
+      ['Unique, page 2 of 3', 20],
+      ['Unique, page 3 of 3', 10],
+      ['Legendary', 15],
+      ['Mythic', 10],
     ])
     // Found, a stamp shows itself; still to find, only its number, or a holiday its next day.
+    await turnTo('Holidays')
+    expect(showing().getAttribute('aria-label')).toBe('Holidays')
+    expect(showing().querySelectorAll('.nib-sleeve')).toHaveLength(17)
     const holidays = within(showing())
     expect(holidays.getByRole('button', { name: 'Halloween' }).querySelector('svg')?.getAttribute('aria-label')).toBe('A jack-o’-lantern, Oct 31')
     expect(holidays.getByRole('button', { name: 'Thanksgiving, still to find' }).textContent).toBe('Nov 26')
     // Easter is past for this year, so next year's, the 28th of March.
     expect(holidays.getByRole('button', { name: 'Easter, still to find' }).textContent).toBe('Mar 28')
-    // And last, the keepsakes: first steps, the birthday, Inkwell's, the five milestones and special days, and the 24 doors.
-    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Next page' }))
-    expect(showing().getAttribute('aria-label')).toBe('Keepsakes')
-    expect(within(showing()).getAllByRole('button')).toHaveLength(32)
+    // The keepsakes: first steps, the birthday, Inkwell's two, the five milestones and special days, and the 24 doors.
+    await turnTo('Keepsakes')
+    expect(within(showing()).getAllByRole('button')).toHaveLength(33)
     expect(within(showing()).getByRole('button', { name: 'Inkwell, still to find' })).toBeTruthy()
-    expect(within(stampbook()).getByRole('button', { name: 'Next page' }).hasAttribute('disabled')).toBe(true)
+    expect(within(showing()).getByRole('button', { name: 'Delivered, still to find' })).toBeTruthy()
+    // And a tale for each series, none of it open with none of its stamps found.
+    await turnTo('Tales')
+    expect(rows()).toEqual(['The Inkpot, 0 of 5 pages open', 'A Year of Weather, 0 of 5 pages open', 'The Keeper’s Voyage, 0 of 5 pages open', 'The Star Chart, 0 of 5 pages open', 'The Hundredth Door, 0 of 5 pages open'])
 
     await turnTo('Common')
-    expect(showing().getAttribute('aria-label')).toBe('Common, page 1 of 8')
+    expect(showing().getAttribute('aria-label')).toBe('Common, page 1 of 13')
+    expect(within(stampbook()).getByRole('button', { name: 'Previous page' }).hasAttribute('disabled')).toBe(true)
     // Found twice: the stamp, and how many copies.
     const seven = within(showing()).getByRole('button', { name: `No. 7, ${BOOK[6].name}, 2 copies` })
     expect(seven.querySelector('svg')).not.toBeNull()
@@ -586,40 +627,171 @@ describe('The stampbook', () => {
     expect(within(showing()).getByRole('button', { name: 'No. 8, still to find' }).textContent).toBe('8')
   })
 
-  it('turns with the arrow keys and with a swipe, which isn’t a tap on the stamp it began on', async () => {
+  it('shows a shelf’s stamps found, or still to find, or all', async () => {
     await act(async () => void render(<App />))
     await newNote()
     await command('Stampbook')
-    await turnTo('Legendary')
+    await turnTo('Common')
+    const show = (which: string) => userEvent.click(within(showing()).getByRole('button', { name: which }))
+    const sleeves = () => [...showing().querySelectorAll('.nib-sleeve')].map((one) => one.getAttribute('aria-label'))
+    await show('Found')
+    expect(showing().getAttribute('aria-label')).toBe('Common')
+    expect(sleeves()).toEqual([`No. 7, ${BOOK[6].name}, 2 copies`])
+    await show('Missing')
+    expect(showing().getAttribute('aria-label')).toBe('Common, page 1 of 13')
+    expect(sleeves().slice(0, 7)).toEqual(['No. 1, still to find', 'No. 2, still to find', 'No. 3, still to find', 'No. 4, still to find', 'No. 5, still to find', 'No. 6, still to find', 'No. 8, still to find'])
+    await show('All')
+    expect(sleeves()[6]).toBe(`No. 7, ${BOOK[6].name}, 2 copies`)
+    // None of a rarity found: says so.
+    await turnTo('Unique')
+    await show('Found')
+    expect(within(showing()).getByText('None of these found yet.')).toBeTruthy()
+  })
+
+  it('turns a shelf’s pages with the arrow keys and with a swipe, which isn’t a tap on the stamp it began on, and goes back a step with Escape', async () => {
+    await act(async () => void render(<App />))
+    await newNote()
+    await command('Stampbook')
+    await turnTo('Common')
     await userEvent.keyboard('{ArrowRight}')
-    expect(showing().getAttribute('aria-label')).toBe('Mythic')
+    expect(showing().getAttribute('aria-label')).toBe('Common, page 2 of 13')
     await userEvent.keyboard('{ArrowLeft}')
     await userEvent.keyboard('{ArrowLeft}')
-    expect(showing().getAttribute('aria-label')).toBe('Unique, page 2 of 2')
-    const album = showing().parentElement!
+    expect(showing().getAttribute('aria-label')).toBe('Common, page 1 of 13')
+    const board = () => showing().querySelector('.nib-binder-page')!.parentElement!
     const across = (target: Element, from: number, to: number) => {
       fireEvent.pointerDown(target, { clientX: from, clientY: 300 })
       fireEvent.pointerUp(target, { clientX: to, clientY: 306 })
       fireEvent.click(target)
     }
-    across(album, 300, 180)
-    await waitFor(() => expect(showing().getAttribute('aria-label')).toBe('Legendary'))
-    across(within(showing()).getByRole('button', { name: `No. 191, ${BOOK[190].name}` }), 180, 320)
-    await waitFor(() => expect(showing().getAttribute('aria-label')).toBe('Unique, page 2 of 2'))
-    expect(screen.queryByRole('dialog', { name: 'No. 191' })).toBeNull()
+    across(board(), 300, 180)
+    await waitFor(() => expect(showing().getAttribute('aria-label')).toBe('Common, page 2 of 13'))
+    across(within(showing()).getByRole('button', { name: 'No. 21, still to find' }), 180, 320)
+    await waitFor(() => expect(showing().getAttribute('aria-label')).toBe('Common, page 1 of 13'))
+    expect(screen.queryByRole('dialog', { name: 'No. 21' })).toBeNull()
     // A tap stays put.
-    across(album, 200, 204)
-    expect(showing().getAttribute('aria-label')).toBe('Unique, page 2 of 2')
+    across(board(), 200, 204)
+    expect(showing().getAttribute('aria-label')).toBe('Common, page 1 of 13')
+    // Escape: back to the rarities, on the row turned to; again, and the book closes.
+    await userEvent.keyboard('{Escape}')
+    expect(showing().getAttribute('aria-label')).toBe('Rarity')
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Common, /)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Stampbook' })).toBeNull()
   })
 
-  it('opens at once with Motion off, no cover to swing', async () => {
+  it('opens at once with Motion off, nothing sliding in', async () => {
     await act(async () => void render(<App />))
     await newNote()
     stillMotion()
     await command('Stampbook')
-    expect(stampbook().querySelector('[data-cover]')).toBeNull()
     await turnTo('Rare')
     expect(stampbook().querySelectorAll('section')).toHaveLength(1)
+    expect(showing().className).not.toMatch(/nib-binder/)
+  })
+
+  it('tells each series’ tale, a page opening as its stamps are found, the first with the first; from the tales, or from the series', async () => {
+    const sea = BOOK.filter((entry) => entry.series === 'The Sea')
+    const ship = sea.find((entry) => entry.name === 'The Ship in a Bottle')!
+    localStorage.setItem('nib-book', JSON.stringify([...sea.slice(0, 6), ship].map((entry, i) => [`2026-10-${10 + i}`, entry.no])))
+    await act(async () => void render(<App />))
+    await newNote()
+    await command('Stampbook')
+    expect(within(stampbook()).getByText(/2 of 25 pages of the tales$/)).toBeTruthy()
+    await turnTo('Tales')
+    expect(within(showing()).getByRole('button', { name: 'The Keeper’s Voyage, 2 of 5 pages open' })).toBeTruthy()
+    await userEvent.click(within(showing()).getByRole('button', { name: 'The Inkpot, 0 of 5 pages open' }))
+    expect(showing().getAttribute('aria-label')).toBe('The Inkpot')
+    expect(within(showing()).getByText('The Writer’s Desk, 0 of its 26 stamps found')).toBeTruthy()
+    expect(within(showing()).getByText('Its first page opens with the first of its stamps you find.')).toBeTruthy()
+    // Back to the tales, on the one read.
+    await userEvent.keyboard('{Escape}')
+    expect(showing().getAttribute('aria-label')).toBe('Tales')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('The Inkpot, 0 of 5 pages open')
+
+    // From its series, the shelf of its stamps.
+    await turnTo('The Sea')
+    expect(within(showing()).getByText('7 of 26 found')).toBeTruthy()
+    await userEvent.click(within(showing()).getByRole('button', { name: 'Read The Keeper’s Voyage, 2 of 5 pages open' }))
+    expect(showing().getAttribute('aria-label')).toBe('The Keeper’s Voyage')
+    expect(within(showing()).getByRole('heading', { name: 'The Keeper’s Voyage' })).toBeTruthy()
+    expect(within(showing()).getByText('The Sea, 7 of its 26 stamps found')).toBeTruthy()
+    expect(within(showing()).getByText('The lighthouse keeper had never been to sea.')).toBeTruthy()
+    expect(within(showing()).getByText(/^In the winters, when the nights were longest/)).toBeTruthy()
+    expect(within(showing()).queryByText(/^In the morning he wrote a letter/)).toBeNull()
+    expect(within(showing()).getByText('Page 3 of 5 opens at 10 of its stamps found.')).toBeTruthy()
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Back to The Sea' }))
+    expect(showing().getAttribute('aria-label')).toBe('The Sea, page 1 of 2')
+    // A series stamp's own page says which series it's in.
+    await turnTo('Legendary')
+    await userEvent.click(within(showing()).getByRole('button', { name: `No. ${ship.no}, The Ship in a Bottle` }))
+    expect(within(screen.getByRole('dialog', { name: `No. ${ship.no}` })).getByText(`Legendary · No. ${ship.no} · The Sea`)).toBeTruthy()
+  })
+
+  it('searches: a stamp found by its name or what it shows, any stamp by its number, and the parts, holidays and keepsakes by name; a name still to find stays hidden', async () => {
+    await act(async () => void render(<App />))
+    await newNote()
+    await command('Stampbook')
+    const search = within(stampbook()).getByRole('searchbox', { name: 'Search the Stampbook' })
+    const hits = () =>
+      within(showing())
+        .queryAllByRole('button')
+        .map((hit) => hit.getAttribute('aria-label'))
+    const find = (text: string) => userEvent.fill(search, text)
+    await find('pencil')
+    expect(showing().getAttribute('aria-label')).toBe('Search')
+    // No. 8, a Carpenter's Pencil, isn't found yet: its name stays hidden.
+    expect(hits()).toEqual([`No. 7, ${BOOK[6].name}, 2 copies`])
+    expect(within(showing()).getByText('A stamp still to find keeps its name until it’s found. Search for its number to see where it goes.')).toBeTruthy()
+    await find('carpenter')
+    expect(hits()).toEqual([])
+    expect(within(showing()).getByText('None of the stamps you’ve found is called that.')).toBeTruthy()
+    // By what its drawing shows.
+    await find('anglerfish')
+    expect(hits()).toEqual([`No. 150, ${BOOK[149].name}`])
+    // By its number, found or not.
+    await find('No. 8')
+    expect(hits()).toEqual(['No. 8, still to find'])
+    expect(within(showing()).getByRole('button', { name: 'No. 8, still to find' }).textContent).toBe('8Still to findNo. 8 · Common')
+    await find('#191')
+    expect(hits()).toEqual([`No. 191, ${BOOK[190].name}`])
+    await find('999')
+    expect(within(showing()).getByText('The book’s stamps are numbered 1 to 425.')).toBeTruthy()
+    // The parts, from the start of a word: "sea" is the Sea's, and the seasons'.
+    await find('sea')
+    expect(hits()).toEqual(['Seasons and Weather, 0 of 25 found, A Year of Weather, 0 of 5 pages', 'The Sea, 0 of 26 found, The Keeper’s Voyage, 0 of 5 pages'])
+    await find('legend')
+    expect(hits()).toEqual(['Legendary, 1 of 15 found, 1.5% of stamps drawn'])
+    // The holidays and the keepsakes, found or not.
+    await find('hallo')
+    expect(hits()).toEqual(['Halloween'])
+    await find('thanks')
+    expect(hits()).toEqual(['Thanksgiving, still to find'])
+    await find('inkwell')
+    expect(hits()).toEqual(['Inkwell, still to find'])
+
+    // A stamp opens to its own page, and comes back to the search.
+    await find('laurels')
+    await userEvent.click(within(showing()).getByRole('button', { name: `No. 191, ${BOOK[190].name}` }))
+    expect(screen.getByRole('dialog', { name: 'No. 191' })).toBeTruthy()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'No. 191' })).toBeNull()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(`No. 191, ${BOOK[190].name}`)
+    expect(hits()).toEqual([`No. 191, ${BOOK[190].name}`])
+    // A part opens its shelf, and back, the search is still there.
+    await find('mythic')
+    await userEvent.click(within(showing()).getByRole('button', { name: /^Mythic, / }))
+    expect(showing().getAttribute('aria-label')).toBe('Mythic')
+    await userEvent.keyboard('{Escape}')
+    expect(showing().getAttribute('aria-label')).toBe('Search')
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Mythic, /)
+    // Escape in the search empties it; again, and the book closes.
+    await userEvent.click(within(stampbook()).getByRole('searchbox', { name: 'Search the Stampbook' }))
+    await userEvent.keyboard('{Escape}')
+    expect((within(stampbook()).getByRole('searchbox', { name: 'Search the Stampbook' }) as HTMLInputElement).value).toBe('')
+    expect(showing().getAttribute('aria-label')).toBe('Rarity')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Stampbook' })).toBeNull()
   })
 
   it('opens each stamp to a page of its own: when it was found, or how to find it, and Escape goes back a step', async () => {
@@ -629,7 +801,7 @@ describe('The stampbook', () => {
     const page = () => screen.queryByRole('dialog', { name: /^No\. |Thanksgiving/ })
 
     await turnTo('Rare')
-    await userEvent.click(within(showing()).getByRole('button', { name: `No. 150, ${BOOK[149].name}` }))
+    await userEvent.click(await sleeve(`No. 150, ${BOOK[149].name}`))
     expect(within(page()!).getByText('Rare · No. 150')).toBeTruthy()
     expect(within(page()!).getByText(BOOK[149].story)).toBeTruthy()
     expect(within(page()!).getByText(`Found on ${longDate(new Date(2026, 10, 2))}.`)).toBeTruthy()
@@ -644,13 +816,13 @@ describe('The stampbook', () => {
 
     await userEvent.click(within(showing()).getByRole('button', { name: 'No. 8, still to find' }))
     expect(within(page()!).getByText('Still to find')).toBeTruthy()
-    expect(within(page()!).getByText('Each stamp drawn is common 70% of the time, any of the 187, so repeats come too.')).toBeTruthy()
+    expect(within(page()!).getByText('Each stamp drawn is common 70% of the time, any of the 250, so repeats come too.')).toBeTruthy()
     expect(within(page()!).queryByText(BOOK[7].name)).toBeNull()
     await userEvent.keyboard('{Escape}')
 
     await turnTo('Legendary')
     await userEvent.click(within(showing()).getByRole('button', { name: 'No. 192, still to find' }))
-    expect(within(page()!).getByText('Each stamp drawn is legendary 1.5% of the time, any of the 10, so repeats come too.')).toBeTruthy()
+    expect(within(page()!).getByText('Each stamp drawn is legendary 1.5% of the time, any of the 15, so repeats come too.')).toBeTruthy()
     await userEvent.keyboard('{Escape}')
 
     await turnTo('Holidays')
@@ -669,35 +841,141 @@ describe('The stampbook', () => {
     stillMotion()
     await newNote()
     await command('Stampbook')
-    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market · 0' }))
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 0 coins' }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
-    expect(market.getByText('0')).toBeTruthy()
+    expect(market.getByText('0 coins')).toBeTruthy()
+    await userEvent.click(market.getByRole('button', { name: /^Sell, / }))
     // 7 is common, with one spare; 150 rare, with two.
-    expect(market.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+    expect(within(market.getByRole('list', { name: 'Your repeats' })).getAllByRole('listitem').map((row) => row.textContent)).toEqual([
       expect.stringContaining(`${BOOK[149].name}Rare · 2 spare · +5 each`),
       expect.stringContaining(`${BOOK[6].name}Common · 1 spare · +1 each`),
     ])
 
     await userEvent.click(market.getByRole('button', { name: `Sell one copy of ${BOOK[149].name} for 5 coins` }))
-    expect(market.getByText('5')).toBeTruthy()
+    expect(market.getByText('5 coins')).toBeTruthy()
     expect(market.getByText(/1 spare · \+5 each/)).toBeTruthy()
     await userEvent.click(market.getByRole('button', { name: 'Sell all 2 repeats · +6' }))
-    expect(market.getByText('11')).toBeTruthy()
+    expect(market.getByText('11 coins')).toBeTruthy()
     expect(market.getByText(/^No repeats to sell\./)).toBeTruthy()
     expect(JSON.parse(localStorage.getItem('nib-trades')!).map((trade: { sold: number[] }) => trade.sold)).toEqual([[], [150], [150, 7]])
 
+    // Sell folds back into its tile, which has the focus; the next Escape closes the market.
+    await userEvent.keyboard('{Escape}')
+    expect(market.queryByRole('region', { name: 'Sell' })).toBeNull()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Sell, no repeats')
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('dialog', { name: 'Market' })).toBeNull()
-    expect(document.activeElement?.textContent).toBe('Market · 11')
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Market, 11 coins')
     await turnTo('Rare')
-    expect(within(showing()).getByRole('button', { name: `No. 150, ${BOOK[149].name}` }).textContent).not.toMatch(/×/)
+    expect((await sleeve(`No. 150, ${BOOK[149].name}`)).textContent).not.toMatch(/×/)
 
     // Kept: the points are still there next time.
     cleanup()
     await act(async () => void render(<App />))
     await newNote()
     await command('Stampbook')
-    expect(within(stampbook()).getByRole('button', { name: 'Market · 11' })).toBeTruthy()
+    expect(within(stampbook()).getByRole('button', { name: 'Market, 11 coins' })).toBeTruthy()
+  })
+
+  // The market's Forge (components/ForgeArea): the next star from a stamp's repeats, for its coins.
+  it('forges stars from repeats, the rarest ready first, for their coins, and the stamp wears them', async () => {
+    localStorage.setItem('nib-book', JSON.stringify([['2026-11-01', 7], ['2026-11-02', 150], ['2026-11-03', 150], ['2026-11-04', 7], ['2026-11-04', 150]]))
+    await act(async () => void render(<App />))
+    stillMotion()
+    await newNote()
+    await command('Stampbook')
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 0 coins' }))
+    const market = within(screen.getByRole('dialog', { name: 'Market' }))
+    await userEvent.click(market.getByRole('button', { name: 'Forge, 2 ready' }))
+    const ready = () => within(market.getByRole('list', { name: 'Ready to forge' }))
+    expect(ready().getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+      expect.stringContaining(`${BOOK[149].name}Rare · 1 repeat for ★1 star · +10`),
+      expect.stringContaining(`${BOOK[6].name}Common · 1 repeat for ★1 star · +2`),
+    ])
+    await userEvent.click(ready().getByRole('button', { name: `Forge a star on ${BOOK[149].name}, from 1 repeat, for 10 coins` }))
+    // At the forge (components/ForgeRoom); with Motion off, one button puts the star on.
+    const room = within(screen.getByRole('dialog', { name: `Forging a star on ${BOOK[149].name}` }))
+    await userEvent.click(room.getByRole('button', { name: 'Forge ★ · 1 repeat · +10' }))
+    expect(room.getByText(`${BOOK[149].name} has one star now: a dotted frame. 10 coins.`)).toBeTruthy()
+    expect(JSON.parse(localStorage.getItem('nib-trades')!).at(-1)).toMatchObject({ kind: 'star', gave: [150], earned: 10 })
+    // The other one ready, to go straight on to; or done.
+    expect(room.getByRole('button', { name: `Forge ${BOOK[6].name} next` })).toBeTruthy()
+    await userEvent.click(room.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog', { name: /^Forging/ })).toBeNull()
+    expect(market.getByText('10 coins')).toBeTruthy()
+    // Its star on, one spare is left of the 3 its next takes; 7 is still ready.
+    expect(within(market.getByRole('list', { name: 'Getting there' })).getByRole('listitem').textContent).toContain(`${BOOK[149].name}, ★1 starRare · 1 of 3 repeats for ★★2 stars`)
+    expect(market.getByRole('button', { name: 'Forge, 1 ready' })).toBeTruthy()
+    // And it wears it in the Stampbook: the Forge folded back, the market closed.
+    await userEvent.keyboard('{Escape}')
+    await userEvent.keyboard('{Escape}')
+    await turnTo('Rare')
+    expect((await sleeve(`No. 150, ${BOOK[149].name}, 2 copies`)).querySelector('svg')?.getAttribute('aria-label')).toMatch(/, 1 star$/)
+  })
+
+  // With Motion on: the anvil, a click to feed it and one for each strike; left part way, nothing's taken.
+  it('forges at the anvil, the repeats fed in and three strikes, and takes nothing if left part way', async () => {
+    localStorage.setItem('nib-book', JSON.stringify([['2026-11-01', 7], ['2026-11-04', 7]]))
+    await act(async () => void render(<App />))
+    await newNote()
+    await command('Stampbook')
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 0 coins' }))
+    const market = within(screen.getByRole('dialog', { name: 'Market' }))
+    await userEvent.click(market.getByRole('button', { name: 'Forge, 1 ready' }))
+    // Once the panel's whole and what's in it shown.
+    const forge = async () => userEvent.click(await market.findByRole('button', { name: `Forge a star on ${BOOK[6].name}, from 1 repeat, for 2 coins` }))
+    const room = () => screen.getByRole('dialog', { name: `Forging a star on ${BOOK[6].name}` })
+    const stars = () => JSON.parse(localStorage.getItem('nib-trades') ?? '[]').filter((trade: { kind?: string }) => trade.kind === 'star')
+
+    await forge()
+    await userEvent.click(room())
+    expect(await within(room()).findByText('Click to strike', undefined, { timeout: 8000 })).toBeTruthy()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: /^Forging/ })).toBeNull()
+    expect(stars()).toEqual([])
+
+    await forge()
+    await userEvent.click(room())
+    await within(room()).findByText('Click to strike', undefined, { timeout: 8000 })
+    // Three strikes for a star below the fourth: nothing's taken till the last.
+    for (let i = 0; i < 2; i++) {
+      expect(within(room()).getByText('Click to strike')).toBeTruthy()
+      await userEvent.click(room())
+      await new Promise((done) => setTimeout(done, 750))
+    }
+    expect(within(room()).getByText('Last strike!')).toBeTruthy()
+    expect(stars()).toEqual([])
+    await userEvent.click(room())
+    expect(await within(room()).findByText(`${BOOK[6].name} has one star now: a dotted frame. 2 coins.`, undefined, { timeout: 8000 })).toBeTruthy()
+    expect(stars()).toMatchObject([{ gave: [7], earned: 2 }])
+  })
+
+  // In development React runs an effect twice: the count took the first for done, and stayed at 0.
+  it('counts the coins up from nothing as the market opens, in StrictMode too', async () => {
+    points(1)
+    await act(async () => void render(<StrictMode><App /></StrictMode>))
+    await newNote()
+    await command('Stampbook')
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 100 coins' }))
+    const count = screen.getByRole('dialog', { name: 'Market' }).querySelector('.nib-points .tabular-nums')!
+    await waitFor(() => expect(count.textContent).toBe('100'), { timeout: 5000 })
+  })
+
+  // The market's pick of the day (lib/market pickOf): a pack with better odds, bought from its own tile.
+  it('has a pick of the day, a pack with better odds, bought from its tile', async () => {
+    points(20)
+    await act(async () => void render(<App />))
+    stillMotion()
+    await newNote()
+    await command('Stampbook')
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 2,000 coins' }))
+    const market = within(screen.getByRole('dialog', { name: 'Market' }))
+    const pick = pickOf('2026-11-04')
+    expect(market.getByText(pick.about)).toBeTruthy()
+    await userEvent.click(market.getByRole('button', { name: `Buy today’s pick, a ${pick.name} pack, a stamp at better odds, for ${pick.price.toLocaleString()} coins` }))
+    const pack = within(screen.getByRole('dialog', { name: `A ${pick.name} pack` }))
+    await userEvent.click(pack.getByRole('button', { name: 'Open the pack' }))
+    expect(JSON.parse(localStorage.getItem('nib-trades')!).at(-1)).toMatchObject({ kind: 'pack', spent: pick.price, bought: [expect.any(Number)] })
   })
 
   it('sells a repeat from its own page, a copy at a time, keeping the last', async () => {
@@ -715,7 +993,7 @@ describe('The stampbook', () => {
     // The button gone, focus is back on Back, so Escape still goes.
     expect(document.activeElement?.textContent).toBe('Back')
     await userEvent.keyboard('{Escape}')
-    expect(within(stampbook()).getByRole('button', { name: 'Market · 1' })).toBeTruthy()
+    expect(within(stampbook()).getByRole('button', { name: 'Market, 1 coins' })).toBeTruthy()
     // One copy: nothing to sell.
     await userEvent.click(within(showing()).getByRole('button', { name: `No. 7, ${BOOK[6].name}` }))
     expect(page().queryByText(/You always keep one/)).toBeNull()
@@ -727,6 +1005,7 @@ describe('The stampbook', () => {
     const library = within(document.querySelector<HTMLElement>('.nib-library')!)
     await userEvent.click(library.getByRole('button', { name: /^Market/ }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
+    await userEvent.click(market.getByRole('button', { name: /code for coins/ }))
     const field = market.getByLabelText('A code for coins')
     const said = async (code: string) => {
       await userEvent.clear(field)
@@ -735,7 +1014,7 @@ describe('The stampbook', () => {
       return (await market.findByRole('status')).textContent
     }
     expect(await said('nib test code')).toBe('300 coins, yours.')
-    expect(market.getByText('300')).toBeTruthy()
+    expect(market.getByText('300 coins')).toBeTruthy()
     expect(JSON.parse(localStorage.getItem('nib-trades')!).at(-1)).toMatchObject({ day: '2026-11-04', kind: 'code', earned: 300 })
     expect(JSON.parse(localStorage.getItem('nib-coin-claims')!)).toEqual({})
     // Again, on this Apple Account: used, without asking the server.
@@ -746,7 +1025,7 @@ describe('The stampbook', () => {
     // No connection: said so, and this attempt's claim kept, to be counted once when it's tried again.
     expect(await said('NIB-AWAY-CODE')).toBe('Nib couldn’t reach its server. Try again when you’re online.')
     expect(Object.keys(JSON.parse(localStorage.getItem('nib-coin-claims')!))).toHaveLength(1)
-    expect(market.getByText('300')).toBeTruthy()
+    expect(market.getByText('300 coins')).toBeTruthy()
   })
 
   it('asks before selling every repeat when legendary or mythic ones are among them', async () => {
@@ -756,11 +1035,12 @@ describe('The stampbook', () => {
     const library = within(document.querySelector<HTMLElement>('.nib-library')!)
     await userEvent.click(library.getByRole('button', { name: /^Market/ }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
+    await userEvent.click(market.getByRole('button', { name: /^Sell, / }))
     await userEvent.dblClick(market.getByRole('button', { name: 'Sell all 2 repeats · +200' }))
     expect(market.getByText('That sells 2 legendary and mythic stamps too, keeping one of each.')).toBeTruthy()
     expect(JSON.parse(localStorage.getItem('nib-trades')!).some((trade: { sold: number[] }) => trade.sold.length)).toBe(false)
     await userEvent.click(market.getByRole('button', { name: 'Sell all' }))
-    expect(market.getByText('200')).toBeTruthy()
+    expect(market.getByText('200 coins')).toBeTruthy()
   })
 
   /** Coins to spend, as repeats sold before: a legendary is 100, got before, one more than were sold. */
@@ -781,15 +1061,16 @@ describe('The stampbook', () => {
     expect(page.queryByRole('button', { name: /^Buy/ })).toBeNull()
   })
 
-  it('sells packs of 1, 3 and 10, five a week, each stamp at the odds, the rarest last', async () => {
+  it('sells packs of 1, 3 and 10, and with better odds, ten a day of any kind, each stamp at its odds, the rarest last', async () => {
     points(20)
     await act(async () => void render(<App />))
     stillMotion()
     await newNote()
     await command('Stampbook')
-    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market · 2,000' }))
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 2,000 coins' }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
-    expect(market.getByText(/^5 of 5 packs left this week\./)).toBeTruthy()
+    expect(market.getByText('10 of 10 left today')).toBeTruthy()
+    expect(market.getByText('With Nib Plus, 15 packs and 30 re-rolls a day.')).toBeTruthy()
     await userEvent.click(market.getByRole('button', { name: 'Buy a pack of 3 stamps for 150 coins' }))
     const pack = within(screen.getByRole('dialog', { name: 'A pack of 3' }))
     expect(pack.getByText('Tap it to open: 3 stamps, and any might be rare.')).toBeTruthy()
@@ -806,16 +1087,28 @@ describe('The stampbook', () => {
     // No prompt: it isn't the day's.
     expect(pack.queryByRole('button', { name: 'Write from it' })).toBeNull()
     await userEvent.click(pack.getByRole('button', { name: 'Done' }))
-    expect(market.getByText('1,850')).toBeTruthy()
-    expect(market.getByText(/^4 of 5 packs left this week\./)).toBeTruthy()
+    expect(market.getByText('1,850 coins')).toBeTruthy()
+    expect(market.getByText('9 of 10 left today')).toBeTruthy()
 
-    for (let i = 0; i < 4; i++) {
+    // A pack with better odds: a stamp, as one of the day's.
+    await userEvent.click(market.getByRole('button', { name: 'Buy a Lucky pack, a stamp at better odds, for 150 coins' }))
+    const lucky = within(screen.getByRole('dialog', { name: 'A Lucky pack' }))
+    expect(lucky.getByText('Lucky · 150 coins')).toBeTruthy()
+    expect(lucky.getByText('Tap it to open: a stamp, at better odds.')).toBeTruthy()
+    await userEvent.click(lucky.getByRole('button', { name: 'Open the pack' }))
+    expect(JSON.parse(localStorage.getItem('nib-trades')!).at(-1)).toMatchObject({ kind: 'pack', spent: 150, bought: [expect.any(Number)] })
+    await userEvent.click(lucky.getByRole('button', { name: 'Done' }))
+    expect(market.getByText('1,700 coins')).toBeTruthy()
+    expect(market.getByText('8 of 10 left today')).toBeTruthy()
+
+    for (let i = 0; i < 8; i++) {
       await userEvent.click(market.getByRole('button', { name: 'Buy a pack of 1 stamp for 50 coins' }))
       await userEvent.click(screen.getByRole('button', { name: 'Open the pack' }))
       await userEvent.click(within(screen.getByRole('dialog', { name: 'A pack of 1' })).getByRole('button', { name: 'Done' }))
     }
-    expect(market.getByText(/^No packs left this week\. More on Monday\./)).toBeTruthy()
+    expect(market.getByText('None left today')).toBeTruthy()
     for (const size of ['1 stamp for 50', '3 stamps for 150', '10 stamps for 500']) expect(market.getByRole('button', { name: `Buy a pack of ${size} coins` }).hasAttribute('disabled')).toBe(true)
+    for (const name of ['Lucky', 'Rare or better']) expect(market.getByRole('button', { name: new RegExp(`^Buy a ${name} pack`) }).hasAttribute('disabled')).toBe(true)
   })
 
   it('draws today’s stamp again, in place of the one there was', async () => {
@@ -824,9 +1117,10 @@ describe('The stampbook', () => {
     stillMotion()
     await newNote()
     await command('Stampbook')
-    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market · 100' }))
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 100 coins' }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
-    expect(market.getByText('A new draw in place of today’s. 10 of 10 left this week.')).toBeTruthy()
+    expect(market.getByText('A new draw in its place.')).toBeTruthy()
+    expect(market.getByText('10 left')).toBeTruthy()
     await userEvent.click(market.getByRole('button', { name: 'Re-roll · 50' }))
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Today’s stamp, again' })).getByRole('button', { name: 'Open the pack' }))
     const trade = JSON.parse(localStorage.getItem('nib-trades')!).at(-1)
@@ -835,8 +1129,8 @@ describe('The stampbook', () => {
     const again = within(screen.getByRole('dialog', { name: 'Today’s stamp, again' }))
     expect(again.getByText(BOOK[trade.bought[0] - 1].name)).toBeTruthy()
     await userEvent.click(again.getByRole('button', { name: 'Done' }))
-    expect(market.getByText('A new draw in place of today’s. 9 of 10 left this week.')).toBeTruthy()
-    expect(market.getByText('50')).toBeTruthy()
+    expect(market.getByText('9 left')).toBeTruthy()
+    expect(market.getByText('50 coins')).toBeTruthy()
   })
 
   it('opens Plus’s features for days bought with points, though not as the subscription', async () => {
@@ -848,9 +1142,10 @@ describe('The stampbook', () => {
     expect((await screen.findByRole('button', { name: /^Start a sprint…/ })).textContent).toBe('Start a sprint…Plus')
     await userEvent.keyboard('{Escape}')
     await command('Stampbook')
-    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market · 500' }))
+    await userEvent.click(within(stampbook()).getByRole('button', { name: 'Market, 500 coins' }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
     // A day 500, a week 3,000, two weeks 6,500, a month 13,000.
+    await userEvent.click(market.getByRole('button', { name: 'Nib Plus, from coins' }))
     expect(market.getByRole('button', { name: '1 week of Nib Plus for 3,000 coins' }).hasAttribute('disabled')).toBe(true)
     expect(market.getByRole('button', { name: '2 weeks of Nib Plus for 6,500 coins' })).toBeTruthy()
     expect(market.getByRole('button', { name: '1 month of Nib Plus for 13,000 coins' })).toBeTruthy()
@@ -861,8 +1156,10 @@ describe('The stampbook', () => {
     await userEvent.click(market.getByRole('button', { name: 'Buy' }))
     const tomorrow = (form: Intl.DateTimeFormatOptions) => new Date(Date.now() + 86_400_000).toLocaleString(undefined, { ...form, year: 'numeric', hour: 'numeric', minute: '2-digit' })
     expect(market.getByText(`Yours till ${tomorrow({ day: 'numeric', month: 'long' })}`)).toBeTruthy()
-    expect(market.getByText('0')).toBeTruthy()
+    expect(market.getByText('0 coins')).toBeTruthy()
     expect(JSON.parse(localStorage.getItem('nib-trades')!).at(-1)).toMatchObject({ kind: 'plus', spent: 500, days: 1 })
+    // Plus's tile folded back, the market closed, the Stampbook closed.
+    await userEvent.keyboard('{Escape}')
     await userEvent.keyboard('{Escape}')
     await userEvent.keyboard('{Escape}')
 
@@ -887,7 +1184,7 @@ describe('The stampbook', () => {
     await userEvent.keyboard('{Escape}')
     await userEvent.click(library.getByRole('button', { name: 'Market, 100 coins' }))
     const market = within(screen.getByRole('dialog', { name: 'Market' }))
-    expect(market.getByText('100')).toBeTruthy()
+    expect(market.getByText('100 coins')).toBeTruthy()
   })
 
   it('keeps first steps’, Nib’s birthday’s and the Christmas calendar’s stamps on a page of their own, each opening to its page', async () => {
@@ -899,7 +1196,7 @@ describe('The stampbook', () => {
     await command('Stampbook')
     await turnTo('Keepsakes')
     const keepsakes = within(showing())
-    expect(keepsakes.getByText('3 of 32 found')).toBeTruthy()
+    expect(keepsakes.getByText('3 of 33 found')).toBeTruthy()
     expect(keepsakes.getByRole('button', { name: 'Nib’s birthday' }).querySelector('svg')?.getAttribute('aria-label')).toBe('A birthday cake, Jun 12')
     expect(keepsakes.getByRole('button', { name: 'Door 2' }).querySelector('svg')?.getAttribute('aria-label')).toMatch(/^A bright star, /)
     expect(keepsakes.getByRole('button', { name: 'Door 3, still to find' }).textContent).toBe('Dec 3')
@@ -943,7 +1240,7 @@ describe('The stampbook', () => {
     await command('Stampbook')
     await turnTo('Keepsakes')
     const keepsakes = within(showing())
-    expect(keepsakes.getByText('3 of 32 found')).toBeTruthy()
+    expect(keepsakes.getByText('3 of 33 found')).toBeTruthy()
     expect(keepsakes.getByRole('button', { name: 'A year with Nib' }).querySelector('svg')?.getAttribute('aria-label')).toMatch(/^Rings in a tree stump, /)
     expect(keepsakes.getByRole('button', { name: 'A rarity completed' }).querySelector('svg')?.getAttribute('aria-label')).toMatch(/^A rosette, /)
     expect(keepsakes.getByRole('button', { name: 'World Book Day' }).querySelector('svg')?.getAttribute('aria-label')).toMatch(/^A book with a bookmark, /)
@@ -1022,7 +1319,7 @@ describe('Nib’s birthday', () => {
     // Kept in the Stampbook.
     await userEvent.click(card.getByRole('button', { name: 'Stampbook' }))
     expect(birthdayCard()).toBeNull()
-    expect(within(screen.getByRole('dialog', { name: 'Stampbook' })).getByRole('button', { name: /^Keepsakes, 1 of 32 found, / })).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: 'Stampbook' })).getByText(/(^|\D)1 of 33 keepsakes/)).toBeTruthy()
 
     // Opened, it doesn't come again that day.
     cleanup()
@@ -1169,7 +1466,7 @@ describe('In December', () => {
     // A door's page from the Stampbook's keepsakes, too.
     await command('Stampbook')
     const stampbook = within(screen.getByRole('dialog', { name: 'Stampbook' }))
-    await userEvent.click(stampbook.getByRole('button', { name: /^Keepsakes, / }))
+    await userEvent.click(stampbook.getByRole('tab', { name: 'Keepsakes' }))
     await userEvent.click(stampbook.getByRole('button', { name: 'Door 2' }))
     expect(page().getByText(`Opened on ${on(4)}, with that day’s pack.`)).toBeTruthy()
   })
@@ -1270,6 +1567,7 @@ describe('In December', () => {
     coinsCollected()
     const themes = async () => {
       await userEvent.click(within(document.querySelector<HTMLElement>('.nib-library')!).getByRole('button', { name: 'Settings' }))
+      await userEvent.click(await screen.findByRole('button', { name: /^Look,/ }))
       const names = within(await screen.findByRole('radiogroup', { name: 'Themes' }))
         .getAllByRole('radio')
         .map((theme) => theme.textContent)

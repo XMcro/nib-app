@@ -50,7 +50,7 @@ describe('the feedback offer', () => {
     render(<FeedbackOffer gift onSend={() => {}} onLater={() => {}} />)
     expect(screen.getByRole('dialog').textContent).toMatch(/2 weeks of Nib Plus/)
     expect(screen.getByRole('dialog').textContent).toMatch(/everything but sync/)
-    expect(screen.getByRole('dialog').textContent).toMatch(/Settings, under Send feedback/)
+    expect(screen.getByRole('dialog').textContent).toMatch(/Settings, under Help & about/)
   })
 
   it('offers nothing to someone who already has Plus', () => {

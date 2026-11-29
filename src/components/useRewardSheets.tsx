@@ -1,4 +1,4 @@
-import { useInkwellStory } from '../lib/buddy'
+import { useDelivered, useInkwellStory } from '../lib/buddy'
 import { useState } from 'react'
 import type { Item, Placed } from '../db/db'
 import { useBirthday } from '../lib/birthday'
@@ -19,10 +19,15 @@ import type { Command } from './CommandPalette'
 import { DailyCoins } from './DailyCoins'
 import { DailyReminderOffer } from './DailyReminderOffer'
 import { FirstSteps, FirstStepsDone } from './FirstSteps'
-import { Market } from './Market'
-import { PackButton, PackOpening } from './Pack'
-import { Stampbook } from './Stampbook'
+import { later } from './later'
 import { StampCard } from './StampPage'
+
+// Loaded the first time each is opened, or the pack waits: opened now and then, their 100 KB or so of
+// code was read at every launch (Docs/audit-2026-11-25.md). The Forge comes with the Market.
+const Stampbook = later(() => import('./Stampbook').then((module) => module.Stampbook))
+const Market = later(() => import('./Market').then((module) => module.Market))
+const PackButton = later(() => import('./Pack').then((module) => module.PackButton))
+const PackOpening = later(() => import('./Pack').then((module) => module.PackOpening))
 
 /**
  * What's free for writing and for coming back: the stampbook, the market, the
@@ -56,6 +61,8 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
   const birthday = useBirthday()
   // Inkwell's keepsake, kept the first time it tells its story (lib/buddy).
   const inkwell = useInkwellStory()
+  // And its second, for finishing Nell's sentence at the end of it (lib/cheers).
+  const delivered = useDelivered()
   const [celebrating, setCelebrating] = useState(false)
   // The daily reminder, offered once, as the first pack is put away.
   const daily = useDailyReminder(!rewards.waiting)
@@ -72,6 +79,7 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
             written={everything.length ? localDay(Math.min(...everything.map((item) => item.createdAt))) : null}
             birthday={birthday.kept}
             inkwell={inkwell}
+            delivered={delivered}
             onto={stampsOnto}
             onClose={() => setViewingStampbook(false)}
           />

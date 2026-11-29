@@ -117,6 +117,22 @@ describe('what the buddy watches for', () => {
     expect(writing.said()).toBe('10,000 words in this one. That’s a proper body of work.')
   })
 
+  it('keeps Nell’s sentence finished as it’s written past, and says so, even on a day it’s spoken already, once', () => {
+    act(() => spoke())
+    localStorage.setItem('nib-inkwell-finishing', JSON.stringify({ id: 'nell', words: 28 }))
+    const other = watch({ open: { id: 'other', words: 10 } })
+    other.then({ open: { id: 'other', words: 40 } })
+    const opened = watch({ open: { id: 'nell', words: 28 } })
+    expect(opened.said()).toBeNull()
+    expect(localStorage.getItem('nib-inkwell-delivered')).toBeNull()
+    opened.then({ open: { id: 'nell', words: 31 } })
+    expect(localStorage.getItem('nib-inkwell-delivered')).toBe(localDay(Date.now()))
+    expect(opened.said()).toBe('Delivered, at last. Nell would be glad: there’s a stamp for it with your keepsakes.')
+    act(() => spoke())
+    opened.then({ open: { id: 'nell', words: 40 } })
+    expect(opened.said()).toBeNull()
+  })
+
   it('says nothing while it’s off, and forgets what it had to say when turned off', () => {
     const off = watch({ on: false, goal: { goal: 500, written: 480, streak: 0 } })
     off.then({ on: false, goal: { goal: 500, written: 510, streak: 1 } })

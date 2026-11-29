@@ -71,7 +71,7 @@ export function PlusWelcome({ onDone }: { onDone: () => void }) {
           <path d="M5 10c26-7 50 1 78-3s62-7 102 1" stroke="currentColor" strokeWidth="3" strokeLinecap="round" pathLength="1" />
         </svg>
         <p data-fades className="nib-welcome-text nib-welcome-late mt-3 max-w-[300px] text-[14px] leading-[1.5] text-muted">
-          Everything is unlocked. Make Nib yours in Settings, under Customize.
+          Everything is unlocked. Make Nib yours in Settings, under Look and Writing.
         </p>
       </div>
     </div>

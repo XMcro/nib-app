@@ -6,7 +6,7 @@ import { Coin } from './Coin'
 import { countUp } from './countUp'
 import { Sheet } from './Sheet'
 
-type Login = { step: number; coins: number; rest: number }
+type Login = { step: number; coins: number }
 
 /**
  * Today's coins for coming back, before today's pack: the week's seven days
@@ -37,7 +37,7 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
     return countUp(start, points, span, 250 * scale, setShown)
   }, [collected, points, scale])
   if (!day) return null
-  const { step, coins, rest } = day
+  const { step, coins } = day
   const week = step === LOGIN_WEEK
   const fountain = week ? 24 : 14
 
@@ -65,15 +65,11 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
       overlay="z-[56] flex flex-col overflow-y-auto bg-ink/30 p-4"
       className="nib-market relative m-auto w-full max-w-[360px] rounded-lg border border-line bg-paper px-5 pt-5 pb-4 text-center shadow-[0_18px_50px_rgba(10,20,40,0.25)]"
     >
-      <div className="text-[14px] font-medium">{step ? `Day ${step} of ${LOGIN_WEEK}${week ? ': a whole week' : ''}` : 'Today’s coins'}</div>
+      <div className="text-[14px] font-medium">{`Day ${step} of ${LOGIN_WEEK}${week ? ': a whole week' : ''}`}</div>
       <p className="mx-auto mt-1 max-w-[280px] text-[12px] leading-[1.5] text-muted">
         {week
-          ? `The most there is. Now ${loginCoins(0, subscribed)} a day, and a new week in 31 days.`
-          : step
-            ? `Come back tomorrow for ${loginCoins(step + 1, subscribed).toLocaleString()}.${step === 1 ? ' Miss a day and the week starts over.' : ''}`
-            : rest === 1
-              ? `${loginCoins(0, subscribed)} a day for now. A new week starts tomorrow.`
-              : `${loginCoins(0, subscribed)} a day for now. A new week starts in ${rest} days.`}
+          ? `The most there is. Tomorrow a new week starts, at ${loginCoins(1, subscribed)}.`
+          : `Come back tomorrow for ${loginCoins(step + 1, subscribed).toLocaleString()}.${step === 1 ? ' Miss a day and the week starts over.' : ''}`}
       </p>
 
       {step > 0 && (

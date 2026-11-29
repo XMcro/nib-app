@@ -52,10 +52,10 @@
   // Once a day, in the small hours (UTC): the file store looked through for files nothing accounts for
   // (worker/filecheck). What it deletes is written down (worker/sweeps; npm run sweeps).
   "triggers": { "crons": ["17 3 * * *"] },
-  // "0": the check only looks, and writes down what it would delete. "1": it deletes. Looking first, on a store it
-  // has never been through. Change it here, and deploy, once `npm run sweeps` has shown what it finds there: what
-  // is set here is what a deploy sets, whatever the dashboard says.
-  "vars": { "FILE_CHECK_DELETES": "0" },
+  // "0": the check only looks, and writes down what it would delete. "1": it deletes. It looked first, on a store it
+  // had never been through, and deletes since its first look was read (2026-11-24: the whole store, nothing found).
+  // What is set here is what a deploy sets, whatever the dashboard says.
+  "vars": { "FILE_CHECK_DELETES": "1" },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["LibraryObject"] },
     { "tag": "v2", "new_sqlite_classes": ["ShareObject", "SubscriberObject"] },

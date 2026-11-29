@@ -54,6 +54,7 @@ async function open() {
     />,
   )
   await userEvent.click(screen.getByLabelText('Settings'))
+  await userEvent.click(screen.getByRole('button', { name: /^Privacy,/ }))
   return screen.findByRole('switch', { name: 'Lock Nib' })
 }
 

@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, cleanup, waitFor } from '@testing-library/react'
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
+import type { Item } from '../db/db'
 import { IMAGE_SRC } from '../lib/image'
 import { wordsIn } from '../lib/pictureText'
 import type { NoticeAction } from '../lib/notices'
 import { Editor } from './Editor'
+import { written } from '../lib/typed'
+import { wordsToday } from '../lib/writtenHere'
 
 /**
  * A pasted picture with words in it goes in as its words, and the notice
@@ -19,7 +22,7 @@ const PNG_BYTES = Uint8Array.from(
 )
 const picture = (name = 'page.png') => new File([PNG_BYTES], name, { type: 'image/png' })
 
-function mount() {
+function mount(item?: Item) {
   const bodies: JSONContent[] = []
   const notices: { message: string; action?: NoticeAction }[] = []
   let editor: TiptapEditor | null = null
@@ -27,8 +30,10 @@ function mount() {
     <div data-scroll>
       <Editor
         kind="note"
+        item={item}
+        initialBody={item?.body}
         focus={false}
-        onChange={(body) => bodies.push(body)}
+        onChange={(body) => bodies.push(written(body))}
         onNotice={(message, action) => notices.push({ message, action })}
         onEditor={(next) => (editor = next)}
       />
@@ -102,6 +107,44 @@ describe('pasting a picture with words in it', () => {
 
     await waitFor(() => expect(imagesIn(bodies.at(-1)!).map((image) => String(image.attrs?.src).slice(0, 15))).toEqual(['data:image/png;', 'data:image/png;']))
     expect(textsOf(bodies.at(-1)!)).toEqual([''])
+  })
+})
+
+describe('the words typed out of a picture', () => {
+  // Docs/audit-2026-11-25.md, left from M4: read off a picture, not typed, they were paid as the day's writing.
+  it('aren’t counted as written today, nor what was typed taken from the count when the picture is kept in their place', async () => {
+    vi.mocked(wordsIn).mockResolvedValue(['The boats came in late.', 'It had been a long season.'])
+    const item: Item = { id: 'harbour', kind: 'note', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'An old line.' }] }] }, createdAt: 0, updatedAt: 0, version: 1 }
+    const { notices, dom, editor } = mount(item)
+    const today = () => wordsToday([{ ...item, body: editor().getJSON() }], Date.now())
+    // Counted from what it held when first seen today, and four words typed since.
+    expect(today()).toBe(0)
+    editor().commands.insertContentAt(editor().state.doc.content.size - 1, ' And four words more.')
+    expect(today()).toBe(4)
+    // Each a change of its own, to undo.
+    const apart = () => new Promise((done) => setTimeout(done, 600))
+    await apart()
+    paste(dom, [picture()])
+    await waitFor(() => expect(notices).toHaveLength(1))
+    expect(editor().getText()).toContain('It had been a long season.')
+    expect(today()).toBe(4)
+    await apart()
+    notices[0].action!.run()
+    await waitFor(() => expect(imagesIn(editor().getJSON())).toHaveLength(1))
+    expect(editor().getText()).not.toContain('season')
+    expect(today()).toBe(4)
+    // The picture undone, then its words: neither counted, nor the words typed taken with them; and done again.
+    editor().commands.undo()
+    expect(editor().getText()).toContain('season')
+    expect(today()).toBe(4)
+    editor().commands.undo()
+    expect(editor().getText()).not.toContain('season')
+    expect(today()).toBe(4)
+    editor().commands.redo()
+    expect(today()).toBe(4)
+    editor().commands.redo()
+    expect(imagesIn(editor().getJSON())).toHaveLength(1)
+    expect(today()).toBe(4)
   })
 })
 

@@ -34,8 +34,9 @@ private final class BridgeGate: NSObject, WKScriptMessageHandler {
             break
         case "message":
             let plugin = asked["pluginId"] as? String ?? "", method = asked["methodName"] as? String ?? ""
-            // Filesystem's one method that asks the network for anything, which Nib never calls.
-            guard Self.plugins.contains(plugin), !(plugin == "Filesystem" && method == "downloadFile") else { return }
+            guard Self.plugins.contains(plugin) else { return }
+            // Files only where Nib keeps its own (PageFiles, below).
+            if plugin == "Filesystem", !PageFiles.allows(method, asked["options"] as? [String: Any] ?? [:]) { return }
         default:
             // Cordova's plugins: Nib has none.
             return
@@ -47,6 +48,18 @@ private final class BridgeGate: NSObject, WKScriptMessageHandler {
 /// Capacitor's view controller, plus the plugins that live in this app rather
 /// than in npm packages. Those have to be registered by hand.
 class MainViewController: CAPBridgeViewController {
+    /// Always the page this build carries. Capacitor would otherwise load one
+    /// from Library/NoCloud/ionic_built_snapshots, by a name it keeps in
+    /// Library/kvstore, for apps updated over the air; Nib isn't. Script that
+    /// ever got into Nib's page could have written both, a copy of Nib with
+    /// its own script in, and been what every launch after loaded, Keychain,
+    /// Face ID and all, till the next build was installed (the audit of
+    /// 25 November, M1). That name is never read now; the gate keeps the page
+    /// out of those places too (PageFiles).
+    override func instanceDescriptor() -> InstanceDescriptor {
+        InstanceDescriptor()
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NibStorePlugin())
         bridge?.registerPluginInstance(NibKeychainPlugin())
@@ -221,5 +234,116 @@ class MainViewController: CAPBridgeViewController {
     func menu(_ id: String) {
         guard id.allSatisfy({ $0.isLetter || $0 == "-" }) else { return }
         bridge?.triggerWindowJSEvent(eventName: "nibmenu", data: "{\"id\":\"\(id)\"}")
+    }
+}
+
+extension CAPPlugin {
+    /// Asks the writer, in an alert of the app's own, before a plugin goes to
+    /// an address the page gave it (NibPicture, NibBlog). Nothing in the page
+    /// can answer it, so script that ever got into the page couldn't send the
+    /// writer's words to a server of its own past the page's content policy
+    /// (the audit of 25 November). `answer` is told on the main thread: no,
+    /// when Nib isn't on screen or is asking already, so a page that asks and
+    /// asks again gets one question at a time.
+    func askWriter(_ title: String, _ message: String, _ yes: String, answer: @escaping (Bool) -> Void) {
+        DispatchQueue.main.async {
+            guard var presenter = self.bridge?.viewController, presenter.view.window != nil else { return answer(false) }
+            // On top of whatever is up already, as the viewer goes (NibPreviewPlugin).
+            while let above = presenter.presentedViewController { presenter = above }
+            guard !(presenter is UIAlertController) else { return answer(false) }
+            let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer(false) })
+            let go = UIAlertAction(title: yes, style: .default) { _ in answer(true) }
+            alert.addAction(go)
+            alert.preferredAction = go
+            presenter.present(alert, animated: true)
+        }
+    }
+}
+
+// MARK: - Where the page's files may go
+
+/// The Filesystem plugin's calls that the gate lets through: Nib's own files,
+/// in Nib's own places, and nowhere else in the app's container. Not
+/// Library/kvstore, nor the folder a launch could load a page from (see
+/// `instanceDescriptor`), nor the Keychain's or WebKit's. The places, from
+/// src/lib: attachments in Library/files (files.ts), exports in
+/// Caches/exports and attachments being opened in Caches/opened (files.ts,
+/// exportFile.ts, and NibPdfPlugin's PDFs), and the library's mirror in
+/// Documents (mirror.ts). Worked out as the plugin works it out
+/// (FilesystemLocationResolver): a `directory` and a path in it, or with
+/// none a path or a file URL, which Nib only gives as one the plugin or
+/// NibPdf handed back.
+enum PageFiles {
+    struct Folders {
+        let documents: URL, library: URL, caches: URL
+
+        static var app: Folders {
+            let at = { (directory: FileManager.SearchPathDirectory) in FileManager.default.urls(for: directory, in: .userDomainMask)[0] }
+            return Folders(documents: at(.documentDirectory), library: at(.libraryDirectory), caches: at(.cachesDirectory))
+        }
+
+        var nibs: [String] {
+            [documents, library.appendingPathComponent("files"), caches.appendingPathComponent("exports"), caches.appendingPathComponent("opened")].map(PageFiles.decoded)
+        }
+    }
+
+    private static let methods: Set<String> = [
+        "readFile", "writeFile", "appendFile", "deleteFile", "mkdir", "rmdir", "readdir", "getUri", "stat", "rename", "copy",
+        "checkPermissions", "requestPermissions",
+    ]
+
+    /// What sweepExports deletes from Caches itself (LOOSE in src/lib/exportFile.ts), by its ending.
+    private static let looseExports: Set<String> = ["md", "json", "html", "docx", "pdf"]
+
+    static func allows(_ method: String, _ options: [String: Any], in folders: Folders = .app) -> Bool {
+        guard methods.contains(method) else { return false }
+        if method == "checkPermissions" || method == "requestPermissions" { return true }
+        let directory = options["directory"] as? String ?? ""
+        if method == "rename" || method == "copy" {
+            // As the plugin has it: no `toDirectory`, the same as `directory`.
+            let toDirectory = (options["toDirectory"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? directory
+            guard let from = place(options["from"], directory, folders), let to = place(options["to"], toDirectory, folders) else { return false }
+            return nibs(from, folders) && nibs(to, folders)
+        }
+        guard let path = place(options["path"], directory, folders) else { return false }
+        if nibs(path, folders) { return true }
+        // Caches itself, only to list it and delete an export lying loose in it, as earlier versions left them (sweepExports).
+        let caches = decoded(folders.caches), file = path as NSString
+        if method == "readdir" { return path == caches }
+        return method == "deleteFile" && file.deletingLastPathComponent == caches && looseExports.contains(file.pathExtension.lowercased())
+    }
+
+    /// Where `path` would land, as the plugin will read it, or nil for anything Nib never asks for: another
+    /// `directory`, a URL that isn't a file's, or a way up out of a folder, however it's spelled.
+    private static func place(_ path: Any?, _ directory: String, _ folders: Folders) -> String? {
+        guard let path = path as? String else { return nil }
+        let url: URL
+        switch directory {
+        case "":
+            guard !path.isEmpty else { return nil }
+            url = URL(string: path).flatMap { $0.scheme == nil ? nil : $0 } ?? URL(fileURLWithPath: path)
+            guard url.isFileURL else { return nil }
+        case "DOCUMENTS": url = path.isEmpty ? folders.documents : folders.documents.appendingPathComponent(path)
+        case "LIBRARY": url = path.isEmpty ? folders.library : folders.library.appendingPathComponent(path)
+        case "CACHE": url = path.isEmpty ? folders.caches : folders.caches.appendingPathComponent(path)
+        default: return nil
+        }
+        let place = decoded(url)
+        return place.split(separator: "/").contains("..") ? nil : place
+    }
+
+    /// A URL's path decoded, as the plugin's file library takes it (`urlPath` in IONFilesystemLib), where `%2F`
+    /// is a slash: so `exports/..%2F..%2Fkvstore`, a single name to the URL, is two ways up to the file system.
+    /// Without a closing slash, which a folder's URL has from FileManager and a file's from the plugin hasn't.
+    static func decoded(_ url: URL) -> String {
+        var path: String
+        if #available(iOS 16.0, *) { path = url.path(percentEncoded: false) } else { path = url.path.removingPercentEncoding ?? url.path }
+        while path.count > 1, path.hasSuffix("/") { path.removeLast() }
+        return path
+    }
+
+    private static func nibs(_ path: String, _ folders: Folders) -> Bool {
+        folders.nibs.contains { path == $0 || path.hasPrefix($0 + "/") }
     }
 }

@@ -85,7 +85,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I highlight words?',
     also: ['highlighter', 'mark text in yellow', 'highlight a sentence'],
-    a: 'Select the words and choose Highlight under the ••• button of the toolbar over them, or press ⇧⌘H on a Mac. On an iPhone or iPad it’s the ab under Aa on the bar above the keyboard. Do it again to take the highlight off.\n\nIts colour is your theme’s. With Nib Plus you can choose another in Settings → Customize, under Highlight.',
+    a: 'Select the words and choose Highlight under the ••• button of the toolbar over them, or press ⇧⌘H on a Mac. On an iPhone or iPad it’s the ab under Aa on the bar above the keyboard. Do it again to take the highlight off.\n\nIts colour is your theme’s. With Nib Plus you can choose another in Settings → Look, under Highlight.',
   },
   {
     id: 'nib-selection-toolbar',
@@ -100,7 +100,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Can I choose which buttons the selection toolbar shows?',
     also: ['customise the toolbar', 'add underline to the toolbar', 'rearrange toolbar buttons'],
-    a: 'Yes, with Nib Plus. In Settings → Customize → Toolbar buttons, tick up to seven under Selection toolbar, and put them in the order you like with the arrows. The rest stay under its ••• button. Put the buttons back returns it to how it was.',
+    a: 'Yes, with Nib Plus. In Settings → Writing → Toolbar buttons, tick up to seven under Selection toolbar, and put them in the order you like with the arrows. The rest stay under its ••• button. Put the buttons back returns it to how it was.',
     see: ['nib-keyboard-bar-buttons'],
   },
   {
@@ -204,7 +204,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I indent a list item?',
     also: ['nested list', 'sub-bullet', 'outdent a bullet'],
-    a: 'Put the cursor in the item and press Tab on a Mac to move it in a level, or ⇧Tab to bring it back out (⌘] and ⌘[ in the Format menu do the same).\n\nOn an iPhone or iPad, use Indent and Outdent under Aa on the bar above the keyboard. With Nib Plus you can put them on the bar itself, in Settings → Customize → Toolbar buttons.',
+    a: 'Put the cursor in the item and press Tab on a Mac to move it in a level, or ⇧Tab to bring it back out (⌘] and ⌘[ in the Format menu do the same).\n\nOn an iPhone or iPad, use Indent and Outdent under Aa on the bar above the keyboard. With Nib Plus you can put them on the bar itself, in Settings → Writing → Toolbar buttons.',
   },
   {
     id: 'nib-end-list',
@@ -359,7 +359,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I see which notes link to this one?',
     also: ['backlinks', 'linked from', 'what links here'],
-    a: 'Look under the writing: Linked from lists the notes and pages that link to the one you’re in, and each opens with a tap or click. It’s there only when something links to it, and not in focus mode.\n\nTo hide it, untick Linked from in Settings → Customize, under Show.',
+    a: 'Look under the writing: Linked from lists the notes and pages that link to the one you’re in, and each opens with a tap or click. It’s there only when something links to it, and not in focus mode.\n\nTo hide it, untick Linked from in Settings → Writing, under Show.',
   },
   {
     id: 'nib-missing-link',
@@ -462,7 +462,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Where can I see everything I’ve attached?',
     also: ['list of attachments', 'all my attached files', 'how much room attachments take'],
-    a: 'With Nib Plus, choose Attachments… in Commands; without it, See attachments under Settings → Advanced, for files attached before. Every attached file is there, the largest first, with the room they take. Tap a row to open its note, or Open to look at the file.\n\nTo take one away, delete its card in its note. Files in notes in the trash take room until it’s emptied.',
+    a: 'With Nib Plus, choose Attachments… in Commands; without it, See attachments under Settings → Sync & backup, for files attached before. Every attached file is there, the largest first, with the room they take. Tap a row to open its note, or Open to look at the file.\n\nTo take one away, delete its card in its note. Files in notes in the trash take room until it’s emptied.',
   },
   {
     id: 'nib-fold-section',
@@ -484,14 +484,14 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I see an outline of my page?',
     also: ['table of contents', 'list of headings', 'jump to a heading'],
-    a: 'Move the pointer into the margin to the left of a page: its headings are listed there, the one you’re in marked. Click one to go to it. It needs room beside the text, so a narrow window leaves it out, and it steps away in focus mode.\n\nTo turn it off, untick Outline beside pages in Settings → Customize, under Show.',
+    a: 'Move the pointer into the margin to the left of a page: its headings are listed there, the one you’re in marked. Click one to go to it. It needs room beside the text, so a narrow window leaves it out, and it steps away in focus mode.\n\nTo turn it off, untick Outline beside pages in Settings → Writing, under Show.',
   },
   {
     id: 'nib-typewriter',
     topic: 'nib',
     q: 'How do I keep the line I’m writing in the middle of the screen?',
     also: ['typewriter scrolling', 'typewriter mode', 'text keeps scrolling in focus mode'],
-    a: 'In focus mode it already is: the line you’re on stays at the same height, a little above the middle, and the text moves instead, so your eyes needn’t.\n\nTo have that all the time, tick Keep the line I’m writing mid-screen, always in Settings → Customize, under Writing. It’s part of Nib Plus.',
+    a: 'In focus mode it already is: the line you’re on stays at the same height, a little above the middle, and the text moves instead, so your eyes needn’t.\n\nTo have that all the time, tick Keep the line I’m writing mid-screen, always in Settings → Writing, under While you write. It’s part of Nib Plus.',
     see: ['nib-focus', 'nib-dim'],
   },
   {
@@ -499,7 +499,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I fade everything but the paragraph I’m writing?',
     also: ['dim other paragraphs', 'focus on one paragraph', 'grey out the rest'],
-    a: 'In Settings → Customize, under Writing, tick In focus mode, fade all but the paragraph I’m in. In focus mode, the rest of the text fades back while you write; a whole list or table counts as one paragraph. It’s part of Nib Plus.',
+    a: 'In Settings → Writing, under While you write, tick In focus mode, fade all but the paragraph I’m in. In focus mode, the rest of the text fades back while you write; a whole list or table counts as one paragraph. It’s part of Nib Plus.',
     see: ['nib-focus', 'nib-typewriter'],
   },
   {
@@ -515,7 +515,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Where’s the word count?',
     also: ['how many words', 'reading time', 'character count'],
-    a: 'At the bottom right, under the writing: how many words, and about how many minutes they take to read. Tap or click it for more: the characters, whether it’s a note or a page, and when it was created and last edited. In a screenplay it counts the pages too, about a minute of screen time each.\n\nTo hide it, untick Word count in Settings → Customize, under Show.',
+    a: 'At the bottom right, under the writing: how many words, and about how many minutes they take to read. Tap or click it for more: the characters, whether it’s a note or a page, and when it was created and last edited. In a screenplay it counts the pages too, about a minute of screen time each.\n\nTo hide it, untick Word count in Settings → Writing, under Show.',
   },
   {
     id: 'nib-status-dates',
@@ -553,7 +553,15 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I choose what the style check looks for?',
     also: ['turn off passive voice warnings', 'style check settings', 'ignore adverbs'],
-    a: 'In Settings, open Advanced, and under Style check tick the ones you want: Filler and hedging, Adverbs ending in -ly, Passive voice, Clichés, Words repeated close together, and Long sentences. They go for every document you check on this device.',
+    a: 'In Settings → Writing, under Style check, tick the ones you want: Filler and hedging, Adverbs ending in -ly, Passive voice, Clichés, Words repeated close together, and Long sentences. They go for every document you check on this device.',
+  },
+  {
+    id: 'nib-spelling',
+    topic: 'nib',
+    q: 'Can I turn off spell check and autocorrect in Nib?',
+    also: ['blue dotted underline that floats off the line', 'grammar shimmer comes away from the text', 'stop autocorrect', 'turn off the red spelling underline'],
+    a: 'Yes: in Settings → Writing, under Spelling and grammar, turn off Spelling, grammar and autocorrect. It goes for all your writing, on this device.\n\nThose checks are your device’s, not Nib’s. On iOS 27 the grammar check shimmers a slip it finds with a blue dotted underline, and as your writing scrolls the shimmer can come away from its line for a moment. Turning the switch off stops it, and the spelling underlines and autocorrect with it, since iOS lets Nib turn them off only together. Nib’s own style check is separate, and stays as you set it.',
+    see: ['nib-style-check'],
   },
   {
     id: 'nib-read-aloud',
@@ -591,7 +599,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Can I change the buttons above the keyboard?',
     also: ['customise the keyboard bar', 'italic above the keyboard', 'keyboard toolbar buttons'],
-    a: 'Yes, with Nib Plus. On your iPhone or iPad, open Settings → Customize → Toolbar buttons, and under Above the keyboard tick up to six, in the order you like: Bold, Italic, Underline, Strikethrough, Highlight, Checklist, Bulleted list, Numbered list, Outdent and Indent. Aa still has the rest.',
+    a: 'Yes, with Nib Plus. On your iPhone or iPad, open Settings → Writing → Toolbar buttons, and under Above the keyboard tick up to six, in the order you like: Bold, Italic, Underline, Strikethrough, Highlight, Checklist, Bulleted list, Numbered list, Outdent and Indent. Aa still has the rest.',
   },
   {
     id: 'nib-hide-keyboard',

@@ -79,6 +79,20 @@ describe('HistoryPanel', () => {
     expect(screen.getByText('at dawn').tagName).toBe('INS')
   })
 
+  // Seen in the audit of 25 November: a version from a device whose clock ran fast is stamped ahead of the text as it
+  // is, and sat at the top as "Current", which can't be opened.
+  it('calls the version the text is at Current, first, wherever its time puts it, and opens one stamped ahead of it', async () => {
+    const ahead = revision('r1', 'From a clock a day fast', -DAY)
+    const here = { ...revision('r2', 'Written here since', 0), version: 7 }
+    const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
+    render(<HistoryPanel revisions={[ahead, here, { ...revision('r3', 'Before', 2 * HOUR), version: 5 }]} version={7} keepsAll {...handlers} />)
+    const [first, second] = versions()
+    expect(within(first).getByText('Current')).toBeTruthy()
+    expect(within(first).getByText(/^3 words/)).toBeTruthy()
+    await userEvent.click(within(second).getByRole('button'))
+    expect(screen.getByText('From a clock a day fast')).toBeTruthy()
+  })
+
   it('offers nothing to compare for the version already on screen', () => {
     setup([revision('r1', 'current text', 0), revision('r2', 'older text', 2 * HOUR)])
     expect(screen.getByText('Current').closest('button')).toBeNull()

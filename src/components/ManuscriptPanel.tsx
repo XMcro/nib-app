@@ -152,7 +152,7 @@ export function ManuscriptPanel({
             <span role="img" aria-label={stamps.length === 1 ? 'Its chapters’ stamp' : `Its chapters’ ${stamps.length} stamps`} className="flex shrink-0 flex-wrap justify-end gap-1.5">
               {stamps.map((placed) => (
                 <span key={placed.no ?? placed.day} aria-hidden className="nib-stamp">
-                  <StampArt stamp={drawn(placed)} width={20} />
+                  <StampArt stamp={drawn(placed)} width={20} still />
                 </span>
               ))}
             </span>
@@ -310,8 +310,8 @@ function BookGoal({ folder, written, plus, onPlus }: { folder: string; written: 
 /** A book's inside for print on demand (lib/printBook): its trim and drop caps, as last chosen on this device, then made. */
 function PrintReady({ busy, onPrint }: { busy: boolean; onPrint: (trim: Trim, dropCaps: boolean) => void }) {
   const [chosen, setChosen] = useState(() => readJson<{ trim?: unknown; dropCaps?: unknown }>(PRINT_KEY, {}))
-  // 6 × 9 unless another of these was chosen: the trim most often printed.
-  const trim: Trim = typeof chosen.trim === 'string' && chosen.trim in TRIMS ? (chosen.trim as Trim) : '6x9'
+  // 6 × 9 unless another of these was chosen: the trim most often printed. Its own only: `in` takes what every object has, `constructor`, for one.
+  const trim: Trim = typeof chosen.trim === 'string' && Object.hasOwn(TRIMS, chosen.trim) ? (chosen.trim as Trim) : '6x9'
   const dropCaps = chosen.dropCaps === true
   function choose(next: { trim: Trim; dropCaps: boolean }) {
     setChosen(next)

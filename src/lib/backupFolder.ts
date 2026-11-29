@@ -4,7 +4,7 @@ import { listAll } from '../db/items'
 import { takeBackup } from './backup'
 import { fileNamed } from './documentExport'
 import { filingOf, split, under } from './folders'
-import { withoutAboutIn } from './image'
+import { filterBodyImages, withoutAboutIn } from './image'
 import { readJson, writeJson } from './jsonStorage'
 import { whichFolders } from './backupChoice'
 import { toMarkdown } from './markdown'
@@ -217,7 +217,7 @@ async function write(now: number): Promise<Last> {
     const documents: Record<string, Written> = {}
     const changed: { id: string; path: string; data: string; fresh: boolean }[] = []
     for (const item of going) {
-      const data = isScreenplay(item) ? toFountain(item.body) : toMarkdown(withoutAboutIn(item.body))
+      const data = isScreenplay(item) ? toFountain(item.body) : toMarkdown(withoutAboutIn(filterBodyImages(item.body)))
       const hash = await hashOf(data)
       const path = placed.get(item.id)!
       documents[item.id] = { path, hash }

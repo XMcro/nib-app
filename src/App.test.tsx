@@ -568,7 +568,8 @@ describe('App opening a vault with a short passcode', () => {
     await user.type(await screen.findByLabelText('Passcode'), '1234')
     await user.click(screen.getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('editor').value).toBe('MINE'), { timeout: 15_000 })
-    expect(screen.getByText(/passcode could be guessed from a copy of your library/)).toBeTruthy()
+    // Said once the vault is open and the note shown, after an old vault is resealed with Argon2id (lib/vault `toArgon2id`).
+    expect(await screen.findByText(/passcode could be guessed from a copy of your library/, undefined, { timeout: 5000 })).toBeTruthy()
   })
 
   // Eight digits passed, though digits alone are guessed in hours.
@@ -582,7 +583,8 @@ describe('App opening a vault with a short passcode', () => {
     await user.type(await screen.findByLabelText('Passcode'), '12345678')
     await user.click(screen.getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('editor').value).toBe('MINE'), { timeout: 15_000 })
-    expect(screen.getByText(/passcode could be guessed from a copy of your library/)).toBeTruthy()
+    // Said once the vault is open and the note shown, after an old vault is resealed with Argon2id (lib/vault `toArgon2id`).
+    expect(await screen.findByText(/passcode could be guessed from a copy of your library/, undefined, { timeout: 5000 })).toBeTruthy()
   })
 })
 
@@ -867,9 +869,13 @@ describe('App save failure', () => {
     await user.type(screen.getByTestId('editor'), 'HELLO')
     await waitFor(async () => expect(await db.items.count()).toBe(1))
 
-    // Stand in for another tab purging the record this editor still holds.
-    const [saved] = await db.items.toArray()
-    await db.items.delete(saved.id)
+    // Stand in for a device out of room: the write itself refused. (A record purged under this editor no longer
+    // fails the save: what's typed is kept as a new note, useOpenDocument `keepLocked`.)
+    const where = db.items.where.bind(db.items)
+    const refused = vi.spyOn(db.items, 'where').mockImplementation(((index: string) => {
+      if (index === 'id') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+      return where(index)
+    }) as typeof db.items.where)
 
     await user.type(screen.getByTestId('editor'), '!')
     // With the library open this is its footer's copy, the only one rendered.
@@ -882,6 +888,7 @@ describe('App save failure', () => {
     // is still in the DOM behind `inert`.
     const main = within(screen.getByRole('main'))
     await waitFor(() => expect(main.getByText(/Can’t save to this device/)).toBeTruthy())
+    refused.mockRestore()
   })
 })
 
@@ -1040,7 +1047,7 @@ describe('App templates', () => {
 describe('App backup restore failure', () => {
   const openRestore = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(within(document.querySelector<HTMLElement>('.nib-library')!).getByLabelText('Settings'))
-    await user.click(screen.getByRole('button', { name: /Advanced/ }))
+    await user.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
     return screen.getByLabelText('Restore from a backup…') as HTMLInputElement
   }
 
@@ -1098,7 +1105,7 @@ describe('App restoring a good backup', () => {
     await waitFor(() => expect(editor().value).toBe('WRITTEN SINCE'))
 
     await user.click(within(screen.getByRole('main')).getByLabelText('Settings'))
-    await user.click(screen.getByRole('button', { name: /Advanced/ }))
+    await user.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
     // Typed without a blur, so it's still waiting as the restore begins.
     fireEvent.change(editor(), { target: { value: 'NOT IN THE BACKUP' } })
     await user.upload(screen.getByLabelText('Restore from a backup…'), new File([content], 'nib-backup.json', { type: 'application/json' }))

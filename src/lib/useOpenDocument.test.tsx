@@ -147,4 +147,199 @@ describe('useOpenDocument', () => {
       vault.closeVault()
     })
   })
+
+  // Seen in the audit of 25 November: a link opening B (a widget, a Shortcut) moves which document is open at once,
+  // while A's editor stays on the page until React draws again. What A's editor said in that moment (a keystroke,
+  // or an inbox capture put into it) was saved into B, as B, with nothing to say so: B's words were gone.
+  it('saves what the editor being left says after another document is chosen into its own document, not the new one', async () => {
+    await items.create('note', bodyOf('A text'), { id: 'a' })
+    await items.create('note', bodyOf('B text'), { id: 'b' })
+    const { result } = renderHook(() => useOpenDocument({ setNotice: vi.fn(), filingRef: { current: {} }, onDraft: vi.fn() }))
+    await act(() => result.current.select('a'))
+    const aKey = result.current.currentKey()
+    await act(async () => {
+      await result.current.select('b')
+      result.current.handleChange(bodyOf('A text, and more'), aKey)
+    })
+    await act(() => result.current.flush())
+    expect(textOf((await items.get('b'))!.body)).toBe('B text')
+    expect(textOf((await items.get('a'))!.body)).toBe('A text, and more')
+    expect(result.current.conflict).toBeNull()
+    // And B's own typing still goes to B.
+    await act(async () => result.current.handleChange(bodyOf('B text, then more'), result.current.currentKey()))
+    await act(() => result.current.flush())
+    expect(textOf((await items.get('b'))!.body)).toBe('B text, then more')
+  })
+
+  // Seen in the audit of 25 November: a document deleted for good elsewhere (the Trash emptied on another device, or in
+  // another window) while it was open here refused every save, and the words typed since were on the screen alone.
+  describe('a document deleted for good elsewhere while it’s open here', () => {
+    it('keeps what’s typed as a new one, says so, and saves on into that', async () => {
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      const setNotice = vi.fn()
+      const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+      await act(() => result.current.select('a'))
+      await items.purge('a')
+      act(() => result.current.handleChange(bodyOf('A, typed')))
+      await act(() => result.current.flush())
+      expect(result.current.saveFailed).toBe(false)
+      const [kept] = await items.listAll()
+      expect(textOf(kept.body)).toBe('A, typed')
+      expect(setNotice).toHaveBeenCalledWith(expect.stringMatching(/deleted for good/))
+
+      act(() => result.current.handleChange(bodyOf('A, typed on')))
+      await act(() => result.current.flush())
+      expect(await items.listAll()).toHaveLength(1)
+      expect(textOf((await items.get(kept.id))!.body)).toBe('A, typed on')
+      expect(result.current.saveFailed).toBe(false)
+    })
+
+    it('makes one new note of two saves queued before the first was refused, with the later words', async () => {
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      const { result } = renderHook(() => useOpenDocument({ setNotice: vi.fn(), filingRef: { current: {} }, onDraft: vi.fn() }))
+      await act(() => result.current.select('a'))
+      await items.purge('a')
+      await act(async () => {
+        result.current.handleChange(bodyOf('A, typed'))
+        const first = result.current.flush()
+        result.current.handleChange(bodyOf('A, typed and more'))
+        const second = result.current.flush()
+        await Promise.all([first, second])
+      })
+      expect(result.current.saveFailed).toBe(false)
+      const all = await items.listAll()
+      expect(all.map((item) => textOf(item.body))).toEqual(['A, typed and more'])
+    })
+
+    it('keeps what’s typed into a locked one as a separate locked note, the latest of it, and never in the clear', async () => {
+      const vault = await import('./vault')
+      await vault.openVault('harbour lights', [])
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      await items.lock('a', bodyOf('A'), 1)
+      const setNotice = vi.fn()
+      const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+      await act(() => result.current.select('a'))
+      await items.purge('a')
+      act(() => result.current.handleChange(bodyOf('A, secret')))
+      await act(() => result.current.flush())
+      act(() => result.current.handleChange(bodyOf('A, secret and more')))
+      await act(() => result.current.flush())
+      expect(result.current.saveFailed).toBe(false)
+      expect(setNotice).toHaveBeenCalledWith(expect.stringMatching(/deleted for good/))
+      const all = await items.listAll()
+      expect(all).toHaveLength(1)
+      expect(JSON.stringify(all)).not.toContain('secret')
+      expect(textOf((await items.opened(all[0]))!.body)).toBe('A, secret and more')
+      vault.closeVault()
+    })
+  })
+
+  // Seen in the audit of 25 November: a vault made before Argon2id stayed on PBKDF2 for good, however often its passcode was given.
+  it('reseals a vault from before Argon2id with it once its passcode has opened it, under the same passcode, its time left as it was', async () => {
+    const vault = await import('./vault')
+    const { fromBase64url } = await import('../../worker/base64')
+    // Sealed by Nib 1.10.02, with PBKDF2, under the passcode "tide" (lib/vault.test).
+    const before = {
+      salt: 'gJZGG155czZXOC69NCe8wg',
+      sealed: 'd_au8mQrHpBkfMIoKrlYjwA4RJ_wfi_GJlhi05S86_hte5NawbLCck0Ep0ffa1R0RnuEg0pUEstCsK-lIT-_4YoIo33uk5IUP6EZCSa7DeECp39i-CxJ1sQs-C2K1HGSghVIyJ-QVso0KQG1frQnKk0bDPZ3wrkxdCPEdlrqTUhQtFR3',
+    }
+    await db.items.add({ id: 'doc-1', kind: 'note', body: vault.LOCKED_BODY, version: 1, rev: 1, createdAt: 1, updatedAt: 2, vault: before })
+    const { result } = renderHook(() => useOpenDocument({ setNotice: vi.fn(), filingRef: { current: {} }, onDraft: vi.fn() }))
+    act(() => result.current.setVaultAsk({ mode: 'open', then: 'none' }))
+    await act(() => result.current.answerVault('tide'))
+    const note = (await items.get('doc-1'))!
+    expect(note.vault!.salt).not.toBe(before.salt)
+    expect(fromBase64url(note.vault!.salt)[0]).toBe(0xa2) // Argon2id's (lib/vault `newSalt`)
+    // Sent by sync, and against an edit made meanwhile under the passcode as it was sealed, it stays (sync/engine).
+    expect(note.rev).toBeGreaterThan(1)
+    expect(note.vault!.nth).toBe(1)
+    expect(note.updatedAt).toBe(2)
+    // Another device opens it with the passcode it has.
+    vault.closeVault()
+    await vault.openVault('tide', [{ id: 'doc-1', vault: note.vault! }])
+    expect(textOf((await vault.unseal('doc-1', note.vault!))!)).toBe('Sealed before eight')
+    vault.closeVault()
+  })
+
+  // Seen in the audit of 25 November: an edit to a locked note waiting here, kept by sync as a copy under the
+  // passcode it was typed under, after the passcode changed. Neither passcode opened it, and it was never sent.
+  describe('a copy of a locked note, sealed under an earlier passcode', () => {
+    const P1 = 'harbour lights at dusk'
+    const P2 = 'a different passcode now'
+    async function lockedWithCopy() {
+      const vault = await import('./vault')
+      await vault.openVault(P1, [])
+      await items.create('note', bodyOf('chapter one'), { id: 'a' })
+      await items.lock('a', bodyOf('chapter one'), 1)
+      // The edit sync kept as a copy: its seal is the note's, under the passcode it was typed under.
+      await db.items.add({ id: 'copy', kind: 'note', body: vault.LOCKED_BODY, version: 1, rev: 1, createdAt: 1, updatedAt: 1, unsealed: { vault: await vault.seal('a', bodyOf('the new scene')), from: 'a' } })
+      return vault
+    }
+
+    // Not sealed then under the passcode it was typed under, which the other devices, given the new one, wouldn't open
+    // (the audit of 25 November): it waits for the new one too, and goes under that.
+    it('opens with the passcode it was typed under, after the passcode changed on another device, and goes under the new one once that is given too', async () => {
+      const vault = await lockedWithCopy()
+      // The other device's change, here by sync: the note resealed under the new passcode.
+      const note = (await items.get('a'))!
+      const { sealed } = await vault.changePasscode(P2, [{ id: 'a', vault: note.vault! }])
+      await items.reseal(sealed)
+      vault.closeVault()
+      const setNotice = vi.fn()
+      const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+      act(() => result.current.setVaultAsk({ mode: 'open', then: 'none' }))
+      await act(() => result.current.answerVault(P1))
+      expect((await items.get('copy'))!.unsealed).toBeDefined()
+      expect(setNotice).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringMatching(/earlier passcode and the new one/) }))
+      act(() => result.current.setVaultAsk({ mode: 'open', then: 'none' }))
+      await act(() => result.current.answerVault(P2))
+      const copy = (await items.get('copy'))!
+      expect(copy.unsealed).toBeUndefined()
+      expect(copy.vault!.salt).toBe(sealed.get('a')!.salt)
+      expect(textOf((await items.opened(copy))!.body)).toBe('the new scene')
+      vault.closeVault()
+    })
+
+    it('says so when the vault is opened with the new passcode, and the earlier one then keeps it', async () => {
+      const vault = await lockedWithCopy()
+      const note = (await items.get('a'))!
+      const { sealed } = await vault.changePasscode(P2, [{ id: 'a', vault: note.vault! }])
+      await items.reseal(sealed)
+      vault.closeVault()
+      const setNotice = vi.fn()
+      const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+      // As the other device now asks: the new passcode. It opens the note, not the copy.
+      act(() => result.current.setVaultAsk({ mode: 'open', then: 'none' }))
+      await act(() => result.current.answerVault(P2))
+      expect((await items.get('copy'))!.unsealed).toBeDefined()
+      const said = setNotice.mock.calls.at(-1)?.[0] as { text: string; action: { label: string; run: () => void } }
+      expect(said.text).toMatch(/earlier passcode/)
+      act(() => said.action.run())
+      expect(result.current.vaultAsk).toEqual({ mode: 'open', then: 'none' })
+      await act(() => result.current.answerVault(P1))
+      expect(textOf((await items.opened((await items.get('copy'))!))!.body)).toBe('the new scene')
+      vault.closeVault()
+    })
+
+    it('stops this device’s own passcode change while it can’t be opened, rather than strand it', async () => {
+      const vault = await lockedWithCopy()
+      // Open to the new passcode only: as after a change made elsewhere, the copy's passcode not given here.
+      const note = (await items.get('a'))!
+      const { sealed, adopt } = await vault.changePasscode(P2, [{ id: 'a', vault: note.vault! }])
+      await items.reseal(sealed)
+      adopt()
+      const { result } = renderHook(() => useOpenDocument({ setNotice: vi.fn(), filingRef: { current: {} }, onDraft: vi.fn() }))
+      act(() => result.current.setVaultAsk({ mode: 'change', then: 'none' }))
+      await expect(act(() => result.current.answerVault('yet another passcode, longer'))).rejects.toThrow(/earlier passcode/)
+      // Still openable with the passcode it was typed under, and kept under the new one.
+      vault.closeVault()
+      act(() => result.current.setVaultAsk({ mode: 'open', then: 'none' }))
+      await act(() => result.current.answerVault(P1))
+      act(() => result.current.setVaultAsk({ mode: 'open', then: 'none' }))
+      await act(() => result.current.answerVault(P2))
+      expect(textOf((await items.opened((await items.get('copy'))!))!.body)).toBe('the new scene')
+      vault.closeVault()
+    })
+  })
 })
+

@@ -41,7 +41,8 @@ const INDEX_TEMP = `${MIRROR_INDEX}.tmp`
  */
 export const MIRROR_FILE = 'nib-library.json'
 export const MIRROR_TEMP = 'nib-library.json.tmp'
-const DELAY = 1000
+/** From the first change to the write, while Nib is on screen (ms). Going off it writes at once. */
+const DELAY = 30_000
 const documents = { directory: Directory.Documents }
 // The Filesystem plugin's code for a file that isn't there, or its web stand-in's words for it.
 const NOT_FOUND = 'OS-PLUG-FILE-0008'
@@ -327,22 +328,35 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
     return made
   }
 
-  /** One document's files that changed, each under a new number. `dropped`: those it replaced, for after the index no longer names them. */
+  /**
+   * One document's files that changed, each under a new number. `dropped`: those it replaced, for after the index no longer names them.
+   * Which changed is told from the index's keys, and only their versions are read: every version, text and all, was
+   * read at each pause to write the newest file again, a third of a second at 120 versions of a long page.
+   */
   async function writeDocument(id: string, current: Index, dropped: number[]) {
-    const [item, versions] = await db.transaction('r', db.items, db.revisions, () => Promise.all([db.items.get(id), revisions.list(id)]))
-    if (!item && versions.length === 0) return
-    versions.reverse()
     const entry = current.documents[id] as Entry | undefined
-    const keys = partKeys(item?.rev, versions.map((version) => version.createdAt))
-    const packs = packsOf(versions.length)
+    const read = await db.transaction('r', db.items, db.revisions, async () => {
+      const [item, { ids, times }] = await Promise.all([db.items.get(id), revisions.shelf(id)])
+      const keys = partKeys(item?.rev, times)
+      const packs = packsOf(times.length)
+      const changed = new Map<number, Revision[]>()
+      for (const [part, key] of keys.entries()) {
+        if (entry?.files && entry.keys[part] === key) continue
+        const held = part === 0 ? ids.slice(packs * PACK) : ids.slice((part - 1) * PACK, part * PACK)
+        changed.set(part, (await db.revisions.bulkGet(held)).filter((version) => version !== undefined))
+      }
+      return { item, keys, changed, empty: times.length === 0 }
+    })
+    const { item, keys, changed } = read
+    if (!item && read.empty) return
     const at = Date.now()
     const files: number[] = []
-    for (const [part, key] of keys.entries()) {
-      if (entry?.files && entry.keys[part] === key) {
-        files.push(entry.files[part])
+    for (const [part] of keys.entries()) {
+      const held = changed.get(part)
+      if (!held) {
+        files.push(entry!.files![part])
         continue
       }
-      const held = part === 0 ? versions.slice(packs * PACK) : versions.slice((part - 1) * PACK, part * PACK)
       const file = current.next++
       await Filesystem.writeFile({ path: partPath(file), data: serializeBackup(buildBackup(part === 0 && item ? [item] : [], held, {}, at)), ...documents, encoding: Encoding.UTF8, recursive: true })
       files.push(file)
@@ -459,9 +473,13 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
   function onMutated(parts: Record<string, unknown>) {
     // The writing, not sync's own bookkeeping, which moves on every poll.
     if (!Object.keys(parts).some((part) => part.startsWith(`idb://${db.name}/items/`) || part.startsWith(`idb://${db.name}/revisions/`))) return
+    const hidden = document.visibilityState === 'hidden'
+    // A while after the first change, not put off by each one after: on screen, writing goes on, and the copy
+    // can wait for it. Writing a long page's file again at every pause was a hitch just as typing began again.
+    if (timer !== undefined && !hidden) return
     clearTimeout(timer)
     // On its way off screen, while iOS is still letting it run.
-    timer = setTimeout(write, document.visibilityState === 'hidden' ? 0 : delay)
+    timer = setTimeout(write, hidden ? 0 : delay)
   }
 
   function onHide() {

@@ -28,6 +28,7 @@ afterEach(() => {
 const toDark = async () => {
   await act(async () => void render(<App />))
   await userEvent.click(within(document.querySelector<HTMLElement>('.nib-library')!).getByRole('button', { name: 'Settings' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Look,/ }))
   await userEvent.click(screen.getByRole('button', { name: 'Light' }))
   await userEvent.click(screen.getByRole('button', { name: 'Dark' }))
 }

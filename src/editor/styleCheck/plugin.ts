@@ -1,6 +1,7 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { indexedOf } from '../indexedSet'
 import { check, type Rule } from './rules'
 
 /**
@@ -125,7 +126,8 @@ export function styleCheck(rules: ReadonlySet<Rule>, { underline = true }: { und
     props: {
       decorations: (state) => {
         const value = styleCheckKey.getState(state)
-        return value?.underline ? value.decorations : undefined
+        // Looked up by paragraph as it's drawn, not read through for each (../indexedSet).
+        return value?.underline ? indexedOf(value.decorations) : undefined
       },
     },
     view(view) {

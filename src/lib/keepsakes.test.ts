@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { KEEPSAKE_DAYS, keepsakeDayOn, keepsakeDaysFound } from './holidays'
-import { inkwellStamp, KEEPSAKES, keepsOf, keptOf, rarityOf, yearOf } from './keepsakes'
+import { deliveredStamp, inkwellStamp, KEEPSAKES, keepsOf, keptOf, rarityOf, yearOf } from './keepsakes'
 import { drawnOn, stampFor } from './rewards'
 import { MOTIFS } from './stampWords'
 import { BOOK } from './stampbook'
@@ -43,12 +43,32 @@ describe('a rarity completed', () => {
   const found = (nos: number[], from: number) => new Map(nos.map((no, i) => [no, [`2027-01-${String(from + i).padStart(2, '0')}`]]))
 
   it('is kept on the day the last stamp of a rarity is found, the first rarity done', () => {
+    // Found from the last number back, so the five series' come first and the whole rarity is asked for.
+    const mythics = [...mythic].reverse()
     expect(rarityOf(new Map())).toBeNull()
     // One mythic short.
-    expect(rarityOf(found(mythic.slice(1), 1))).toBeNull()
-    expect(rarityOf(found(mythic, 1))).toEqual({ rarity: 'mythic', day: '2027-01-06' })
-    // Legendary done first, on the 10th; mythic after, on the 16th.
-    expect(rarityOf(new Map([...found(legendary, 1), ...found(mythic, 11)]))).toEqual({ rarity: 'legendary', day: '2027-01-10' })
+    expect(rarityOf(found(mythics.slice(1), 1))).toBeNull()
+    expect(rarityOf(found(mythics, 1))).toEqual({ rarity: 'mythic', day: '2027-01-10' })
+    // Legendary done first, on the 15th; mythic after, on the 25th.
+    expect(rarityOf(new Map([...found([...legendary].reverse(), 1), ...found(mythics, 16)]))).toEqual({ rarity: 'legendary', day: '2027-01-15' })
+  })
+
+  // The five series added four mythics: a rarity completed before them mustn't be taken back.
+  it('stays kept for a rarity completed in the book of 300, before any stamp past it was found', () => {
+    const firstMythics = mythic.filter((no) => no <= 300)
+    expect(firstMythics).toHaveLength(6)
+    expect(rarityOf(found(firstMythics, 1))).toEqual({ rarity: 'mythic', day: '2027-01-06' })
+    // A stamp of the series found later doesn't take it back.
+    expect(rarityOf(new Map([...found(firstMythics, 1), [301, ['2027-01-20']]]))).toEqual({ rarity: 'mythic', day: '2027-01-06' })
+  })
+
+  it('asks for every one of a rarity once the five series’ stamps have begun to be found', () => {
+    const firstMythics = mythic.filter((no) => no <= 300)
+    const seriesMythics = mythic.filter((no) => no > 300)
+    // The series' first stamp found on the 1st, the first six mythics done on the 7th: not yet.
+    expect(rarityOf(new Map([[301, ['2027-01-01']], ...found(firstMythics, 2)]))).toBeNull()
+    // And done when the last of the ten is found.
+    expect(rarityOf(new Map([[301, ['2027-01-01']], ...found(firstMythics, 2), ...found(seriesMythics, 20)]))).toEqual({ rarity: 'mythic', day: '2027-01-23' })
   })
 })
 
@@ -59,9 +79,21 @@ describe('Inkwell’s keepsake', () => {
     expect(keeps.inkwell).toBe('2026-11-13')
     expect(keptOf(keeps)).toBe(1)
     expect(keptOf(keepsOf({ stamps: [], found: new Map(), firstSteps: null, birthday: null, written: null, today: '2026-11-13' }))).toBe(0)
-    expect(KEEPSAKES).toBe(32)
+    expect(KEEPSAKES).toBe(33)
     const stamp = inkwellStamp('2026-11-13')
     expect(MOTIFS[stamp.motif]).toBe('Inkwell, the nib with a face')
+    expect(stamp.rarity).toBe('unique')
+  })
+})
+
+// Asked 2026-11-25: a keepsake for finishing Nell's sentence, at the end of Inkwell's story.
+describe('Delivered', () => {
+  it('is kept on the day Nell’s sentence was finished, counted with the rest, drawn as a letter', () => {
+    const keeps = keepsOf({ stamps: [], found: new Map(), firstSteps: null, birthday: null, inkwell: '2026-11-13', delivered: '2026-11-25', written: null, today: '2026-11-25' })
+    expect(keeps.delivered).toBe('2026-11-25')
+    expect(keptOf(keeps)).toBe(2)
+    const stamp = deliveredStamp('2026-11-25')
+    expect(MOTIFS[stamp.motif]).toBe('An envelope, stamped and addressed')
     expect(stamp.rarity).toBe('unique')
   })
 })

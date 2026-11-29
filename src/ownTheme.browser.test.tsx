@@ -96,6 +96,7 @@ describe('the app', () => {
     expect(root.dataset.theme).toBe('custom')
     expect(color('--color-paper')).toBe(NIGHT.paper)
     await act(async () => within(document.querySelector<HTMLElement>('.nib-library')!).getByRole('button', { name: 'Settings' }).click())
+    await act(async () => screen.getByRole('button', { name: /^Look,/ }).click())
     expect(screen.getByRole('radio', { name: /Your own/ }).getAttribute('aria-checked')).toBe('true')
     cleanup()
 

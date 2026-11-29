@@ -692,8 +692,9 @@ function TemplateChoice({ name, shown, own, templates }: { name: string; shown: 
  */
 function LookPicker({ name, shown }: { name: string; shown: string }) {
   const own = settingOf(useFolderSettings(), name)
-  const color = own?.color && own.color in ACCENTS ? (own.color as Accent) : null
-  const icon = own?.icon && own.icon in FOLDER_ICONS ? own.icon : null
+  // Its own only: `in` takes what every object has, `constructor`, for one.
+  const color = own?.color && Object.hasOwn(ACCENTS, own.color) ? (own.color as Accent) : null
+  const icon = own?.icon && Object.hasOwn(FOLDER_ICONS, own.icon) ? own.icon : null
   const { parent } = split(name)
   return (
     <div className="px-2 pb-2 pl-7">

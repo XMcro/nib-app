@@ -12,6 +12,7 @@ const a: Collection = {
   christmas: [2026],
   birthday: [],
   trades: [{ id: 'a', day: '2026-11-04', sold: [3] }],
+  words: {},
 }
 const b: Collection = {
   stamps: ['2026-11-02', '2026-11-04'],
@@ -26,9 +27,10 @@ const b: Collection = {
     { id: 'b', day: '2026-11-03', sold: [22] },
     { id: 'a', day: '2026-11-04', sold: [3] },
   ],
+  words: {},
 }
 
-const empty: Collection = { stamps: [], book: [], late: {}, christmas: [], birthday: [], trades: [] }
+const empty: Collection = { stamps: [], book: [], late: {}, christmas: [], birthday: [], trades: [], words: {} }
 
 describe('merge', () => {
   it('keeps all that either has, once, in one order, whichever way round', () => {
@@ -50,6 +52,7 @@ describe('merge', () => {
         { id: 'b', day: '2026-11-03', sold: [22] },
         { id: 'a', day: '2026-11-04', sold: [3] },
       ],
+      words: {},
     })
     expect(JSON.stringify(merge(merge(a, b), a))).toBe(JSON.stringify(both))
     expect(merge(b, a).book).toEqual(both.book)
@@ -97,7 +100,39 @@ describe('merge', () => {
       christmas: [],
       birthday: [],
       trades: [{ id: 'c', day: '2026-11-04', sold: [2] }],
+      words: {},
     })
+  })
+})
+
+// Each device's words of the last days, for a day's coins to be paid on all of them (lib/dayWords, the audit of 25 November M6).
+describe('the day words', () => {
+  const IPAD = 'ipadipadipad0001'
+  const MAC = 'macmacmacmac0002'
+  const words = (value: unknown) => asCollection({ ...empty, words: value })!.words
+
+  it('keep each device’s more for each day, whichever way round', () => {
+    const here = { ...empty, words: { [IPAD]: { '2026-11-24': 900, '2026-11-25': 400 } } }
+    const there = { ...empty, words: { [IPAD]: { '2026-11-25': 650 }, [MAC]: { '2026-11-25': 300 } } }
+    const both = { [IPAD]: { '2026-11-24': 900, '2026-11-25': 650 }, [MAC]: { '2026-11-25': 300 } }
+    expect(merge(here, there).words).toEqual(both)
+    expect(JSON.stringify(merge(there, here))).toBe(JSON.stringify(merge(here, there)))
+  })
+
+  it('pass over what isn’t a device’s words of a day', () => {
+    expect(words({ [IPAD]: { '2026-11-25': 400, x: 5, '2026-11-24': -3, '2026-11-23': 1.5, '2026-11-22': '400', '2026-11-21': 9_000_000 }, 'Mac Book': { '2026-11-25': 1 }, [MAC]: [400] })).toEqual({ [IPAD]: { '2026-11-25': 400 } })
+    expect(words('no')).toEqual({})
+  })
+
+  it('keep only the last week’s, and only devices heard from in it, a dozen at most', () => {
+    const days = (to: number, from = 1) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`2026-11-${String(from + i).padStart(2, '0')}`, 500]))
+    // Ten days of the iPad's: its last seven. The Mac last heard from on the 15th, more than a week before the 25th.
+    expect(Object.keys(words({ [IPAD]: days(25, 16), [MAC]: days(15, 10) })[IPAD])).toEqual(Object.keys(days(25, 19)))
+    expect(words({ [IPAD]: days(25, 16), [MAC]: days(15, 10) })[MAC]).toBeUndefined()
+    // Twenty devices, all written on this week: the twelve written on last, the rest by id.
+    const id = (i: number) => `device${String(i).padStart(4, '0')}`
+    const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [id(i), days(i < 3 ? 24 : 25, 19)]))
+    expect(Object.keys(words(many))).toEqual(Array.from({ length: 12 }, (_, i) => id(i + 3)))
   })
 })
 

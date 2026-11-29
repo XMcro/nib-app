@@ -108,6 +108,13 @@ const UNUSED = 'nib-files-unused'
  * one is found unused, but the next, a day or more later: a picture cut from
  * one note and not yet pasted into another, or one whose new home another
  * device has sent and this one hasn't fetched yet, is still wanted.
+ *
+ * Off the server only once sync has fetched everything from it since what it
+ * knew here was last cleared (db/items `clearSyncState`), and so said which
+ * files it uses (sync/files `nameFiles`, which runs only then): after a backup
+ * was restored, the documents written since it are there and not yet here,
+ * and with no sync for a day, or a look cut off part way, the files they name
+ * went from the server too. Sync off, there's nothing there to take off.
  */
 export async function sweepFiles(now = Date.now()) {
   if (now - readJson(SWEPT, 0) < DAY_MS) return
@@ -116,7 +123,7 @@ export async function sweepFiles(now = Date.now()) {
   const unused = here.length > 0 ? await unnamed(here, false) : []
   const before = new Set(read(UNUSED))
   const due = unused.filter((id) => before.has(id))
-  removeFiles(due)
+  if (await db.syncMeta.get('named')) removeFiles(due)
   for (const id of due) await forgetFile(id)
   writeJson(UNUSED, unused)
 }

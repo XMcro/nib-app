@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, cleanup, waitFor } from '@testing-library/react'
 import type { JSONContent } from '@tiptap/react'
+import { written } from '../lib/typed'
 
 /**
  * Its own file because the mock is module-wide. `toDataUrl` is held open so
@@ -58,7 +59,7 @@ describe('pasting an image after the editor is gone', () => {
         <Editor
           kind="note"
           focus={false}
-          onChange={(body) => bodies.push(body)}
+          onChange={(body) => bodies.push(written(body))}
           onNotice={(message) => notices.push(message)}
         />
       </div>,

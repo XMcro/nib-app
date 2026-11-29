@@ -5,6 +5,8 @@ import { argon2idAsync } from '@noble/hashes/argon2.js'
 import type { Item, Vault } from '../db/db'
 import { base64url, fromBase64url } from '../../worker/base64'
 import { withoutOriginals } from './image'
+import { keychain } from './keychain'
+import { nativeApp } from './platform'
 import { titleOf } from './text'
 import { nameOf } from './fountain'
 
@@ -76,11 +78,13 @@ export function asVault(raw: unknown): Vault | null | undefined {
   const vault = raw as Partial<Vault> | undefined
   if (!vault || typeof vault.salt !== 'string' || typeof vault.sealed !== 'string') return undefined
   if (!/^[A-Za-z0-9_-]{22}$/.test(vault.salt) || !isCiphertext(vault.sealed)) return undefined
-  return { salt: vault.salt, sealed: vault.sealed }
+  return { salt: vault.salt, sealed: vault.sealed, ...(Number.isSafeInteger(vault.nth) && vault.nth! > 0 ? { nth: vault.nth } : {}) }
 }
 
 // The open vault: one key per salt, which is one per passcode set.
 const keys = new Map<string, CryptoKey>()
+// Which passcode each open key's salt is for (Vault `nth`).
+const nths = new Map<string, number>()
 // Titles of locked documents, known only while the vault is open.
 const titles = new Map<string, string>()
 const listeners = new Set<() => void>()
@@ -175,8 +179,28 @@ async function makeCopiesKey(): Promise<CryptoKey> {
   })
 }
 
+const COPIES_KEY = 'nib-copies-key'
+
+/**
+ * In the app the key is kept in the Keychain, on this device alone, as the
+ * sync code is (sync/codeStore). iOS can clear the web view's storage: the
+ * mirror brings the library back, but a key kept there went for good, and
+ * every copy boxed under it with it. Read back once stored, so a second window
+ * making one at the same moment ends with the same.
+ */
+async function keychainCopiesKey(): Promise<CryptoKey> {
+  const stored = async () => (await keychain.get({ key: COPIES_KEY })).value
+  let raw = await stored()
+  if (!raw) {
+    await keychain.set({ key: COPIES_KEY, value: base64url(crypto.getRandomValues(new Uint8Array(32))) })
+    raw = await stored()
+  }
+  if (!raw) throw new Error('Nib: the Keychain kept no key for copies')
+  return crypto.subtle.importKey('raw', fromBase64url(raw), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
+}
+
 const deviceKey = () =>
-  (copiesKey ??= makeCopiesKey().catch((error: unknown) => {
+  (copiesKey ??= (nativeApp ? keychainCopiesKey() : makeCopiesKey()).catch((error: unknown) => {
     copiesKey = undefined
     throw error
   }))
@@ -193,17 +217,24 @@ export async function box(id: string, body: JSONContent): Promise<string> {
 
 /** A boxed copy's text; null where this device's key can't open it, as after a restore on another device. */
 export async function unbox(id: string, boxed: string): Promise<JSONContent | null> {
-  return decrypt(await deviceKey(), id, boxed).catch(() => null)
+  const opened = await decrypt(await deviceKey(), id, boxed).catch(() => null)
+  if (opened || !nativeApp) return opened
+  // Boxed before the app kept its key in the Keychain, under the one in the web view's database, if that's still there.
+  const before = await device.keys.get('copies').catch(() => undefined)
+  return before ? decrypt(before.key, id, boxed).catch(() => null) : null
 }
 
-type Locked = { id: string; vault: Vault }
+/** `copy`: a seal a copy waits under (Item `unsealed`), bound to the note it came from: it proves a passcode, and names nothing. */
+type Locked = { id: string; vault: Vault; copy?: true }
 
 /**
  * Opens the vault with `passcode`, proved against the locked documents there
  * are (any one will do; all that share its salt then open). With none locked
  * yet, it starts a new vault with this passcode. Learns every title it can.
+ * `old`: it opened every locked document, and one at least with PBKDF2, a
+ * vault from before Argon2id (`toArgon2id`).
  */
-export async function openVault(passcode: string, locked: Locked[]): Promise<void> {
+export async function openVault(passcode: string, locked: Locked[]): Promise<{ old: boolean }> {
   const problem = checkPasscode(passcode)
   if (problem && !locked.length) throw new VaultError(problem)
   const salts = [...new Set(locked.map((item) => item.vault.salt))]
@@ -211,6 +242,7 @@ export async function openVault(passcode: string, locked: Locked[]): Promise<voi
   // vault was opened all the same once the key was made, and stayed open: so the keys are taken up only if not.
   const began = shuttings
   const made = new Map<string, CryptoKey>()
+  let byPbkdf2 = false
   if (!salts.length) {
     const salt = newSalt()
     made.set(salt, await makeKey(passcode, salt))
@@ -223,15 +255,21 @@ export async function openVault(passcode: string, locked: Locked[]): Promise<voi
       // Opening none of them, it's another passcode's, from before a change on a device not yet synced.
       if (await opensAny(key, sealed)) {
         made.set(salt, key)
+        byPbkdf2 ||= pbkdf2 && !sealed.every((item) => item.copy)
         break
       }
     }
   }
   if (!made.size) throw new VaultError('That passcode doesn’t open the vault.')
   if (began !== shuttings) throw new Error('Nib: the vault was shut while it was being opened')
-  for (const [salt, key] of made) keys.set(salt, key)
+  for (const [salt, key] of made) {
+    keys.set(salt, key)
+    nths.set(salt, Math.max(0, ...locked.filter((item) => item.vault.salt === salt).map((item) => item.vault.nth ?? 0)))
+  }
   await learnTitles(locked)
   changed()
+  // Of this passcode's alone: a vault opened to another too keeps that one's documents under it.
+  return { old: byPbkdf2 && locked.every((item) => item.copy || made.has(item.vault.salt)) }
 }
 
 /** Whether `key` opens any of them. Any, as one damaged record tried alone kept the right passcode from opening the rest. */
@@ -244,6 +282,7 @@ async function opensAny(key: CryptoKey, sealed: Locked[]): Promise<boolean> {
 
 async function learnTitles(locked: Locked[]) {
   for (const item of locked) {
+    if (item.copy) continue
     const key = keys.get(item.vault.salt)
     if (!key) continue
     try {
@@ -261,23 +300,32 @@ export function closeVault() {
   shuttings += 1
   if (!keys.size && !titles.size) return
   keys.clear()
+  nths.clear()
   titles.clear()
   changed()
 }
 
-/** The salt new locks use: the open vault's newest key. */
-function currentSalt(): string {
-  const salt = [...keys.keys()].at(-1)
-  if (!salt) throw new VaultError('The vault is locked.')
+/**
+ * The salt new locks use: the open vault's latest passcode's (Vault `nth`), of two as late, the newest key. Never
+ * one before `latest`, the latest any document is locked under: after a change on another device the vault here was
+ * still open to the passcode before, and what it locked went under that, which the new one doesn't open. The new
+ * one is asked for instead.
+ */
+export function sealingSalt(latest = 0): string {
+  let salt: string | undefined
+  for (const open of keys.keys()) if (salt === undefined || (nths.get(open) ?? 0) >= (nths.get(salt) ?? 0)) salt = open
+  if (salt === undefined) throw new VaultError('The vault is locked.')
+  if ((nths.get(salt) ?? 0) < latest) throw new VaultError('The vault’s passcode was changed on another device. Give the new one.')
   return salt
 }
 
 /** Seals `body` for document `id` with the open vault's key. */
-export async function seal(id: string, body: JSONContent, salt = currentSalt()): Promise<Vault> {
+export async function seal(id: string, body: JSONContent, salt = sealingSalt()): Promise<Vault> {
   const key = keys.get(salt)
   if (!key) throw new VaultError('The vault is locked.')
+  const nth = nths.get(salt)
   // Without its pictures' originals: they are files kept in the clear, beside the library, which a lock would not cover.
-  const vault = { salt, sealed: await encrypt(key, id, withoutOriginals(body)) }
+  const vault = { salt, sealed: await encrypt(key, id, withoutOriginals(body)), ...(nth ? { nth } : {}) }
   // Not if the vault shut while it was sealed: its title would be the one still known.
   if (keys.get(salt) === key) {
     titles.set(id, titleOf(body))
@@ -303,6 +351,24 @@ export async function unseal(id: string, vault: Vault): Promise<JSONContent | nu
 export async function changePasscode(passcode: string, locked: Locked[]): Promise<{ sealed: Map<string, Vault>; adopt: () => void }> {
   const problem = checkPasscode(passcode)
   if (problem) throw new VaultError(problem)
+  return resealed(passcode, locked, false)
+}
+
+/**
+ * A vault from before Argon2id, opened whole by its passcode (openVault `old`), resealed under the same one with
+ * Argon2id, as a change of passcode reseals it: so it reaches the other devices as a change does, which open it
+ * with the passcode they have, and stays against an edit made there meanwhile (Vault `nth`). The writer's passcode
+ * already, it isn't held to checkPasscode; and the keys open now stay so. Null if anything locked doesn't open.
+ */
+export async function toArgon2id(passcode: string, locked: Locked[]): Promise<{ sealed: Map<string, Vault>; adopt: () => void } | null> {
+  return resealed(passcode, locked, true).catch((error: unknown) => {
+    if (error instanceof VaultError) return null
+    throw error
+  })
+}
+
+/** Every one of `locked` sealed again under a new salt for `passcode`, for `changePasscode` and `toArgon2id`; `keep`: the keys open now stay open. */
+async function resealed(passcode: string, locked: Locked[], keep: boolean): Promise<{ sealed: Map<string, Vault>; adopt: () => void }> {
   const bodies = new Map<string, JSONContent>()
   for (const item of locked) {
     const body = await unseal(item.id, item.vault).catch(() => null)
@@ -311,11 +377,17 @@ export async function changePasscode(passcode: string, locked: Locked[]): Promis
   }
   const salt = newSalt()
   const key = await makeKey(passcode, salt)
+  // Counted on from every passcode there is: against an edit made elsewhere under one before, the change stays (sync/engine).
+  const nth = Math.max(0, ...locked.map((item) => item.vault.nth ?? 0)) + 1
   const sealed = new Map<string, Vault>()
-  for (const [id, body] of bodies) sealed.set(id, { salt, sealed: await encrypt(key, id, body) })
+  for (const [id, body] of bodies) sealed.set(id, { salt, sealed: await encrypt(key, id, body), nth })
   const adopt = () => {
-    keys.clear()
+    if (!keep) {
+      keys.clear()
+      nths.clear()
+    }
     keys.set(salt, key)
+    nths.set(salt, nth)
     changed()
   }
   return { sealed, adopt }

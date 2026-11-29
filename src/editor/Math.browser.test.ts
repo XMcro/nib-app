@@ -173,6 +173,27 @@ describe('a formula drawn', () => {
     expect(drawn(first).querySelector('.katex')).toBeNull()
     expect(drawn(second).textContent).toBe(deep)
   })
+
+  // A formula's sizes were as large as it said, and what it drew could hang
+  // anywhere: over the rest of the page and the app's controls, a block of
+  // paper's colour with words of its own on it.
+  it('draws only inside its own box, and nothing in it wider than a page', async () => {
+    const before = text('Some words before it, ')
+    open([line(before, inline('x\\kern{-6em}\\rule{4em}{1em}')), line(before, inline('\\mathllap{\\rule{6em}{1em}}')), line(inline('\\rule{200em}{1em}'))])
+    await settled()
+    const [pulled, hung, wide] = formulas()
+    for (const formula of [pulled, hung]) {
+      const box = formula.getBoundingClientRect()
+      const rule = drawn(formula).querySelector('.katex-rule')!.getBoundingClientRect()
+      const [x, y] = [rule.left + rule.width / 2, rule.top + rule.height / 2]
+      // Laid out before the formula, over the words before it.
+      expect(x).toBeLessThan(box.left)
+      expect(x).toBeGreaterThan(0)
+      expect(formula.contains(document.elementFromPoint(x, y))).toBe(false)
+    }
+    const em = parseFloat(getComputedStyle(drawn(wide).querySelector('.katex')!).fontSize)
+    expect(drawn(wide).querySelector('.katex-rule')!.getBoundingClientRect().width / em).toBeLessThanOrEqual(30)
+  })
 })
 
 describe('changing a formula', () => {

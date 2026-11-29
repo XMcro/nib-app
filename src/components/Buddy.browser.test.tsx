@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '../index.css'
 import { cheer, hush } from '../lib/cheers'
+import { keepTalk } from '../lib/buddy'
 
 // On an iPhone or iPad.
 vi.mock('../lib/platform', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/platform')>()), nativeApp: true, macApp: false, touchApp: true }))
@@ -13,6 +14,7 @@ afterEach(() => {
   cleanup()
   hush()
   localStorage.clear()
+  keepTalk(null)
 })
 
 describe('the writing buddy’s corner on an iPhone or iPad', () => {
@@ -66,10 +68,10 @@ describe('the writing buddy’s face', () => {
     expect(getComputedStyle(face()).animationName).toBe('buddyBreathe')
   })
 
-  // Asked 2026-11-13: Inkwell's story, "The last drop", from a link under its greeting.
-  it('tells its own story from My story, written out as an answer is', async () => {
+  // Asked 2026-11-13: Inkwell's story, "The last drop", from a link under its greeting; since its conversation, a reply.
+  it('tells its own story when asked who it is, written out as an answer is', async () => {
     render(<BuddyPanel onClose={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'My story' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Who are you?' }))
     const story = await screen.findByRole('article', { name: 'Who are you?' })
     expect(story.textContent).toMatch(/^Who are you\?I was the last drop of ink in an old inkwell/)
     expect(story.querySelectorAll('.nib-buddy-word').length).toBeGreaterThan(20)
@@ -78,16 +80,34 @@ describe('the writing buddy’s face', () => {
   // Asked 2026-11-13: a stamp of Inkwell's own, for hearing its story, the first time only.
   it('hands over its keepsake the first time it tells its story, and keeps the day', async () => {
     render(<BuddyPanel onClose={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'My story' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Who are you?' }))
     const note = await screen.findByRole('note')
     expect(note.querySelector('p')!.textContent).toBe('For listening, my own stamp. It’s with the keepsakes in the Stampbook.')
     expect(note.querySelector('svg')).not.toBeNull()
     expect(localStorage.getItem('nib-inkwell-story')).toMatch(/^\d{4}-\d\d-\d\d$/)
     cleanup()
+    // Nib closed and opened again, so the conversation is new.
+    keepTalk(null)
     render(<BuddyPanel onClose={vi.fn()} />)
-    await userEvent.click(screen.getByRole('button', { name: 'My story' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Who are you?' }))
     await screen.findByRole('article', { name: 'Who are you?' })
     expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  // Asked 2026-11-24: kept while Nib is open, and cleared at the writer's word.
+  it('starts over from its bar, back to its greeting, the conversation forgotten', async () => {
+    render(<BuddyPanel onClose={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Who are you?' }))
+    await screen.findByRole('article', { name: 'Who are you?' })
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(await screen.findByRole('group', { name: 'Topics' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull()
+    cleanup()
+    render(<BuddyPanel onClose={vi.fn()} />)
+    await screen.findByRole('group', { name: 'Topics' })
+    expect(screen.queryByRole('article')).toBeNull()
   })
 
   // Asked 2026-11-13: with Nib Plus, Inkwell in the colours of Plus's badge; without, in the ink's.

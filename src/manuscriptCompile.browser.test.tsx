@@ -252,7 +252,7 @@ describe('a manuscript’s stamps', () => {
     await stamp()
     await openManuscript()
     const worn = library().getByRole('img', { name: 'Its chapters’ 3 stamps' })
-    expect([...worn.children].map((stamp) => stamp.firstElementChild!.getAttribute('aria-label')!.split(',')[0])).toEqual(['The sun', 'An inkpot', 'A jack-o’-lantern'])
+    expect([...worn.children].map((stamp) => stamp.firstElementChild!.getAttribute('aria-label')!.split(',')[0])).toEqual(['A sunburst', 'An ink bottle labelled with a moon', 'A jack-o’-lantern'])
   })
 
   it('go on a cover before the first chapter, in Word and in an e-book, and there’s none without', async () => {

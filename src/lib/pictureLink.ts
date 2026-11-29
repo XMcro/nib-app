@@ -9,17 +9,21 @@ import { registerPlugin } from '@capacitor/core'
  *
  * It's the one time Nib contacts a server that isn't Nib's or Apple's, and
  * only one the writer names: the privacy page says so (site/privacy.html).
+ * The app asks the writer first, naming the address, in a question of its
+ * own that nothing in the page can answer.
  */
 const native = registerPlugin<{ fetch(options: { url: string }): Promise<{ data: string; type: string }> }>('NibPicture')
 
-/** Why no picture came: the address, what was there, its size, or anything else. The plugin's codes. */
-const PROBLEMS = ['address', 'kind', 'size', 'failed'] as const
+/** Why no picture came: the address, what was there, its size, the writer saying no, or anything else. The plugin's codes. */
+const PROBLEMS = ['address', 'kind', 'size', 'cancelled', 'failed'] as const
 export type PictureProblem = (typeof PROBLEMS)[number]
 
 export const PICTURE_PROBLEMS: Record<PictureProblem, string> = {
   address: 'That isn’t an address Nib can fetch from. It has to start with https://',
   kind: 'There’s no picture at that address.',
   size: 'That picture is too large to add.',
+  // The writer pressed Cancel when the app asked whether to fetch from there: nothing to say.
+  cancelled: '',
   failed: 'Couldn’t fetch a picture from that address.',
 }
 

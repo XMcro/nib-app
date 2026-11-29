@@ -66,7 +66,7 @@ export function ChristmasCard({
         </div>
         <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
           <p className="flex-1 text-[12px] leading-[1.5] text-muted">
-            And Winter, a theme of frost and holly, is yours to keep. It’s in Settings, with the others.
+            And Winter, a theme of frost and holly, is yours to keep. It’s in Settings, under Look, with the others.
           </p>
           {!wearingWinter && (
             <button onClick={onWinter} className="nib-tap shrink-0 cursor-pointer rounded-md border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-item-hover">

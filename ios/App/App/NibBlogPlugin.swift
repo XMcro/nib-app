@@ -7,7 +7,8 @@ import CryptoKit
 /// Keychain on this device alone, and the requests to it made from here. So
 /// the key never reaches the page, the page's content policy never has to let
 /// it reach a site of the writer's, and nothing goes through Nib's server.
-/// A request reaches only the service's own API on that site.
+/// A request reaches only the service's own API on that site, and the site is
+/// one the writer said yes to here (`connect`).
 @objc(NibBlogPlugin)
 public class NibBlogPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDelegate {
     public let identifier = "NibBlogPlugin"
@@ -46,12 +47,18 @@ public class NibBlogPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDelegate 
             return call.reject("Expected an Admin API key.", "key")
         }
         let user = call.getString("user").flatMap { $0.isEmpty ? nil : $0 }
-        guard let data = try? JSONEncoder().encode(Blog(service: service, site: site, user: user, key: key)) else {
+        guard let data = try? JSONEncoder().encode(Blog(service: service, site: site, user: user, key: key)),
+              let host = URL(string: site)?.host else {
             return call.reject("Couldn’t keep the blog.")
         }
-        let status = Self.store(data)
-        guard status == errSecSuccess else { return call.reject("Keychain write failed (\(status)).") }
-        call.resolve(["site": site])
+        // Every request after goes to the blog kept here, so it's kept only once the writer has said yes to it, in
+        // the app's own words (`askWriter`): the page only names it.
+        askWriter("Connect to \(host)?", "Nib sends a note or page to \(site) only when you choose Send to your blog.", "Connect") { yes in
+            guard yes else { return call.reject("Not connected.", "cancelled") }
+            let status = Self.store(data)
+            guard status == errSecSuccess else { return call.reject("Keychain write failed (\(status)).") }
+            call.resolve(["site": site])
+        }
     }
 
     /// The blog, but never its key.

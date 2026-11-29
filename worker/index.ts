@@ -18,7 +18,6 @@ import { handleShares } from './shares'
 import { retireSubscriber, Subscriber, subscriberRequests, type SubscriberRequests } from './subscriber'
 import { handleSweeps, sweepRequests, Sweeps } from './sweeps'
 import { handleSync } from './sync'
-import { utcDay } from './wire.mjs'
 
 type Env = {
   ASSETS: Fetcher
@@ -215,7 +214,7 @@ export class CoinsObject extends DurableObject<Env> {
   end(...args: Parameters<CoinRequests['end']>) { return this.requests.end(...args) }
 
   alarm() {
-    this.codes.forget(utcDay(Date.now()))
+    this.codes.forget(Date.now())
   }
 }
 

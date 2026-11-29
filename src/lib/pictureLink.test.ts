@@ -51,4 +51,15 @@ describe('the picture at an address', () => {
       expect((error as InstanceType<typeof PictureError>).problem).toBe('failed')
     }
   })
+
+  // The app asks the writer before it fetches (NibPicturePlugin.swift): a Cancel there wants no words here.
+  it('says nothing when the writer cancels in the app’s own question', async () => {
+    native.fetch.mockImplementationOnce(async () => {
+      throw Object.assign(new Error('Not fetched.'), { code: 'cancelled' })
+    })
+    const error = await pictureAt('https://example.com/a.png').catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(PictureError)
+    expect((error as InstanceType<typeof PictureError>).problem).toBe('cancelled')
+    expect((error as Error).message).toBe('')
+  })
 })

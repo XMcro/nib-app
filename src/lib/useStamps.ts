@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { keepStamps, openedChristmases, openedLate, readBook, readStamps, readTrades, STAMPS_SYNCED } from './collection'
 import { count } from './counts'
-import { copiesOf, type Trade } from './market'
-import { marketOf, type StampMarket } from './marketActions'
+import { copiesOf, starsOf, type Trade } from './market'
+import { figuresOf, marketOf, type StampMarket } from './marketActions'
 import { bookStamp, catchUp, christmasWaiting, drawnOn, stampFor, type Pack } from './rewards'
 import { packFor, type Received } from './stampbook'
 import { localDay } from './time'
@@ -24,6 +24,8 @@ export function useStamps(plus: boolean): {
   stamps: string[]
   /** What the coins do (lib/marketActions). */
   market: StampMarket
+  /** The stars on each stamp, by number (lib/stars): the same map till the stamps or trades change, for every drawing of a stamp. */
+  stars: ReadonlyMap<number, number>
   /** Christmas Day's present, waiting to be opened (`christmasWaiting`). */
   christmas: boolean
   /** Opens it: Christmas Day's gold stamp, given. */
@@ -82,6 +84,10 @@ export function useStamps(plus: boolean): {
 
   // Known by its stamps in the book: Christmas Day's present puts the day in `stamps` too.
   const waiting = !behind && !received.some(([day]) => day === today)
+  // Worked out once a change, not every render: every stamp drawn reads it.
+  const stars = useMemo(() => starsOf(received, trades), [received, trades])
+  // The coins and the rest read every trade there's been, so once a change too (Docs/audit-2026-11-25.md H3).
+  const figures = useMemo(() => figuresOf(received, trades), [received, trades])
 
   return {
     today,
@@ -115,7 +121,8 @@ export function useStamps(plus: boolean): {
       }
     },
     stamps,
-    market: marketOf({ today, plus, received, trades, setTrades, waiting, behind, behindNow }),
+    market: marketOf({ today, plus, received, trades, setTrades, waiting, behind, behindNow, figures }),
+    stars,
     christmas: !behind && christmasWaiting(stamps, opened, today),
     winter: opened.length > 0,
     openChristmas: () => {

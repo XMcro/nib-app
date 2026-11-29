@@ -108,14 +108,14 @@ describe('catchUp', () => {
 describe('readBook', () => {
   beforeEach(() => localStorage.clear())
 
-  it('keeps only days with one of the 300', () => {
+  it('keeps only days with one of the 425', () => {
     expect(readBook()).toEqual([])
     localStorage.setItem('nib-book', '{"a":1}')
     expect(readBook()).toEqual([])
-    localStorage.setItem('nib-book', JSON.stringify([['2026-11-04', 7], ['2026-11-05', 0], ['2026-11-06', 301], ['2026-11-07', 2.5], [3, 3], 'x', ['2026-11-08', 300]]))
+    localStorage.setItem('nib-book', JSON.stringify([['2026-11-04', 7], ['2026-11-05', 0], ['2026-11-06', 426], ['2026-11-07', 2.5], [3, 3], 'x', ['2026-11-08', 425]]))
     expect(readBook()).toEqual([
       ['2026-11-04', 7],
-      ['2026-11-08', 300],
+      ['2026-11-08', 425],
     ])
   })
 })

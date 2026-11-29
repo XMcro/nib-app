@@ -6,9 +6,10 @@ const ICLOUD_LIMIT = 1_000_000
 
 /**
  * The stamps in iCloud (ios/App/App/NibCloudPlugin.swift): the collection
- * (lib/collection), the days, the stampbook's stamps, the market's trades and
- * the day's coins, kept as one value in iCloud's key-value store, on every
- * device signed in to the same Apple Account. Free, and apart from Nib sync,
+ * (lib/collection), the days, the stampbook's stamps, the market's trades,
+ * the day's coins and each device's words of the last days (lib/dayWords),
+ * kept as one value in iCloud's key-value store, on every device signed in
+ * to the same Apple Account. Free, and apart from Nib sync,
  * which carries the same collection between devices with its code. Merged as
  * sync merges it: all that either has, so a pack opened, coins collected or a
  * week's wait begun on one device is so on all of them.

@@ -83,6 +83,35 @@ describe('record', () => {
   })
 })
 
+// Seen in the audit of 25 November: every save read the newest version, text and all, and compared the two texts
+// whole, to fold into it: about 8 ms of an 18 ms save at 3,000 paragraphs.
+describe('a save folding into the version this device’s last save made', () => {
+  it('reads no version to do it', async () => {
+    await revisions.record('doc', body('one'), { now: START, version: 2 })
+    let read = 0
+    const reading = (version: unknown) => ((read += 1), version)
+    db.revisions.hook('reading', reading)
+    try {
+      await revisions.record('doc', body('one, two'), { now: START + 1_000, replaces: 2, version: 3 })
+      await revisions.record('doc', body('one, two, three'), { now: START + 2_000, replaces: 3, version: 4 })
+    } finally {
+      db.revisions.hook('reading').unsubscribe(reading)
+    }
+    expect(read).toBe(0)
+    const all = await revisions.list('doc')
+    expect(all.map((one) => [one.body, one.createdAt])).toEqual([[body('one, two, three'), START]])
+  })
+
+  it('brings back no version that was taken away since', async () => {
+    await revisions.record('doc', body('one'), { now: START, version: 2 })
+    // A lock takes the history with it (removeFor), or sync does.
+    await db.revisions.clear()
+    await revisions.record('doc', body('one, two'), { now: START + 1_000, replaces: 2, version: 3 })
+    const all = await revisions.list('doc')
+    expect(all.map((one) => [one.body, one.createdAt])).toEqual([[body('one, two'), START + 1_000]])
+  })
+})
+
 describe('force', () => {
   it('starts a new revision even inside the fold window', async () => {
     await revisions.record('doc', body('draft'), { now: START })

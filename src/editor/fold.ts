@@ -1,8 +1,9 @@
 import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, type EditorState } from '@tiptap/pm/state'
-import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
+import { Decoration, type DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { foldsOf, keepFolds } from '../lib/folds'
 import { icon } from './Callout'
+import { indexedSet } from './indexedSet'
 
 /**
  * Folding: a heading on a page puts its section out of sight, down to the
@@ -115,7 +116,25 @@ function drawn(doc: Node, can: Map<number, Foldable>, folded: ReadonlySet<number
       at += size
     }
   }
-  return DecorationSet.create(doc, decorations)
+  // Not `create`, which costs with the square of the page's length, as do `map` and the redraw (./indexedSet).
+  return indexedSet(doc, decorations)
+}
+
+/**
+ * Where a change was, if it was only to what is written in one line: typing,
+ * by far the commonest, which leaves every heading and list's line where it
+ * was, but for the length of that line. Null for anything more: a line made
+ * or taken away, split or joined, or made a heading.
+ */
+function inOneLine(before: Node, after: Node): { at: number; by: number } | null {
+  const start = before.content.findDiffStart(after.content)
+  if (start === null) return { at: 0, by: 0 }
+  const end = before.content.findDiffEnd(after.content)!
+  // With the same letters either side of a change, where it starts and ends can cross: what's between either way is what changed.
+  const [$from, $to] = [before.resolve(Math.min(start, end.a)), before.resolve(Math.max(start, end.a))]
+  const [$start, $end] = [after.resolve(Math.min(start, end.b)), after.resolve(Math.max(start, end.b))]
+  if (!$from.parent.isTextblock || !$from.sameParent($to) || !$start.parent.isTextblock || !$start.sameParent($end)) return null
+  return { at: $from.start(), by: after.content.size - before.content.size }
 }
 
 /** `id`: the document's, for what's kept of its folds; null while it has none. */
@@ -133,6 +152,17 @@ export function fold(id: () => string | null) {
       apply(tr, value, before, state) {
         const change = tr.getMeta(foldKey) as Change | undefined
         if (!tr.docChanged && !change) return value
+        // Typed in one line, nothing can fold or stop folding but what puts that line away: the rest only moves on by what was typed.
+        const typed = tr.docChanged && !change ? inOneLine(before.doc, state.doc) : null
+        if (typed) {
+          const { at, by } = typed
+          const moved = (pos: number) => (pos < at ? pos : pos + by)
+          const can = new Map<number, Foldable>()
+          for (const [pos, { inside, from, to }] of value.can) can.set(moved(pos), { inside: moved(pos) + inside - pos, from: moved(from), to: moved(to) })
+          // What puts the line away is changed where it couldn't be seen, and is folded no longer, as below.
+          const folded = value.folded.filter((pos) => !(value.can.get(pos)!.from < at && at < value.can.get(pos)!.to)).map(moved)
+          return { folded, can, decorations: drawn(state.doc, can, new Set(folded)) }
+        }
         const can = tr.docChanged ? foldable(state.doc) : value.can
         const folded = new Set<number>()
         for (const was of value.folded) {

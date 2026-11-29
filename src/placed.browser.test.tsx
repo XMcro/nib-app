@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import './index.css'
+import { loadAll } from './components/later'
 import { db } from './db/db'
 import * as items from './db/items'
 import { BOOK } from './lib/stampbook'
@@ -24,18 +25,30 @@ vi.mock('./lib/plus', async (importOriginal) => ({
 }))
 
 const { App } = await import('./App')
+// The Stampbook, the Market and the pack load the first time they're opened (components/later): loaded here
+// first, for these tests of what's in them. lazyStamps.browser.test.tsx opens them as their code comes.
+await loadAll()
 
 async function command(label: string) {
   await userEvent.keyboard('{Meta>}k{/Meta}')
   await userEvent.click(await screen.findByRole('button', { name: new RegExp(`^${label}`) }))
 }
-const book = () => within(screen.getByRole('dialog', { name: 'Stampbook' }).querySelector<HTMLElement>('section:not([aria-hidden])')!)
-/** Turned to a part of the Stampbook from its contents. */
+const book = () => within(screen.getByRole('dialog', { name: 'Stampbook' }).querySelector<HTMLElement>('section')!)
+/** Turned to a part of the Stampbook: back to its first page, then the part's tab, and a rarity's row. */
 async function turnTo(part: string) {
   const stampbook = within(screen.getByRole('dialog', { name: 'Stampbook' }))
-  const contents = stampbook.queryByRole('button', { name: 'Contents' })
-  if (contents) await userEvent.click(contents)
-  await userEvent.click(stampbook.getByRole('button', { name: new RegExp(`^${part},`) }))
+  for (let back; (back = stampbook.queryByRole('button', { name: /^Back to / })); ) await userEvent.click(back)
+  const tab = ['Holidays', 'Keepsakes', 'Tales'].includes(part) ? part : 'Rarity'
+  await userEvent.click(stampbook.getByRole('tab', { name: tab }))
+  if (tab === 'Rarity') await userEvent.click(stampbook.getByRole('button', { name: new RegExp(`^${part},`) }))
+}
+/** A stamp's sleeve on the shelf showing, its pages turned until it's there. */
+async function sleeve(name: string) {
+  for (;;) {
+    const there = book().queryByRole('button', { name })
+    if (there) return there
+    await userEvent.click(book().getByRole('button', { name: 'Next page' }))
+  }
 }
 const stampPage = () => within(screen.getAllByRole('dialog').at(-1)!)
 const placed = async () => (await items.list('note'))[0]?.stamps
@@ -74,7 +87,7 @@ describe('Stamps put on writing', () => {
       ['Holidays', 'Halloween'],
     ]) {
       await turnTo(part)
-      await userEvent.click(book().getByRole('button', { name }))
+      await userEvent.click(part === 'Holidays' ? book().getByRole('button', { name }) : await sleeve(name))
       await userEvent.click(stampPage().getByRole('button', { name: 'Put on this note' }))
       expect(await stampPage().findByRole('button', { name: 'Take off this note' })).toBeTruthy()
       await userEvent.keyboard('{Escape}')
@@ -83,6 +96,8 @@ describe('Stamps put on writing', () => {
     await userEvent.click(book().getByRole('button', { name: `No. 8, ${BOOK[7].name}` }))
     expect(stampPage().getByText('There are 3 stamps on this note already. Take one off to put this on.')).toBeTruthy()
     expect(stampPage().queryByRole('button', { name: 'Put on this note' })).toBeNull()
+    // The stamp's page, the shelf, the book.
+    await userEvent.keyboard('{Escape}')
     await userEvent.keyboard('{Escape}')
     await userEvent.keyboard('{Escape}')
     expect(await placed()).toEqual([{ day: '2026-11-02', no: 150 }, { day: '2026-11-01', no: 7 }, { day: '2026-10-31' }])
@@ -115,7 +130,7 @@ describe('Stamps put on writing', () => {
     // From the library's own album.
     await userEvent.click(within(document.querySelector<HTMLElement>('.nib-library')!).getByRole('button', { name: 'Stampbook' }))
     await turnTo('Rare')
-    await userEvent.click(book().getByRole('button', { name: `No. 150, ${BOOK[149].name}` }))
+    await userEvent.click(await sleeve(`No. 150, ${BOOK[149].name}`))
     expect(stampPage().getByText(BOOK[149].story)).toBeTruthy()
     expect(stampPage().queryByRole('button', { name: /^Put on/ })).toBeNull()
   })

@@ -33,7 +33,8 @@ function setup({
   manual = false,
   status = undefined,
   inbox = undefined,
-}: { code?: string | null; active?: boolean; native?: boolean; signing?: { device: boolean; required: boolean } | null; startChanging?: boolean; manual?: boolean; status?: Sync['status']; inbox?: string | null } = {}) {
+  here = 0,
+}: { code?: string | null; active?: boolean; native?: boolean; signing?: { device: boolean; required: boolean } | null; startChanging?: boolean; manual?: boolean; status?: Sync['status']; inbox?: string | null; here?: number } = {}) {
   platform.native = native
   const sync: Sync = {
     status: code ? { state: 'synced', at: Date.now() } : { state: 'off' },
@@ -56,7 +57,7 @@ function setup({
     ...(status ? { status } : {}),
   }
   const onOpenBilling = vi.fn()
-  render(<SyncPanel sync={sync} subscribed={active} startChanging={startChanging} onBack={vi.fn()} onOpenBilling={onOpenBilling} />)
+  render(<SyncPanel sync={sync} subscribed={active} startChanging={startChanging} onBack={vi.fn()} onOpenBilling={onOpenBilling} countHere={async () => here} />)
   return { sync, onOpenBilling }
 }
 
@@ -95,6 +96,33 @@ describe('SyncPanel', () => {
     await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
     expect(sync.join).toHaveBeenCalledOnce()
     expect(sync.join).toHaveBeenCalledWith(CODE)
+  })
+
+  // The audit of 25 November (M2): joining sends the whole library to whoever holds the code, without a word, and
+  // a code can be someone else's, passed on as yours to type in.
+  it('says what goes where before joining with writing already on this device, and joins only when told', async () => {
+    const { sync } = setup({ here: 12 })
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(sync.join).not.toHaveBeenCalled()
+    expect(screen.getByText(/all 12 notes and pages on this device/).textContent).toMatch(/only a code from your own devices/)
+    // Another code is asked about afresh.
+    await userEvent.type(screen.getByLabelText('Sync code'), 'X')
+    expect(screen.queryByText(/all 12 notes and pages/)).toBeNull()
+    await userEvent.type(screen.getByLabelText('Sync code'), '{Backspace}')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(sync.join).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Connect and send them' }))
+    expect(sync.join).toHaveBeenCalledOnce()
+    expect(sync.join).toHaveBeenCalledWith(CODE)
+  })
+
+  it('says it of one document as one', async () => {
+    setup({ here: 1 })
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(screen.getByText(/the one note or page on this device, with its history/).textContent).toMatch(/read it, change it and delete it/)
+    expect(screen.getByRole('button', { name: 'Connect and send it' })).toBeTruthy()
   })
 
   it('on the website, only offers to join — the library is created in the app', () => {
@@ -260,7 +288,7 @@ describe('SyncPanel and the inbox', () => {
 
   it('asks the server once, however often Nib draws the panel again; and so keeps an address just made', async () => {
     const sync = { status: { state: 'synced', at: 1 }, code: CODE, known: true, signing: async () => null, manual: false, inboxAddress: vi.fn(async () => null), newInboxAddress: vi.fn(async () => at(NEW_ADDRESS)) } as unknown as Sync
-    const panel = (drawn: Sync) => <SyncPanel sync={drawn} subscribed onBack={() => {}} onOpenBilling={() => {}} />
+    const panel = (drawn: Sync) => <SyncPanel sync={drawn} subscribed onBack={() => {}} onOpenBilling={() => {}} countHere={async () => 0} />
     const { rerender } = render(panel(sync))
     await userEvent.click(await screen.findByRole('button', { name: 'Turn on the inbox' }))
     await userEvent.click(screen.getByRole('button', { name: 'Turn on the inbox?' }))

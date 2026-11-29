@@ -70,7 +70,7 @@ export function StampPage({
           <Blank label={entry ? `No. ${entry.no}` : shortDay(nextOf(holiday!, today))} large />
         )
       }
-      caption={entry ? `${RARITY_NAMES[entry.rarity]} · No. ${entry.no}` : 'Holiday'}
+      caption={entry ? `${RARITY_NAMES[entry.rarity]} · No. ${entry.no}${entry.series ? ` · ${entry.series}` : ''}` : 'Holiday'}
       name={entry ? (days ? entry.name : 'Still to find') : holiday!.name}
       story={entry ? (days ? entry.story : null) : holiday!.story}
       note={when}
@@ -122,7 +122,7 @@ export function WritingStamps({ stamps, onOpen }: { stamps: Placed[]; onOpen: (p
               onClick={() => onOpen(placed)}
               className="nib-stamp nib-tap cursor-pointer"
             >
-              <StampArt stamp={drawn(placed)} width={30} />
+              <StampArt stamp={drawn(placed)} width={30} still />
             </button>
           )
         })}

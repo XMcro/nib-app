@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { type Command, type EditorState, TextSelection } from '@tiptap/pm/state'
 import { type Editor, useEditorState } from '@tiptap/react'
-import { findNext, findPrev, getMatchHighlights, replaceAll, replaceNext, search, SearchQuery, type SearchResult, setSearchState } from 'prosemirror-search'
+import { findNext, findPrev, getMatchHighlights, replaceAll, replaceNext, SearchQuery, type SearchResult, setSearchState } from 'prosemirror-search'
 import { touchApp } from '../lib/platform'
+import { findMatches } from './findMatches'
 import { checkPattern, PATTERN_TROUBLE, type PatternTrouble } from './patternCheck'
 import { Replacing } from './replacing'
 import { scrollerOf } from './scroller'
 import { useEditorPlugin } from './useEditorPlugin'
 
 /** Draws the matches, on the live editor and only while the bar is open, so the document is never touched. */
-const highlighting = search()
+const highlighting = findMatches()
 
 /**
  * What the bar opens on when a book's find (components/BookFind) opens a

@@ -146,9 +146,10 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
     const claimed = await subscriber.claimLibrary(libraryId, claims.purchasedAt, claims.expiresAt, creating)
     if (claimed.status !== 200) return reply(claimed)
     const result = creating ? await library.create(await who(), claims.expiresAt, subscription) : await asked((stub, asker) => stub.entitle(asker, claims.expiresAt, subscription, libraryId))
-    // Only a place it took, and only as it found it: another request may have counted on it since (worker/subscriber).
-    const { added, claim } = claimed.body as { added: boolean; claim: number }
-    if (result.status !== 200 && added) await subscriber.releaseLibrary(libraryId, claim)
+    // Told of every refusal, not only the one that took the place: the place goes once every request that counted
+    // on it is refused, and as the one that took it found it (worker/subscriber `releaseLibrary`).
+    const { claim } = claimed.body as { claim: number }
+    if (result.status !== 200) await subscriber.releaseLibrary(libraryId, claim)
     // The key signed requests are checked against, given with a new library and proved as at /v1/key. Left for the
     // device's next request, the library had none till then, and whoever had seen this one's code could put their
     // own on it first (the red-team review of 2026-11-17). One that isn't proved is as none given: /v1/key still takes it.

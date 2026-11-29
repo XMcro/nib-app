@@ -61,8 +61,10 @@ async function open() {
     />,
   )
   await userEvent.click(screen.getByLabelText('Settings'))
-  // The lock's row is there on every device: once it is, the panel has asked what it asks.
-  await screen.findByRole('switch', { name: 'Lock Nib' })
+  // In Writing, beside where Nib opens. Once macOS has been asked (on a Mac), what it answered is drawn.
+  await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
+  if (platform.mac) await waitFor(() => expect(nibWindow.login).toHaveBeenCalled())
+  await new Promise((done) => setTimeout(done, 0))
 }
 const login = () => screen.findByRole('switch', { name: 'Open Nib at login' })
 

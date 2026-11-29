@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { IMPORT_ACCEPT } from '../lib/importApps'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import badge from '../assets/plus-badge.png'
+import { IMPORT_ACCEPT } from '../lib/importApps'
 import { RULES } from '../editor/styleCheck/rules'
 import { rulesOn, setRule, useStyleSettings } from '../editor/styleCheck/settings'
 import type { DailyReminder } from '../lib/dailyReminder'
@@ -10,9 +10,13 @@ import { setBuddy, useBuddy } from '../lib/buddy'
 import { countsAnswer, setCountsAnswer, useCounted } from '../lib/counts'
 import { listFiles } from '../lib/files'
 import { LOCK_AFTER, describeUnlock, lock, unavailableReason, type LockStatus } from '../lib/lock'
-import { useChosenLook } from '../lib/look'
+import { STYLE_NAMES, useChosenLook, useLook } from '../lib/look'
 import { nibWindow, type LoginItem } from '../lib/keyboard'
-import { macApp, nativeApp } from '../lib/platform'
+import { motion } from '../lib/motion'
+import { macApp, nativeApp, touchApp } from '../lib/platform'
+import { searchSettings, settingsIndex, type SettingsPage } from '../lib/settingsSearch'
+import { setSpelling, useSpelling } from '../lib/spelling'
+import type { StampMarket } from '../lib/marketActions'
 import type { Entitlement } from '../lib/plus'
 import { NAMED, THEMES, THEME_LABEL, WINTER, type Mode, type Theme } from '../lib/theme'
 import type { Sync } from '../sync'
@@ -24,7 +28,37 @@ import { blogPlugin } from '../lib/blog'
 import { Customize } from './Customize'
 import { Goals } from './Goals'
 import { Sheet } from './Sheet'
+import { ActionRow, FileRow, Group, LinkRow, PagePreview, PlaceIcon, PlaceIntro, Ring, SwitchRow, type Place } from './SettingsParts'
+import { StyleTiles } from './StyleTiles'
 import { SyncPanel } from './SyncPanel'
+import { db } from '../db/db'
+
+/** Settings' pages: its home of tiles, the places of its own, and the panels some of them open. */
+type View = SettingsPage
+/** The pages a place opens, and the place each goes back to. */
+const PARENT: Partial<Record<View, View>> = { sync: 'backup', backupFolder: 'backup', blog: 'data', acknowledgements: 'help' }
+/** The places drawn here, with their names and what they're for. */
+const PLACES: Partial<Record<View, { name: string; intro: string }>> = {
+  look: { name: 'Look', intro: 'Colours, shape and the app icon. Nothing here changes your writing, only how Nib looks around it.' },
+  writing: { name: 'Writing', intro: 'How the page reads while you write: the letters, the measure, and what shows around the words.' },
+  backup: { name: 'Sync & backup', intro: 'Your library on your other devices, and copies of it kept somewhere safe.' },
+  data: { name: 'Import & export', intro: 'Bring writing in from other apps, and take it out in the format you need.' },
+  privacy: { name: 'Privacy', intro: 'Who can open Nib on this device, and what leaves it.' },
+  help: { name: 'Help & about', intro: 'Inkwell, a way to tell us something, and the small print.' },
+  acknowledgements: { name: 'Acknowledgements', intro: 'The open-source software Nib is built with, and their notices.' },
+  billing: { name: 'Nib Plus', intro: 'More themes and styles, sync between your devices, your blog, backups to a folder, and more.' },
+  goals: { name: 'Goals', intro: 'A number of words a day, a reminder to write them, and the year they add up to.' },
+  sync: { name: 'Sync', intro: 'Your library, the same on your other devices.' },
+  blog: { name: 'Your blog', intro: 'WordPress, Ghost or Micro.blog: a note or page sent as a draft, to publish there.' },
+  backupFolder: { name: 'Backup to a folder', intro: 'A copy of everything, kept up to date in a folder you choose.' },
+}
+/** The panels of their own (components/Billing, SyncPanel, Goals, BlogPanel, BackupFolderPanel): at a reading width, in a place's frame. */
+// Billing lays itself out across the sheet (its plan beside its tiles).
+/** Places held to a reading width, for their lines of text. Not Goals: its rows, calendar and year fill the sheet as the other places' tiles do, where 620 points left a band of nothing beside them on the Mac. */
+const PANELS = new Set<View>(['sync', 'blog', 'backupFolder'])
+const SIZE: Record<string, string> = { small: 'Small', standard: 'Standard', large: 'Large', larger: 'Larger' }
+const TITLE = 'mb-2 ml-1 text-[13px] font-semibold text-muted'
+const FONT = { mono: 'var(--font-mono)', sans: 'var(--font-sans)', serif: 'var(--nib-serif)' } as const
 
 export function Settings({
   theme,
@@ -34,6 +68,7 @@ export function Settings({
   onExportCurrent,
   onExportCurrentAs,
   goal,
+  written = 0,
   onGoalChange,
   daily,
   winter = false,
@@ -45,6 +80,7 @@ export function Settings({
   subscription,
   plus,
   pointsPlus = null,
+  market,
   onPlusChange,
   sync,
   openTo = null,
@@ -52,12 +88,14 @@ export function Settings({
 }: {
   theme: Theme
   onThemeChange: (theme: Theme) => void
-  /** Every folder, by its whole name: for Customize's choice of where Nib opens. */
+  /** Every folder, by its whole name: for Writing's choice of where Nib opens. */
   folders?: string[]
   onExport: () => void
   onExportCurrent: () => void
   onExportCurrentAs: (format: RichFormat) => void
   goal: number
+  /** Today's words so far (lib/goal), for Goals' tile. */
+  written?: number
   onGoalChange: (goal: number) => void
   /** The daily reminder (lib/dailyReminder), where it can ring. */
   daily?: Pick<DailyReminder, 'time' | 'change' | 'invitations' | 'changeInvitations'>
@@ -76,10 +114,12 @@ export function Settings({
   plus: boolean
   /** Plus's features open until then by the stamp market's points (lib/market), without the subscription: not sync, not Billing. */
   pointsPlus?: number | null
+  /** The stamp market (lib/marketActions), in the app: a style kept for good with coins. */
+  market?: StampMarket
   onPlusChange: (entitlement: Entitlement) => void
   sync: Sync
   /**
-   * Opens Settings at a view: the gear at its start, a "Plus" label at
+   * Opens Settings at a view: the gear at its home, a "Plus" label at
    * Billing, and a new device's "Sync from another device" at Sync, ready for
    * a code, or the palette's "Change sync code…" at Sync, asking. `at` makes
    * a repeat a new request.
@@ -91,7 +131,7 @@ export function Settings({
   const [open, setOpen] = useState(false)
   // Billing gets the whole panel rather than a section of it: it is the one
   // place in Nib that takes money, and should read that way.
-  const [view, setView] = useState<'main' | 'billing' | 'sync' | 'goals' | 'customize' | 'acknowledgements' | 'blog' | 'backupFolder'>('main')
+  const [view, setView] = useState<View>('home')
   // Through Billing too: subscribing there must not lead a new device to
   // "Turn on sync", which would start a second library instead of joining.
   const [joinFirst, setJoinFirst] = useState(false)
@@ -99,400 +139,544 @@ export function Settings({
   useEffect(() => {
     if (!openTo) return
     setOpen(true)
-    setView(openTo.view)
+    setView(openTo.view === 'main' ? 'home' : openTo.view)
     setJoinFirst(openTo.view === 'sync')
     setChangeFirst(openTo.changeCode === true)
   }, [openTo])
-  // Collapsed by default — the calm state, per screen 1e.
-  const [advanced, setAdvanced] = useState(false)
   // A theme of one's own: its tile is drawn in its colours (Customize).
   const own = useChosenLook().ownTheme
+  const look = useLook()
+  const buddy = useBuddy()
+  const lockStatus = useLockStatus(open && nativeApp && view === 'home')
+  // What's typed in the home's search, and what a result points to once its page is open.
+  const [query, setQuery] = useState('')
+  const seek = useRef<string | null>(null)
+  const syncOn = !!sync.code
+  const index = useMemo(() => settingsIndex({ app: nativeApp, mac: macApp, touch: touchApp, feedback: !!onFeedback, winter, sync: syncOn }), [onFeedback, winter, syncOn])
+  const found = searchSettings(index, query)
   useStyleSettings()
   useCounted(open, 'settings_opened')
-  useCounted(open && view === 'customize', 'customize_opened')
+  useCounted(open && (view === 'look' || view === 'writing'), 'customize_opened')
 
-  const panel = 'p-4'
-  const views = (
-    <>
-      {open && view === 'billing' && (
-        <div className={panel}>
-          <Billing
-            entitlement={subscription}
-            onEntitlement={(next) => {
-              // Plus turned on: Settings makes way for its welcome, whose
-              // badge lands in the library or on the gear (PlusWelcome).
-              if (next.active && !subscription.active) setOpen(false)
-              onPlusChange(next)
+  // Back on the home's tile a place was opened from; a place's heading takes the focus as it opens.
+  const from = useRef<View | null>(null)
+  const home = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!open) return
+    if (view === 'home') {
+      const tile = home.current?.querySelector<HTMLElement>(`[data-view="${from.current}"]`)
+      tile?.focus({ preventScroll: true })
+      const scale = motion()
+      if (tile && scale && typeof tile.animate === 'function') tile.animate([{ transform: 'scale(.94)', opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 260 * scale, easing: 'cubic-bezier(.2,.9,.25,1.2)' })
+    } else if (seek.current) {
+      const text = seek.current
+      seek.current = null
+      // Once the page is drawn, and the panels that read first have read.
+      const timer = window.setTimeout(() => (page.current && reveal(page.current, text)) || heading.current?.focus({ preventScroll: true }), 80)
+      return () => window.clearTimeout(timer)
+    } else heading.current?.focus({ preventScroll: true })
+  }, [open, view])
+  const go = (next: View) => {
+    if (view === 'home') from.current = next
+    setView(next)
+  }
+  // A tile opens out into its page, from where the tile was; the page folds away back to the home.
+  const opening = useRef<DOMRect | null>(null)
+  const page = useRef<HTMLDivElement>(null)
+  const folding = useRef(false)
+  useLayoutEffect(() => {
+    const tile = opening.current
+    opening.current = null
+    const box = page.current
+    const scale = motion()
+    if (!tile || !box || !scale || typeof box.animate !== 'function') return
+    const to = box.getBoundingClientRect()
+    if (!to.width) return
+    const origin = `${tile.left + tile.width / 2 - to.left}px ${tile.top + tile.height / 2 - to.top}px`
+    box.animate(
+      [
+        { transformOrigin: origin, transform: `scale(${Math.min(1, tile.width / to.width)})`, opacity: 0 },
+        { transformOrigin: origin, transform: 'none', opacity: 1 },
+      ],
+      { duration: 380 * scale, easing: 'cubic-bezier(.2,.9,.25,1)' },
+    )
+  }, [view])
+  const back = () => {
+    const to = PARENT[view] ?? 'home'
+    const box = page.current
+    const scale = motion()
+    if (folding.current) return
+    if (to !== 'home' || !box || !scale || typeof box.animate !== 'function') return setView(to)
+    folding.current = true
+    box.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }], { duration: 170 * scale, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = () => {
+      folding.current = false
+      setView('home')
+    }
+  }
+
+  const themeName = theme === 'custom' ? 'Your own' : (NAMED.find((named) => named.id === theme)?.label ?? THEME_LABEL[theme as Mode])
+  const tiles: { view: View; place: Place; name: string; state: string; note: string; wide?: boolean }[] = [
+    { view: 'look', place: 'look', name: 'Look', state: `${themeName}, ${STYLE_NAMES[look.style]}`, note: 'Themes, styles, accent and highlight', wide: true },
+    { view: 'writing', place: 'writing', name: 'Writing', state: `${SIZE[look.size] ?? 'Standard'} text`, note: 'Text, motion, what shows, toolbars' },
+    ...(nativeApp ? [{ view: 'goals' as View, place: 'goals' as Place, name: 'Goals', state: goal > 0 ? `${goal.toLocaleString()} a day` : 'No daily goal', note: 'Words each day, reminders, your year' }] : []),
+    {
+      view: 'billing',
+      place: 'plus',
+      name: 'Nib Plus',
+      state: subscription.active ? 'Active' : pointsPlus ? `Until ${new Date(pointsPlus).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'Not on',
+      note: 'More themes and styles, sync and more',
+      wide: true,
+    },
+    { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : 'Sync off', note: 'Sync, backups, restoring' },
+    { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog' : 'Export and import' },
+    ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Locked' : 'Lock off', note: 'Lock, privacy mode, usage counts' }] : []),
+    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}` },
+  ]
+
+  const place = PLACES[view]
+  const pages: Partial<Record<View, ReactNode>> = {
+    home: (
+      // Keyed, each page its own: the one folding away takes its animation with it.
+      <div key="home" ref={home} className="px-5 pt-4 pb-6">
+        <label className="mb-4 flex h-11 items-center gap-2 rounded-xl bg-item-active px-3 text-muted">
+          <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <circle cx="11" cy="11" r="6" />
+            <path d="M20 20l-4.5-4.5" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event: KeyboardEvent) => {
+              // Escape clears what's typed first, and only then closes Settings.
+              if (event.key === 'Escape' && query) {
+                event.preventDefault()
+                event.stopPropagation()
+                setQuery('')
+              }
             }}
-            onBack={() => setView('main')}
-            onOpenSync={() => setView('sync')}
+            placeholder="Search settings"
+            aria-label="Search settings"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted pointer-coarse:text-[16px]"
           />
-        </div>
-      )}
-
-      {open && view === 'sync' && (
-        <div className={panel}>
-          <SyncPanel sync={sync} subscribed={subscription.active} startJoining={joinFirst} startChanging={changeFirst} onBack={() => setView('main')} onOpenBilling={() => setView('billing')} />
-        </div>
-      )}
-
-      {open && view === 'blog' && (
-        <div className={panel}>
-          <BlogPanel plus={plus} onBack={() => setView('main')} />
-        </div>
-      )}
-
-      {open && view === 'backupFolder' && (
-        <div className={panel}>
-          <BackupFolderPanel folders={folders} onBack={() => setView('main')} />
-        </div>
-      )}
-
-      {open && view === 'customize' && (
-        <div className={panel}>
-          <Customize plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => setView('billing')} onBack={() => setView('main')} />
-        </div>
-      )}
-
-      {open && view === 'goals' && (
-        <div className={panel}>
-          <Goals
-            goal={goal}
-            onGoalChange={onGoalChange}
-            daily={daily}
-            plus={plus}
-            onOpenBilling={() => setView('billing')}
-            onBack={() => setView('main')}
-          />
-        </div>
-      )}
-
-      {open && view === 'acknowledgements' && (
-        <div className={panel}>
-          <Acknowledgements onBack={() => setView('main')} />
-        </div>
-      )}
-
-      {open && view === 'main' && (
-        <div className={panel}>
-          <div className="text-[11px] text-muted">Appearance</div>
-          {/* Neutral by design: the accent is reserved for caret, tab and links. */}
-          <div className="relative mt-2 flex gap-px rounded-md border border-line p-px">
-            {/* The selected background travels between the three, rather than
-                switching off one and on another. Its width matches a segment:
-                the row is 1px padded and 1px gapped, so three segments share
-                what is left. */}
-            <span
-              aria-hidden
-              data-k={THEMES.indexOf(theme as Mode)}
-              // With a named theme chosen, none of the three is.
-              className={`nib-segknob absolute top-px bottom-px left-px rounded-[4px] bg-item-active ${THEMES.includes(theme as Mode) ? '' : 'opacity-0'}`}
-              style={{ width: 'calc((100% - 4px) / 3)' }}
-            />
-            {THEMES.map((option) => (
+        </label>
+        {query.trim() ? (
+          found.length ? (
+            <div role="group" aria-label="Found in Settings" className="overflow-hidden rounded-xl border border-line [&>*+*]:border-t [&>*+*]:border-line">
+              {found.map((entry) => (
+                <button
+                  key={`${entry.page}:${entry.label}`}
+                  data-view={entry.page}
+                  onClick={(event) => {
+                    opening.current = event.currentTarget.getBoundingClientRect()
+                    if (!entry.place) seek.current = entry.find ?? entry.label
+                    from.current = PARENT[entry.page] ?? entry.page
+                    setQuery('')
+                    setView(entry.page)
+                  }}
+                  className="nib-tap flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-item-hover"
+                >
+                  <span className="min-w-0 flex-1 leading-[1.35]">
+                    <span className="block text-[14.5px]">{entry.label}</span>
+                    <span className="mt-0.5 block text-[12.5px] text-muted">{entry.where}</span>
+                  </span>
+                  <span aria-hidden className="text-[18px] leading-none text-faint">
+                    ›
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mx-1 py-6 text-[14px] text-muted">Nothing in Settings called “{query.trim()}”. Try a word like theme, sync or export.</p>
+          )
+        ) : (
+        <>
+        {/* Two to a row, four where there's room: Look the size of four, Nib Plus of two. */}
+        <div className="@container">
+          <div className="grid grid-cols-2 gap-2.5 @2xl:auto-rows-fr @2xl:grid-cols-4">
+            {tiles.map((tile) => (
               <button
-                key={option}
-                aria-pressed={option === theme}
-                onClick={() => onThemeChange(option)}
-                className={`relative flex-1 cursor-pointer rounded-[4px] py-1 text-[11px] transition-colors pointer-coarse:min-h-11 ${
-                  option === theme ? 'font-medium text-ink' : 'text-muted hover:text-ink'
-                }`}
+                key={tile.view}
+                data-view={tile.view}
+                aria-label={`${tile.name}, ${tile.state}`}
+                onClick={(event) => {
+                  opening.current = event.currentTarget.getBoundingClientRect()
+                  go(tile.view)
+                }}
+                className={`nib-tap flex min-h-[124px] cursor-pointer flex-col items-start gap-1 rounded-2xl border border-line p-4 text-left transition-colors hover:bg-item-hover ${tile.wide ? 'col-span-2' : ''} ${tile.place === 'look' ? '@2xl:row-span-2' : ''} ${tile.place === 'plus' ? 'bg-plus-wash' : 'bg-paper'}`}
               >
-                {THEME_LABEL[option]}
+                <span className="flex items-center gap-2 text-[13.5px] font-semibold text-muted">
+                  {tile.place === 'plus' ? (
+                    <img src={badge} alt="" className="size-[18px]" />
+                  ) : (
+                    <span className="text-accent">
+                      <PlaceIcon place={tile.place} className="size-[18px]" />
+                    </span>
+                  )}
+                  {tile.name}
+                </span>
+                {tile.place === 'writing' && (
+                  <span aria-hidden className="mt-1 text-[30px] leading-none text-ink" style={{ fontFamily: FONT[look.notesFont] }}>
+                    Aa
+                  </span>
+                )}
+                <span className="mt-1 text-[17px] leading-tight font-semibold tracking-[-0.01em] text-ink">{tile.state}</span>
+                {tile.place === 'look' ? (
+                  <>
+                    <span className="mt-3 block w-full">
+                      <PagePreview compact />
+                    </span>
+                    <span className="mt-auto pt-2 text-[12.5px] leading-[1.45] text-muted">{tile.note}</span>
+                  </>
+                ) : tile.place === 'goals' && goal > 0 ? (
+                  <span className="mt-auto flex w-full items-end justify-between gap-2 pt-2">
+                    <span className="text-[12.5px] leading-[1.45] text-muted">{written.toLocaleString()} written today</span>
+                    <Ring part={written / goal} />
+                  </span>
+                ) : (
+                  <span className="mt-auto pt-2 text-[12.5px] leading-[1.45] text-muted">{tile.note}</span>
+                )}
               </button>
             ))}
           </div>
+        </div>
+        {/* The export promise never changes, and Settings.test.tsx treats it as a contract. */}
+        <p className="mx-1 mt-5 max-w-[62ch] text-[12.5px] leading-[1.55] text-muted">
+          Your writing never leaves this device unless you share a draft, turn
+          on sync, send it to your blog or back it up to a folder elsewhere,
+          and Markdown export is free forever.
+        </p>
+        </>
+        )}
+      </div>
+    ),
 
-          {/* The named themes, each shown in its own colours: its paper, its
-              ink, and its accent. Fourteen are Nib Plus, and lead to Billing
-              without it. Every row as tall as the tallest: a name that wraps,
-              as Purple Green does beside its lock on an iPhone, made its row
-              stand taller than the rest. */}
-          <div role="radiogroup" aria-label="Themes" className="mt-2 grid auto-rows-fr grid-cols-2 gap-1.5">
-            {NAMED.filter((option) => option.id !== WINTER || winter).map((option) => {
-              const locked = option.plus && !plus
-              return (
-                <button
-                  key={option.id}
-                  role="radio"
-                  aria-checked={option.id === theme}
-                  onClick={() => (locked ? setView('billing') : onThemeChange(option.id))}
-                  data-theme={option.id}
-                  className={`nib-tap flex cursor-pointer items-center gap-2 rounded-md border bg-paper px-2 py-1.5 text-left pointer-coarse:min-h-11 ${
-                    option.id === theme ? 'border-accent' : 'border-line'
-                  }`}
-                >
-                  <span aria-hidden className="size-2 shrink-0 rounded-full bg-accent" />
-                  {/* Onto two lines rather than cut short: two tiles both read "Gruvbo…". */}
-                  <span className="flex-1 text-[11px] leading-tight text-ink">{option.label}</span>
-                  {/* A small lock, not a word: "Plus" beside the name cut the name short. */}
-                  {locked && (
-                    <svg role="img" aria-label="Nib Plus" width="9" height="11" viewBox="0 0 9 11" fill="none" className="shrink-0 text-muted">
-                      <path d="M2 4.6V3a2.5 2.5 0 0 1 5 0v1.6" stroke="currentColor" strokeWidth="1" />
-                      <rect x=".5" y="4.6" width="8" height="5.9" rx="1.5" stroke="currentColor" strokeWidth="1" />
-                    </svg>
-                  )}
-                </button>
-              )
-            })}
+    look: (
+      <>
+        {!plus && <p className="-mt-2 mb-4 ml-1 text-[12.5px] leading-[1.5] text-muted">The ones with a lock are Nib Plus.</p>}
+        <h3 className={TITLE}>Appearance</h3>
+        {/* Neutral by design: the accent is reserved for caret, tab and links. */}
+        <div className="relative flex gap-px rounded-lg border border-line p-px">
+          {/* The selected background travels between the three, rather than
+              switching off one and on another. Its width matches a segment:
+              the row is 1px padded and 1px gapped, so three segments share
+              what is left. */}
+          <span
+            aria-hidden
+            data-k={THEMES.indexOf(theme as Mode)}
+            // With a named theme chosen, none of the three is.
+            className={`nib-segknob absolute top-px bottom-px left-px rounded-[7px] bg-item-active ${THEMES.includes(theme as Mode) ? '' : 'opacity-0'}`}
+            style={{ width: 'calc((100% - 4px) / 3)' }}
+          />
+          {THEMES.map((option) => (
             <button
-              role="radio"
-              aria-checked={theme === 'custom'}
-              onClick={() => (plus ? onThemeChange('custom') : setView('billing'))}
-              style={{ background: own.paper, color: own.ink }}
-              className={`nib-tap flex cursor-pointer items-center gap-2 rounded-md border px-2 py-1.5 text-left pointer-coarse:min-h-11 ${
-                theme === 'custom' ? 'border-accent' : 'border-line'
+              key={option}
+              aria-pressed={option === theme}
+              onClick={() => onThemeChange(option)}
+              className={`relative flex-1 cursor-pointer rounded-[7px] py-2 text-[13.5px] transition-colors pointer-coarse:min-h-11 ${
+                option === theme ? 'font-semibold text-ink' : 'text-muted hover:text-ink'
               }`}
             >
-              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: own.accent }} />
-              <span className="flex-1 text-[11px] leading-tight">Your own</span>
-              {!plus && (
-                <svg role="img" aria-label="Nib Plus" width="9" height="11" viewBox="0 0 9 11" fill="none" className="shrink-0 opacity-60">
-                  <path d="M2 4.6V3a2.5 2.5 0 0 1 5 0v1.6" stroke="currentColor" strokeWidth="1" />
-                  <rect x=".5" y="4.6" width="8" height="5.9" rx="1.5" stroke="currentColor" strokeWidth="1" />
-                </svg>
-              )}
+              {THEME_LABEL[option]}
             </button>
-          </div>
+          ))}
+        </div>
 
-          {/* Size, width, fonts, accent and toolbars (lib/look). */}
+        {/* The named themes, each shown in its own colours: its paper, its
+            ink, and its accent. Fourteen are Nib Plus, and lead to Billing
+            without it. Every row as tall as the tallest. */}
+        <h3 className={`${TITLE} mt-6`}>Theme</h3>
+        <div role="radiogroup" aria-label="Themes" className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+          {NAMED.filter((option) => option.id !== WINTER || winter).map((option) => {
+            const locked = option.plus && !plus
+            return (
+              <button
+                key={option.id}
+                role="radio"
+                aria-checked={option.id === theme}
+                onClick={() => (locked ? go('billing') : onThemeChange(option.id))}
+                data-theme={option.id}
+                className={`nib-tap flex cursor-pointer items-center gap-2.5 rounded-lg border bg-paper px-3 py-2.5 text-left pointer-coarse:min-h-11 ${
+                  option.id === theme ? 'border-accent' : 'border-line'
+                }`}
+              >
+                <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-accent" />
+                <span className="flex-1 text-[13px] leading-tight text-ink">{option.label}</span>
+                {/* A small lock, not a word: "Plus" beside the name cut the name short. */}
+                {locked && <Lock />}
+              </button>
+            )
+          })}
           <button
-            onClick={() => setView('customize')}
-            className="nib-tap mt-2 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
+            role="radio"
+            aria-checked={theme === 'custom'}
+            onClick={() => (plus ? onThemeChange('custom') : go('billing'))}
+            style={{ background: own.paper, color: own.ink }}
+            className={`nib-tap flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left pointer-coarse:min-h-11 ${
+              theme === 'custom' ? 'border-accent' : 'border-line'
+            }`}
           >
-            <span className="flex-1 text-[12px] font-medium">Customize</span>
-            <span className="text-[11px] text-muted">›</span>
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: own.accent }} />
+            <span className="flex-1 text-[13px] leading-tight">Your own</span>
+            {!plus && <Lock dim />}
           </button>
+        </div>
 
-          <button
-            onClick={() => setView('billing')}
-            className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-          >
-            <img src={badge} alt="" className="size-5" />
-            <span className="flex-1 text-[12px] font-medium">Nib Plus</span>
-            <span className="text-[11px] text-muted">
-              {subscription.active ? 'Active' : pointsPlus ? `Until ${new Date(pointsPlus).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'Billing ›'}
-            </span>
-          </button>
-          <button
+        <StyleTiles plus={plus} market={market} onPlus={() => go('billing')} />
+        <Customize part="look" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => go('billing')} />
+      </>
+    ),
+
+    writing: (
+      <>
+        <Customize part="writing" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => go('billing')} />
+        {/* On the Mac: macOS keeps the list, so it's asked each time. */}
+        {macApp && <LoginRow />}
+        <SpellingRow />
+        {/* Only in the app. Which documents are checked is chosen in the
+            palette; which rules run is chosen here. Without Plus it counts. */}
+        {nativeApp && (
+          <Group title="Style check" foot={`Checked on this device. Turn it on for a document from the palette.${plus ? '' : ' It counts what it finds; Nib Plus underlines each one.'}`}>
+            {RULES.map((rule) => (
+              <label key={rule.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-[14.5px]">
+                <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={rulesOn().has(rule.id)} onChange={(event) => setRule(rule.id, event.target.checked)} />
+                {rule.label}
+              </label>
+            ))}
+          </Group>
+        )}
+      </>
+    ),
+
+    backup: (
+      <>
+        <Group title="Sync">
+          <LinkRow
+            label="Sync"
+            sub="Keeps your library the same on your other devices"
+            value={sync.code ? describeSync(sync.status) : 'Off'}
             onClick={() => {
-              setView('sync')
               setJoinFirst(false)
+              go('sync')
             }}
-            className="nib-tap mt-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-          >
-            <span className="flex-1 text-[12px] font-medium">Sync</span>
-            <span className="max-w-[60%] truncate text-[11px] text-muted">
-              {sync.code ? describeSync(sync.status) : 'Off'} ›
-            </span>
-          </button>
-          {/* Nib Plus, and only in the app, which sends to it (lib/blog). */}
-          {nativeApp && (
-            <button
-              // Without Plus, still the way to disconnect a blog connected with it; with none connected, to Nib Plus.
-              onClick={() => (plus ? setView('blog') : void blogPlugin.blog().then(({ site }) => setView(site ? 'blog' : 'billing'), () => setView('billing')))}
-              className="nib-tap mt-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-            >
-              <span className="flex-1 text-[12px] font-medium">Your blog</span>
-              <span className="text-[11px] text-muted">{plus ? '›' : 'Plus ›'}</span>
-            </button>
-          )}
+          />
+        </Group>
+        <Group
+          title="Backups"
+          foot="A backup keeps ids, pins, trash, and history, and each picture as its note has it. Full-quality originals and attached files, kept with Nib Plus, aren’t in it: they stay on this device, and are in the device’s own backups."
+        >
           {/* Nib Plus, and only in the app, which writes there (lib/backupFolder). */}
+          {nativeApp && <LinkRow label="Backup to a folder" sub="A copy of everything, kept up to date in a folder you choose" locked={!plus} value={plus ? undefined : ''} onClick={() => go(plus ? 'backupFolder' : 'billing')} />}
+          <ActionRow label="Download a full backup" onClick={onBackup} />
+          <FileRow
+            label="Restore from a backup…"
+            accept=".json,application/json"
+            onFiles={([file]) => {
+              if (!confirm('This replaces every note, page, and version stored on this device. This cannot be undone.')) return
+              void Promise.resolve(onRestore(file)).then((restored) => restored && setOpen(false))
+            }}
+          />
+        </Group>
+        <FilesLine
+          sync={sync}
+          onAttachments={
+            onAttachments &&
+            (() => {
+              setOpen(false)
+              onAttachments()
+            })
+          }
+        />
+      </>
+    ),
+
+    data: (
+      <>
+        <Group title="Export">
+          <ActionRow label="Export everything as Markdown" onClick={onExport} />
+          <ActionRow label="Export this one as Markdown" disabled={!canExportCurrent} onClick={onExportCurrent} />
+          {/* Nib Plus, and only in the app, where Plus is sold. Without it
+              the formats are still shown, and lead to Billing. */}
           {nativeApp && (
-            <button
-              onClick={() => setView(plus ? 'backupFolder' : 'billing')}
-              className="nib-tap mt-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-            >
-              <span className="flex-1 text-[12px] font-medium">Backup to a folder</span>
-              <span className="text-[11px] text-muted">{plus ? '›' : 'Plus ›'}</span>
-            </button>
-          )}
-          {/* Only in the app. The daily goal and the year's card are free; the calendar and the stats are Nib Plus. */}
-          {nativeApp && (
-            <button
-              onClick={() => setView('goals')}
-              className="nib-tap mt-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-            >
-              <span className="flex-1 text-[12px] font-medium">Goals</span>
-              <span className="text-[11px] text-muted">
-                {goal > 0 ? `${goal.toLocaleString()} a day ›` : '›'}
-              </span>
-            </button>
-          )}
-          {/* Free, and only in the app: the lock is native. */}
-          {nativeApp && <LockRow />}
-          {/* On the Mac: macOS keeps the list, so it's asked each time. */}
-          {macApp && <LoginRow />}
-          <BuddyRow />
-          {onFeedback && (
-            <button
-              onClick={onFeedback}
-              className="nib-tap mt-1.5 flex w-full cursor-pointer items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left hover:bg-item-hover"
-            >
-              <span className="flex-1 text-[12px] font-medium">Send feedback</span>
-              <span className="text-[11px] text-muted">›</span>
-            </button>
-          )}
-          {nativeApp && <CountsRow />}
-          {/* The export promise never changes, and Settings.test.tsx treats it
-              as a contract. */}
-          <p className="mt-2 text-[11px] leading-[1.5] text-muted">
-            Your writing never leaves this device unless you share a draft, turn
-            on sync, send it to your blog or back it up to a folder elsewhere,
-            and Markdown export is free forever.
-          </p>
-
-          <button
-            aria-expanded={advanced}
-            onClick={() => setAdvanced((value) => !value)}
-            className="mt-4 flex w-full cursor-pointer items-center justify-between text-[11px] text-muted hover:text-ink pointer-coarse:min-h-11"
-          >
-            <span>Advanced</span>
-            <span aria-hidden>{advanced ? '−' : '+'}</span>
-          </button>
-
-          {advanced && (
-            <div className="mt-2 flex flex-col">
-              <button
-                onClick={onExport}
-                className="cursor-pointer rounded-[5px] px-2 py-1 text-left text-[12px] hover:bg-item-hover pointer-coarse:min-h-11"
-              >
-                Export everything as Markdown
-              </button>
-              <button
-                onClick={onExportCurrent}
-                disabled={!canExportCurrent}
-                className="cursor-pointer rounded-[5px] px-2 py-1 text-left text-[12px] hover:bg-item-hover disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent pointer-coarse:min-h-11"
-              >
-                Export this one as Markdown
-              </button>
-              {/* Nib Plus, and only in the app, where Plus is sold. Without it
-                  the formats are still shown, and lead to Billing. */}
-              {nativeApp && (
-                <div className={`px-2 py-1 text-[12px] ${canExportCurrent ? '' : 'text-faint'}`}>
-                  <div className="flex items-center justify-between">
-                    <span>Export this one as</span>
-                    {!plus && <span className="text-[10.5px] text-faint">Plus</span>}
-                  </div>
-                  <div className="mt-1 flex gap-1.5">
-                    {RICH_FORMATS.map((format) => (
-                      <button
-                        key={format}
-                        onClick={() => (plus ? onExportCurrentAs(format) : setView('billing'))}
-                        disabled={!canExportCurrent}
-                        className="nib-tap cursor-pointer rounded-[5px] border border-line px-2 py-0.5 text-[11.5px] hover:bg-item-hover disabled:cursor-default disabled:hover:bg-transparent"
-                      >
-                        {FORMAT_NAMES[format]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {/* Only in the app. Which documents are checked is chosen in the
-                  palette; which rules run is chosen here. Without Plus it counts. */}
-              {nativeApp && (
-                <div className="px-2 py-1 text-[12px]">
-                  <div>Style check</div>
-                  <div className="mt-1 flex flex-col gap-0.5">
-                    {RULES.map((rule) => (
-                      <label key={rule.id} className="flex cursor-pointer items-center gap-2 text-[11.5px] text-muted pointer-coarse:min-h-11">
-                        <input type="checkbox" checked={rulesOn().has(rule.id)} onChange={(event) => setRule(rule.id, event.target.checked)} />
-                        {rule.label}
-                      </label>
-                    ))}
-                  </div>
-                  <p className="mt-1 text-[11px] leading-[1.5] text-faint">
-                    Checked on this device. Turn it on for a document from the palette.
-                    {!plus && ' It counts what it finds; Nib Plus underlines each one.'}
-                  </p>
-                </div>
-              )}
-              <button
-                onClick={onBackup}
-                className="cursor-pointer rounded-[5px] px-2 py-1 text-left text-[12px] hover:bg-item-hover pointer-coarse:min-h-11"
-              >
-                Download a full backup
-              </button>
-
-              <label className="flex cursor-pointer flex-col justify-center rounded-[5px] px-2 py-1 text-[12px] hover:bg-item-hover focus-within:bg-item-hover pointer-coarse:min-h-11">
-                Import notes…
-                <span className="block text-[10.5px] text-faint">Markdown, a Word document, a Fountain or Final Draft screenplay, or an export from Simplenote, Bear, Evernote, Notesnook, Obsidian, Apple Notes, Google Keep, Joplin, UpNote, Zoho Notebook, FuseBase or ColorNote</span>
-                <input
-                  type="file"
-                  accept={IMPORT_ACCEPT}
-                  multiple
-                  className="sr-only"
-                  onChange={(event) => {
-                    const files = Array.from(event.target.files ?? [])
-                    if (files.length) onImport(files)
-                    event.target.value = ''
-                  }}
-                />
-              </label>
-
-              <label className="flex cursor-pointer flex-col justify-center rounded-[5px] px-2 py-1 text-[12px] hover:bg-item-hover focus-within:bg-item-hover pointer-coarse:min-h-11">
-                Restore from a backup…
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  className="sr-only"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0]
-                    event.target.value = ''
-                    if (!file) return
-                    if (
-                      !confirm(
-                        'This replaces every note, page, and version stored on this device. This cannot be undone.',
-                      )
-                    ) {
-                      return
-                    }
-                    void Promise.resolve(onRestore(file)).then((restored) => restored && setOpen(false))
-                  }}
-                />
-              </label>
-
-              <p className="mt-1 px-2 text-[11px] leading-[1.5] text-muted">
-                Each Markdown file becomes one document, and each Word document
-                one page, its comments notes to self. A Nib export is unpacked
-                back into the notes and pages it came from. A backup keeps ids,
-                pins, trash, and history, and each picture as its note has it.
-                Full-quality originals and attached files, kept with Nib Plus,
-                aren’t in it: they stay on this device, and are in the device’s
-                own backups.
-              </p>
-              <FilesLine
-                sync={sync}
-                onAttachments={
-                  onAttachments &&
-                  (() => {
-                    setOpen(false)
-                    onAttachments()
-                  })
-                }
-              />
+            <div className={`px-4 py-3 text-[14.5px] ${canExportCurrent ? '' : 'text-faint'}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span>Export this one as</span>
+                {!plus && <span className="text-[12.5px] text-muted">Plus</span>}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {RICH_FORMATS.map((format) => (
+                  <button
+                    key={format}
+                    onClick={() => (plus ? onExportCurrentAs(format) : go('billing'))}
+                    disabled={!canExportCurrent}
+                    className="nib-tap cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[13.5px] hover:bg-item-hover disabled:cursor-default disabled:hover:bg-transparent pointer-coarse:min-h-11"
+                  >
+                    {FORMAT_NAMES[format]}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
+        </Group>
+        <Group title="Import" foot="Each Markdown file becomes one document, and each Word document one page, its comments notes to self. A Nib export is unpacked back into the notes and pages it came from.">
+          <FileRow
+            label="Import notes…"
+            sub="Markdown, a Word document, a Fountain or Final Draft screenplay, or an export from Simplenote, Bear, Evernote, Notesnook, Obsidian, Apple Notes, Google Keep, Joplin, UpNote, Zoho Notebook, FuseBase or ColorNote"
+            accept={IMPORT_ACCEPT}
+            multiple
+            onFiles={onImport}
+          />
+        </Group>
+        {/* Nib Plus, and only in the app, which sends to it (lib/blog). */}
+        {nativeApp && (
+          <Group title="Publish">
+            <LinkRow
+              label="Your blog"
+              sub="WordPress, Ghost or Micro.blog"
+              locked={!plus}
+              value={plus ? undefined : ''}
+              // Without Plus, still the way to disconnect a blog connected with it; with none connected, to Nib Plus.
+              onClick={() => (plus ? go('blog') : void blogPlugin.blog().then(({ site }) => go(site ? 'blog' : 'billing'), () => go('billing')))}
+            />
+          </Group>
+        )}
+      </>
+    ),
 
-          <div className="mt-3 flex items-center justify-between border-t border-line pt-2 text-[10.5px] text-faint">
-            <span>Nib {__APP_VERSION__}</span>
-            <button onClick={() => setView('acknowledgements')} className="nib-tap cursor-pointer hover:text-ink pointer-coarse:min-h-11">
-              Acknowledgements ›
-            </button>
+    privacy: (
+      <>
+        {/* Free, and only in the app: the lock is native. */}
+        <LockRows />
+        <CountsRow />
+      </>
+    ),
+
+    help: (
+      <>
+        <Group>
+          <BuddyRow />
+          {onFeedback && <LinkRow label="Send feedback" onClick={onFeedback} />}
+        </Group>
+        <Group>
+          <LinkRow label="Acknowledgements" onClick={() => go('acknowledgements')} />
+          <div className="flex min-h-12 items-center gap-3 px-4 py-2.5 text-[14.5px]">
+            <span className="flex-1">Version</span>
+            <span className="text-[13.5px] text-muted">Nib {__APP_VERSION__}</span>
           </div>
-        </div>
-      )}
-    </>
-  )
+        </Group>
+      </>
+    ),
 
-  return open ? <Screen onClose={() => setOpen(false)}>{views}</Screen> : null
+    acknowledgements: <Acknowledgements />,
+
+    billing: (
+      <Billing
+        entitlement={subscription}
+        onEntitlement={(next) => {
+          // Plus turned on: Settings makes way for its welcome, whose
+          // badge lands in the library or on the gear (PlusWelcome).
+          if (next.active && !subscription.active) setOpen(false)
+          onPlusChange(next)
+        }}
+        onBack={back}
+        onOpenSync={() => go('sync')}
+      />
+    ),
+    sync: <SyncPanel sync={sync} subscribed={subscription.active} startJoining={joinFirst} startChanging={changeFirst} onBack={back} onOpenBilling={() => go('billing')} countHere={() => db.items.count()} />,
+    blog: <BlogPanel plus={plus} onBack={back} />,
+    backupFolder: <BackupFolderPanel folders={folders} onBack={back} />,
+    goals: <Goals goal={goal} onGoalChange={onGoalChange} daily={daily} plus={plus} onOpenBilling={() => go('billing')} onBack={back} />,
+  }
+
+  if (!open) return null
+  return (
+    <Screen page={view} onClose={() => setOpen(false)} onBack={view !== 'home' && place ? back : undefined} backTo={PARENT[view] ? PLACES[PARENT[view]!]?.name : undefined}>
+      {view === 'home' ? (
+        pages.home
+      ) : place ? (
+        <div key={view} ref={page} className="px-5 pt-3 pb-8">
+          {/* Nib Plus says its own name, in its tile of Plus's colours: the heading is there to be read out and focused. */}
+          <h2 ref={heading} tabIndex={-1} className={view === 'billing' ? 'sr-only' : 'flex items-center gap-2.5 text-[24px] leading-tight font-semibold tracking-[-0.02em] outline-none'}>
+            {place.name}
+          </h2>
+          {view !== 'billing' && <PlaceIntro>{place.intro}</PlaceIntro>}
+          {(view === 'look' || view === 'writing') && (
+            <div className="mt-4">
+              <PagePreview />
+            </div>
+          )}
+          <div className={`mt-4 ${PANELS.has(view) ? 'max-w-[620px]' : ''}`}>{pages[view]}</div>
+        </div>
+      ) : null}
+    </Screen>
+  )
+}
+
+/**
+ * The setting a search result names, in its page: the element whose own words
+ * (or switch's name) are `text`, the deepest such. Brought into view, marked a
+ * moment, and focused where it can be, or its row. Says whether it was found.
+ */
+function reveal(root: HTMLElement, text: string): boolean {
+  const want = text.toLowerCase()
+  let best: HTMLElement | null = null
+  for (const element of root.querySelectorAll<HTMLElement>('h3, button, label, span, p, div, [role]')) {
+    // Not a picture's name: a Plus theme's lock is called Nib Plus, and so is a theme.
+    if (element.matches('[role="img"]')) continue
+    // Its name, all its words, or only its own (a label round its list of choices).
+    const own = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join('')
+    const names = [element.getAttribute('aria-label'), element.textContent, own].map((words) => words?.trim().toLowerCase())
+    if (names.includes(want) && (!best || best.contains(element))) best = element
+  }
+  if (!best) return false
+  const row = best.closest<HTMLElement>('button, label, [role="radio"], [role="switch"], section, .px-4') ?? best
+  row.scrollIntoView?.({ block: 'center' })
+  const focusable = best.closest<HTMLElement>('button, [role="radio"], [role="switch"], input, select') ?? row.querySelector<HTMLElement>('input, select, button, [role="switch"]')
+  if (focusable && !focusable.matches(':disabled')) focusable.focus({ preventScroll: true })
+  else {
+    // Nothing to press in it, as Version, or nothing that can be pressed now, as an export with nothing open: the row
+    // itself, so the focus isn't lost with the result pressed. A disabled button takes none, so where the row is one, what holds it.
+    const holder = row.matches(':disabled') ? (row.parentElement?.closest<HTMLElement>('section, .px-4') ?? root) : row
+    if (!holder.hasAttribute('tabindex')) holder.tabIndex = -1
+    holder.focus({ preventScroll: true })
+  }
+  const scale = motion()
+  if (scale && typeof row.animate === 'function') row.animate([{ backgroundColor: 'var(--color-item-active)', boxShadow: 'inset 0 0 0 2px var(--color-accent)' }, { backgroundColor: 'transparent', boxShadow: 'inset 0 0 0 2px transparent' }], { duration: 1600 * scale, easing: 'ease-out' })
+  return true
+}
+
+function Lock({ dim }: { dim?: boolean }) {
+  return (
+    <svg role="img" aria-label="Nib Plus" width="9" height="11" viewBox="0 0 9 11" fill="none" className={`shrink-0 ${dim ? 'opacity-60' : 'text-muted'}`}>
+      <path d="M2 4.6V3a2.5 2.5 0 0 1 5 0v1.6" stroke="currentColor" strokeWidth="1" />
+      <rect x=".5" y="4.6" width="8" height="5.9" rx="1.5" stroke="currentColor" strokeWidth="1" />
+    </svg>
+  )
+}
+
+/** The lock as the device has it, read as the home shows (for Privacy's tile). */
+function useLockStatus(asked: boolean) {
+  const [status, setStatus] = useState<LockStatus | null>(null)
+  useEffect(() => {
+    if (!asked) return
+    let live = true
+    lock
+      .status()
+      .then((next) => live && setStatus(next))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [asked])
+  return status
 }
 
 /**
  * The room full-quality pictures and attachments take: on this device
  * (lib/files), and, with sync on and the server in reach, of what they may
- * take there. Asked when Advanced is opened, and nothing said where there are
- * none. With it, the way to the list of what's attached.
+ * take there. Asked when Sync & backup is opened, and nothing said where
+ * there are none. With it, the way to the list of what's attached.
  */
 function FilesLine({ sync, onAttachments }: { sync: Sync; onAttachments?: () => void }) {
   const [here, setHere] = useState(0)
@@ -511,12 +695,12 @@ function FilesLine({ sync, onAttachments }: { sync: Sync; onAttachments?: () => 
   }, [filesRoom])
   if (!here && !there?.bytes) return null
   return (
-    <p className="mt-1 px-2 text-[11px] leading-[1.5] text-muted">
+    <p className="mx-1 mt-4 text-[12.5px] leading-[1.55] text-muted">
       Full-quality pictures and attachments take {here ? sizeText(here) : 'no room'} on this device{there ? `, and ${sizeText(there.bytes)} of the ${sizeText(there.limit)} they may on Nib’s server` : ''}.
       {onAttachments && (
         <>
           {' '}
-          <button type="button" onClick={onAttachments} className="cursor-pointer underline hover:text-ink">
+          <button type="button" onClick={onAttachments} className="cursor-pointer text-accent underline">
             See attachments
           </button>
         </>
@@ -525,59 +709,49 @@ function FilesLine({ sync, onAttachments }: { sync: Sync; onAttachments?: () => 
   )
 }
 
+/** The device's own spelling, grammar and autocorrect in the writing (lib/spelling), on or off, on this device. */
+function SpellingRow() {
+  const on = useSpelling()
+  return (
+    <Group
+      title="Spelling and grammar"
+      foot={touchApp ? 'On iOS 27 the grammar check shimmers a slip it finds, and the shimmer can come away from its line as your writing scrolls. Off stops it, and the spelling underlines and autocorrect with it.' : undefined}
+    >
+      <SwitchRow label="Spelling, grammar and autocorrect" sub="Your device’s own underlines and corrections as you type. On this device." on={on} onChange={setSpelling} />
+    </Group>
+  )
+}
+
 /** The writing buddy (lib/buddy), on or off, on this device. */
 function BuddyRow() {
   const on = useBuddy()
-  return (
-    <div className="mt-1.5 flex items-center gap-2 rounded-md border border-line px-2 py-1.5">
-      <span className="flex-1">
-        <span className="block text-[12px] font-medium">Inkwell</span>
-        <span className="block text-[11px] leading-[1.4] text-muted">A nib in the corner to ask about Nib and about writing. On this device.</span>
-      </span>
-      <button
-        role="switch"
-        aria-checked={on}
-        aria-label="Inkwell"
-        onClick={() => setBuddy(!on)}
-        className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${on ? 'bg-ink' : 'bg-line'}`}
-      >
-        <span aria-hidden className={`absolute top-[2px] left-0 size-[14px] rounded-full bg-paper transition-transform ${on ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
-      </button>
-    </div>
-  )
+  return <SwitchRow label="Inkwell" sub="A nib in the corner to ask about Nib and about writing. On this device." on={on} onChange={setBuddy} />
 }
 
 function CountsRow() {
   const [on, setOn] = useState(() => countsAnswer() === 'yes')
   return (
-    <div className="mt-1.5 flex items-center gap-2 rounded-md border border-line px-2 py-1.5">
-      <span className="flex-1">
-        <span className="block text-[12px] font-medium">Usage counts</span>
-        <span className="block text-[11px] leading-[1.4] text-muted">Daily totals of which features get used. Never your writing, and nothing that says who you are or which device it came from.</span>
-      </span>
-      <button
-        role="switch"
-        aria-checked={on}
-        aria-label="Usage counts"
-        onClick={() => {
-          setCountsAnswer(!on)
-          setOn(!on)
+    <Group title="What Nib sends">
+      <SwitchRow
+        label="Usage counts"
+        sub="Daily totals of which features get used. Never your writing, and nothing that says who you are or which device it came from."
+        on={on}
+        onChange={(next) => {
+          setCountsAnswer(next)
+          setOn(next)
         }}
-        className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${on ? 'bg-ink' : 'bg-line'}`}
-      >
-        <span aria-hidden className={`absolute top-[2px] left-0 size-[14px] rounded-full bg-paper transition-transform ${on ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
-      </button>
-    </div>
+      />
+    </Group>
   )
 }
 
 /**
- * "Lock Nib". Read each time the panel opens rather than once: the passcode
+ * "Lock Nib". Read each time the place opens rather than once: the passcode
  * can be removed in iOS Settings while Nib sits in the background. Under it
  * on an iPhone or iPad, Privacy mode: Nib covered in the app switcher, with
  * the lock or without, and while the screen is recorded, mirrored or shared.
  */
-function LockRow() {
+function LockRows() {
   const [status, setStatus] = useState<LockStatus | null>(null)
 
   useEffect(() => {
@@ -601,41 +775,22 @@ function LockRow() {
 
   const offersPrivacy = status.device !== 'Mac' && status.privacy !== undefined
   return (
-    <>
-      <div className="mt-1.5 rounded-md border border-line px-2 py-1.5">
-        <div className="flex items-center gap-2">
-          <span className="flex-1">
-            <span className="block text-[12px] font-medium">Lock Nib</span>
-            <span className="block text-[11px] leading-[1.4] text-muted">
-              {status.available ? describeUnlock(status) : unavailableReason(status)}
-            </span>
-          </span>
-          <button
-            role="switch"
-            aria-checked={status.enabled}
-            aria-label="Lock Nib"
-            disabled={!status.available}
-            onClick={() => void change(!status.enabled)}
-            className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${
-              status.enabled ? 'bg-ink' : 'bg-line'
-            }`}
-          >
-            <span
-              aria-hidden
-              className={`absolute top-[2px] left-0 size-[14px] rounded-full bg-paper transition-transform ${
-                status.enabled ? 'translate-x-[14px]' : 'translate-x-[2px]'
-              }`}
-            />
-          </button>
-        </div>
+    <Group title="On this device">
+      <SwitchRow
+        label="Lock Nib"
+        sub={status.available ? describeUnlock(status) : unavailableReason(status)}
+        on={status.enabled}
+        disabled={!status.available}
+        onChange={(enabled) => void change(enabled)}
+      >
         {status.enabled && (
-          <label className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
+          <label className="mt-2 flex items-center justify-between gap-2 text-[13.5px] text-muted">
             <span>Locks</span>
             <select
               value={status.after}
               onChange={(event) => void change(true, Number(event.target.value))}
               aria-label="When Nib locks"
-              className="cursor-pointer bg-transparent text-right text-[11px] text-ink outline-none pointer-coarse:text-[16px]"
+              className="cursor-pointer bg-transparent text-right text-[13.5px] text-ink outline-none pointer-coarse:text-[16px]"
             >
               {LOCK_AFTER.map(([seconds, label]) => (
                 <option key={seconds} value={seconds}>
@@ -645,36 +800,27 @@ function LockRow() {
             </select>
           </label>
         )}
-      </div>
+      </SwitchRow>
       {offersPrivacy && (
-        <div className="mt-1.5 flex items-center gap-2 rounded-md border border-line px-2 py-1.5">
-          <span className="flex-1">
-            <span className="block text-[12px] font-medium">Privacy mode</span>
-            <span className="block text-[11px] leading-[1.4] text-muted">Covers Nib in the app switcher, and while the screen is being recorded or shared. iOS doesn’t let an app stop a screenshot.</span>
-          </span>
-          <button
-            role="switch"
-            aria-checked={status.privacy}
-            aria-label="Privacy mode"
-            onClick={() =>
-              void lock
-                .privacy({ on: !status.privacy })
-                .then(setStatus)
-                .catch((error: unknown) => console.warn('Nib: could not change privacy mode', error))
-            }
-            className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${status.privacy ? 'bg-ink' : 'bg-line'}`}
-          >
-            <span aria-hidden className={`absolute top-[2px] left-0 size-[14px] rounded-full bg-paper transition-transform ${status.privacy ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
-          </button>
-        </div>
+        <SwitchRow
+          label="Privacy mode"
+          sub="Covers Nib in the app switcher, and while the screen is being recorded or shared. iOS doesn’t let an app stop a screenshot."
+          on={!!status.privacy}
+          onChange={(on) =>
+            void lock
+              .privacy({ on })
+              .then(setStatus)
+              .catch((error: unknown) => console.warn('Nib: could not change privacy mode', error))
+          }
+        />
       )}
-    </>
+    </Group>
   )
 }
 
 /**
  * "Open Nib at login", on the Mac. macOS keeps its own list of what opens at
- * login and the writer can change it there, so it's read each time the panel
+ * login and the writer can change it there, so it's read each time the place
  * opens, and what macOS answers to a change is what's shown.
  */
 function LoginRow() {
@@ -695,38 +841,31 @@ function LoginRow() {
   if (!item?.available) return null
   const wanted = item.on || item.approval
   return (
-    <div className="mt-1.5 flex items-center gap-2 rounded-md border border-line px-2 py-1.5">
-      <span className="flex-1">
-        <span className="block text-[12px] font-medium">Open Nib at login</span>
-        <span className="block text-[11px] leading-[1.4] text-muted">
-          {failed
+    <Group title="On this Mac">
+      <SwitchRow
+        label="Open Nib at login"
+        sub={
+          failed
             ? 'macOS didn’t take the change. Try it under Login Items in System Settings.'
             : item.approval
               ? 'Turned off in System Settings. Allow Nib under General → Login Items there.'
-              : 'When you log in to this Mac.'}
-        </span>
-      </span>
-      <button
-        role="switch"
-        aria-checked={wanted}
-        aria-label="Open Nib at login"
-        onClick={() => {
+              : 'When you log in to this Mac.'
+        }
+        on={wanted}
+        onChange={(on) => {
           setFailed(false)
           nibWindow
-            .setLogin({ on: !wanted })
+            .setLogin({ on })
             .then(setItem)
             .catch(() => setFailed(true))
         }}
-        className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${wanted ? 'bg-ink' : 'bg-line'}`}
-      >
-        <span aria-hidden className={`absolute top-[2px] left-0 size-[14px] rounded-full bg-paper transition-transform ${wanted ? 'translate-x-[14px]' : 'translate-x-[2px]'}`} />
-      </button>
-    </div>
+      />
+    </Group>
   )
 }
 
 /** The notices of the open-source software Nib is built with: the file the build writes beside the app (scripts/licences). */
-function Acknowledgements({ onBack }: { onBack: () => void }) {
+function Acknowledgements() {
   const [text, setText] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
 
@@ -742,37 +881,49 @@ function Acknowledgements({ onBack }: { onBack: () => void }) {
   }, [])
 
   return (
-    <>
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
-          ← Back
-        </button>
-        <span className="text-[11px] text-faint">Acknowledgements</span>
-      </div>
-      <pre className="mt-3 font-mono text-[10.5px] leading-[1.5] break-words whitespace-pre-wrap text-muted">
-        {failed ? 'This copy of Nib was built without its notices.' : (text ?? 'Loading…')}
-      </pre>
-    </>
+    <pre className="rounded-xl border border-line p-4 font-mono text-[11.5px] leading-[1.55] break-words whitespace-pre-wrap text-muted">
+      {failed ? 'This copy of Nib was built without its notices.' : (text ?? 'Loading…')}
+    </pre>
   )
 }
 
-/** Settings is a screen of its own: a sheet over the window, the whole screen on a phone. */
-function Screen({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+/**
+ * Settings is a screen of its own: a sheet over the window, the whole screen
+ * on a phone. Its bar says where it is: Settings at its home, and the way
+ * back from a place. Each page starts at its top.
+ */
+function Screen({ page, onClose, onBack, backTo = 'Settings', children }: { page: View; onClose: () => void; onBack?: () => void; backTo?: string; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [page])
   return (
     <Sheet
       label="Settings"
       onClose={onClose}
       overlay="z-50 flex items-center justify-center bg-black/30 phone:items-stretch"
       focusOnTouch
-      className="nib-pop flex max-h-[min(760px,calc(100dvh-4rem))] w-[min(460px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-line bg-paper shadow-[0_30px_80px_rgba(10,20,40,0.25)] phone:max-h-none phone:w-full phone:rounded-none phone:border-0 phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)]"
+      className="nib-pop flex h-[min(720px,calc(100dvh-4rem))] max-h-[min(780px,calc(100dvh-4rem))] w-[min(760px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_30px_80px_rgba(10,20,40,0.25)] phone:h-auto phone:max-h-none phone:w-full phone:rounded-none phone:border-0 phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)]"
     >
-      <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-2.5">
-        <h2 className="text-[15px] font-semibold">Settings</h2>
-        <button onClick={onClose} className="nib-tap cursor-pointer text-[13px] font-medium text-muted hover:text-ink">
+      <div className="flex min-h-[52px] shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2">
+        {onBack ? (
+          <button onClick={onBack} className="nib-tap -ml-1 flex cursor-pointer items-center gap-1 rounded-md px-1 py-1 text-[15px] text-accent pointer-coarse:min-h-11">
+            <span aria-hidden className="text-[22px] leading-none">
+              ‹
+            </span>
+            {backTo}
+          </button>
+        ) : (
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Settings</h2>
+        )}
+        <button onClick={onClose} className="nib-tap cursor-pointer text-[15px] font-semibold text-accent pointer-coarse:min-h-11">
           Done
         </button>
       </div>
-      <div className="overflow-y-auto overscroll-contain">{children}</div>
+      {/* As tall as the sheet, however short the page: a Nib Plus tile opened out over it reaches the foot. */}
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {children}
+      </div>
     </Sheet>
   )
 }

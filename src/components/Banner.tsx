@@ -1,15 +1,16 @@
+import type { ReactNode } from 'react'
 import type { NoticeAction } from '../lib/notices'
 
 /**
  * A warning: the sign, its words, and what can be done about it. Over the text
  * it's a row of its own; in the library's foot (`foot`), a part of the row
- * that's there.
+ * that's there. Good news has a `sign` of its own in place of the warning's.
  */
-export function Banner({ text, actions = [], foot = false }: { text: string; actions?: NoticeAction[]; foot?: boolean }) {
+export function Banner({ text, actions = [], foot = false, sign = '⚠' }: { text: string; actions?: NoticeAction[]; foot?: boolean; sign?: ReactNode }) {
   const line = (
     <>
       <span aria-hidden className="shrink-0 text-[11px] leading-none">
-        ⚠
+        {sign}
       </span>
       <span role="status" className={`text-[11px] font-medium text-ink ${foot ? 'min-w-0' : 'sm:whitespace-nowrap'}`}>
         {text}

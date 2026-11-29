@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { PlusProduct } from '../lib/plus'
 
@@ -22,7 +22,8 @@ vi.mock('../lib/plus', async (importOriginal) => ({
   store,
 }))
 
-const { Billing } = await import('./Billing')
+const { Billing, FEATURES } = await import('./Billing')
+const { GROUPS } = await import('./plusGroups')
 
 const MONTHLY: PlusProduct = { id: 'app.nib.plus.monthly', displayName: 'Monthly', displayPrice: '$3.99', price: 3.99, period: 'month' }
 const YEARLY: PlusProduct = { id: 'app.nib.plus.yearly', displayName: 'Yearly', displayPrice: '$29.99', price: 29.99, period: 'year' }
@@ -52,8 +53,8 @@ describe('Billing in the app', () => {
   it('offers the free trial plainly when Apple says this account can have it', async () => {
     store.products.mockResolvedValue({ products: [{ ...MONTHLY, trialDays: 14 }, { ...YEARLY, trialDays: 14 }] })
     setup()
-    expect((await screen.findByRole('radio', { name: /Yearly/ })).textContent).toContain('14 days free')
-    expect(screen.getByRole('button', { name: 'Start 14-day free trial' })).toBeTruthy()
+    expect(await screen.findByText('Free for 14 days, then pick a plan.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try it free for 14 days' })).toBeTruthy()
     expect(screen.getByText(/Free for 14 days, then \$29\.99 a year/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeTruthy()
   })
@@ -63,7 +64,7 @@ describe('Billing in the app', () => {
     store.purchase.mockResolvedValue({ status: 'purchased', entitlement })
     const { onEntitlement } = setup()
     await userEvent.click(await screen.findByRole('radio', { name: /Monthly/ }))
-    await userEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Get Nib Plus' }))
     expect(store.purchase).toHaveBeenCalledWith({ id: MONTHLY.id })
     expect(onEntitlement).toHaveBeenCalledWith(entitlement)
   })
@@ -71,9 +72,9 @@ describe('Billing in the app', () => {
   it('says so when a purchase waits for approval, and stays quiet on cancel', async () => {
     store.purchase.mockResolvedValueOnce({ status: 'pending' }).mockResolvedValueOnce({ status: 'cancelled' })
     const { onEntitlement } = setup()
-    await userEvent.click(await screen.findByRole('button', { name: 'Subscribe' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Get Nib Plus' }))
     expect((await screen.findByRole('status')).textContent).toMatch(/Waiting for approval/)
-    await userEvent.click(screen.getByRole('button', { name: 'Subscribe' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Get Nib Plus' }))
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
     expect(onEntitlement).not.toHaveBeenCalled()
   })
@@ -81,7 +82,7 @@ describe('Billing in the app', () => {
   it('reports a failed purchase', async () => {
     store.purchase.mockRejectedValue(new Error('network'))
     setup()
-    await userEvent.click(await screen.findByRole('button', { name: 'Subscribe' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Get Nib Plus' }))
     expect((await screen.findByRole('status')).textContent).toMatch(/didn’t go through/)
   })
 
@@ -98,7 +99,7 @@ describe('Billing in the app', () => {
     expect(await screen.findByText(/Yearly plan, renews/)).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Manage subscription' }))
     expect(store.manage).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('button', { name: 'Subscribe' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Get Nib Plus' })).toBeNull()
   })
 
   it('asks the App Store again when Manage closes, since cancelling there sends no update', async () => {
@@ -136,5 +137,33 @@ describe('Billing in the app', () => {
     setup()
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('radio', { name: /Yearly/ })).toBeTruthy()
+  })
+
+  it('shows what Plus gives as six tiles, every line of the list in one of them', async () => {
+    setup()
+    const tiles = within(screen.getByRole('list', { name: 'What Nib Plus gives' })).getAllByRole('button')
+    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+      'On every device, Sync, encrypted backup and a vault',
+      'Your book, Compile it, plan it, print it',
+      'Sharing and publishing, Word, PDF, your blog, shared drafts',
+      'Writing and revising, Side by side, history, read aloud',
+      'Your writing days, Sounds, sprints, widgets',
+      'Your look, 14 themes, 12 styles, app icons',
+    ])
+    // nibprivacy.com's list is FEATURES: each of its lines stands behind a tile once.
+    const placed = GROUPS.flatMap(({ items }) => items.map(({ of }) => of)).sort((a, b) => a - b)
+    expect(placed).toEqual(FEATURES.map((_, i) => i))
+    await screen.findByRole('radio', { name: /Yearly/ })
+  })
+
+  it('opens a tile into its group, everything in it named, and Back closes it', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: /^Your book,/ }))
+    const group = screen.getByRole('region', { name: 'Your book' })
+    expect(within(group).getAllByRole('listitem').map((item) => item.firstElementChild?.textContent)).toEqual(GROUPS[1].items.map(({ name }) => name))
+    expect(within(group).getByText('For Amazon KDP or IngramSpark.')).toBeTruthy()
+    await userEvent.click(within(group).getByRole('button', { name: 'Back' }))
+    expect(screen.queryByRole('region')).toBeNull()
+    await screen.findByRole('radio', { name: /Yearly/ })
   })
 })

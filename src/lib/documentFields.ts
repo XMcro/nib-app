@@ -63,6 +63,7 @@ const FIELDS: { [K in keyof Item]-?: Field<Item[K]> } = {
   folder: kept(asFolder),
   categories: kept(asCategories),
   position: kept(asPosition),
+  filedAt: kept(time),
   summary: kept(asSummary),
   status: kept(asStatus),
   screenplay: kept(asReadOnly),
@@ -107,9 +108,12 @@ export function keepMissing(arrived: Item, local: Item | undefined) {
   unsaid(arrived)
 }
 
+/** When a document not filed since `filedAt` came in was filed: long ago, and still a time, so a record from this Nib always has one (sync/engine `filedLater`). */
+export const FILED_LONG_AGO = 1
+
 /** A document as sync sends it. */
 export function forSync(item: Item): Partial<Item> {
-  const sent: Partial<Item> = { ...item }
+  const sent: Partial<Item> = { ...item, filedAt: item.filedAt ?? FILED_LONG_AGO }
   for (const name of NAMES) if (!FIELDS[name].sync) delete sent[name]
   return sent
 }

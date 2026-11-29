@@ -61,11 +61,18 @@ export function parseCsv(text: string): string[][] {
   return rows
 }
 
-// A cell a spreadsheet would run as a formula, from a table that may have come from anywhere, goes out as text.
+// A cell a spreadsheet would run as a formula, from a table that may have come from anywhere, goes out as text. So
+// does what follows a semicolon, a tab or a line in one: a spreadsheet may split the file there, as Excel splits it at
+// its semicolons where a comma is the decimal point, and the quotes that keep it in its cell count only at a cell's start.
+// One starting a cell there takes a quote or two first, written doubled, for an empty quoted cell.
 const LOOKS_LIKE_A_FORMULA = /^[=+\-@\t\r]/
+const PIECE_LOOKS_LIKE_A_FORMULA = /^"*[=+\-@]/
 const SIGNED_NUMBER = /^[+-][\d.,\s%]*$/
-const asText = (cell: string) => (LOOKS_LIKE_A_FORMULA.test(cell) && !SIGNED_NUMBER.test(cell) ? `'${cell}` : cell)
-const fromText = (cell: string) => (cell[0] === "'" && LOOKS_LIKE_A_FORMULA.test(cell.slice(1)) ? cell.slice(1) : cell)
+const AFTER_A_SPLIT = /([;\t\r\n])([^;\t\r\n]*)/g
+const guarded = (piece: string, looks = LOOKS_LIKE_A_FORMULA) => (looks.test(piece) && !SIGNED_NUMBER.test(piece) ? `'${piece}` : piece)
+const unguarded = (piece: string, looks = LOOKS_LIKE_A_FORMULA) => (piece[0] === "'" && looks.test(piece.slice(1)) ? piece.slice(1) : piece)
+const asText = (cell: string) => guarded(cell.replace(AFTER_A_SPLIT, (_, split: string, piece: string) => split + guarded(piece, PIECE_LOOKS_LIKE_A_FORMULA)))
+const fromText = (cell: string) => unguarded(cell).replace(AFTER_A_SPLIT, (_, split: string, piece: string) => split + unguarded(piece, PIECE_LOOKS_LIKE_A_FORMULA))
 
 /** A file Excel reads as UTF-8, which it does only with the byte-order mark. */
 export function toCsv(rows: string[][]): string {

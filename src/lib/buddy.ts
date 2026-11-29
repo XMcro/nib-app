@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { readJson, writeJson } from './jsonStorage'
 
 /**
  * The writing buddy (components/Buddy): the nib from the icon, with a face, in
@@ -51,31 +52,110 @@ export function setBuddy(on: boolean) {
   listeners.forEach((listener) => listener())
 }
 
-/** The day Inkwell first told its story, for its keepsake (lib/keepsakes inkwellStamp): on this device, as first steps' day is. */
-const STORY_KEY = 'nib-inkwell-story'
-let unstoredStory: string | null = null
-
-function readStory(): string | null {
-  try {
-    const kept = localStorage.getItem(STORY_KEY)
-    return kept && /^\d{4}-\d\d-\d\d$/.test(kept) ? kept : null
-  } catch {
-    return unstoredStory
+/** A day kept once, on this device, as a keepsake's is: read, and kept the first time, whether it was then. */
+function keptDay(key: string) {
+  let unstored: string | null = null
+  const read = (): string | null => {
+    try {
+      const kept = localStorage.getItem(key)
+      return kept && /^\d{4}-\d\d-\d\d$/.test(kept) ? kept : null
+    } catch {
+      return unstored
+    }
   }
+  const keep = (day: string): boolean => {
+    if (read()) return false
+    unstored = day
+    try {
+      localStorage.setItem(key, day)
+    } catch {
+      // Storage off: it lasts for this session.
+    }
+    listeners.forEach((listener) => listener())
+    return true
+  }
+  return { read, keep }
 }
+
+/** The day Inkwell first told its story, for its keepsake (lib/keepsakes inkwellStamp): on this device, as first steps' day is. */
+const story = keptDay('nib-inkwell-story')
+const readStory = story.read
 
 /** The day Inkwell's keepsake was kept, or null. */
 export const useInkwellStory = () => useSyncExternalStore(subscribe, readStory)
 
 /** Kept on `day`, the first time it tells its story: whether it was this time. */
-export function keepInkwell(day: string): boolean {
-  if (readStory()) return false
-  unstoredStory = day
+export const keepInkwell = story.keep
+
+/** Nell's book, and the sentence she stopped in (buddy/answers/inkwell-story, chapter eight): a note of them is the writer's to finish. */
+export const HER_TITLE = 'Not Known at This Address'
+export const HER_SENTENCE = 'And when she knocked at the last door on the last street, with the last letter in her hand, the door opened, and'
+
+/** The note her sentence was put in, and its words then: written on past them, it's finished (lib/cheers). On this device. */
+const FINISHING_KEY = 'nib-inkwell-finishing'
+export type Finishing = { id: string; words: number }
+export function readFinishing(): Finishing | null {
+  const kept = readJson<Finishing | null>(FINISHING_KEY, null)
+  return kept && typeof kept.id === 'string' && Number.isFinite(kept.words) ? kept : null
+}
+export const keepFinishing = (finishing: Finishing) => writeJson(FINISHING_KEY, finishing)
+
+/** The day her sentence was finished, for its keepsake (lib/keepsakes deliveredStamp): on this device, as Inkwell's own is. */
+const delivered = keptDay('nib-inkwell-delivered')
+export const useDelivered = () => useSyncExternalStore(subscribe, delivered.read)
+export const keepDelivered = delivered.keep
+
+/**
+ * How far Inkwell's story has gone past the chapter it tells when it's asked
+ * who it is (buddy/answers/inkwell-story): the last chapter told, and the day
+ * it was. On this device, as its keepsake is.
+ */
+const CHAPTER_KEY = 'nib-inkwell-chapter'
+export type Told = { chapter: number; day: string }
+let unstoredChapter: Told | null = null
+
+/** The last chapter told: 0 before any, 1 once it's said who it is. */
+export function readChapter(): Told {
+  let kept: Told | null = unstoredChapter
   try {
-    localStorage.setItem(STORY_KEY, day)
+    kept = JSON.parse(localStorage.getItem(CHAPTER_KEY) ?? 'null') as Told | null
+  } catch {
+    // Storage off or what's there damaged: as far as it's gone this session.
+  }
+  if (kept && Number.isInteger(kept.chapter) && kept.chapter >= 2 && /^\d{4}-\d\d-\d\d$/.test(kept.day)) return kept
+  return { chapter: readStory() ? 1 : 0, day: '' }
+}
+
+export function keepChapter(chapter: number, day: string) {
+  unstoredChapter = { chapter, day }
+  try {
+    localStorage.setItem(CHAPTER_KEY, JSON.stringify(unstoredChapter))
   } catch {
     // Storage off: it lasts for this session.
   }
-  listeners.forEach((listener) => listener())
-  return true
+}
+
+/**
+ * What Inkwell does asked what happened next: the chapter after `told`, the
+ * first if none's been, then one a day and only on a day something's been
+ * written; or why not yet: one's been told today, nothing's written yet
+ * today, or there's no more. `last`: the number of the last chapter.
+ */
+export function nextChapter(told: Told, today: string, wrote: boolean, last: number): number | 'tomorrow' | 'write' | 'end' {
+  if (told.chapter < 1) return 1
+  if (told.chapter >= last) return 'end'
+  if (told.day === today) return 'tomorrow'
+  if (!wrote) return 'write'
+  return told.chapter + 1
+}
+
+/**
+ * What's been said with Inkwell (components/BuddyAsk), to come back to while
+ * Nib is open. Only here, in memory: never stored, and gone as Nib closes,
+ * on Start over, or when this is given null.
+ */
+let talk: unknown = null
+export const keptTalk = <Said>() => talk as Said | null
+export function keepTalk(said: unknown) {
+  talk = said
 }

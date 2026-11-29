@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import './index.css'
+import { loadAll } from './components/later'
 import { db } from './db/db'
 import * as items from './db/items'
 import { localDay } from './lib/time'
@@ -24,6 +25,9 @@ vi.mock('./lib/plus', async (importOriginal) => ({
 }))
 
 const { App } = await import('./App')
+// The Stampbook, the Market and the pack load the first time they're opened (components/later): loaded here
+// first, for these tests of what's in them. lazyStamps.browser.test.tsx opens them as their code comes.
+await loadAll()
 
 const welcome = () => screen.findByRole('dialog', { name: 'Welcome to Nib' })
 const pill = () => screen.queryByRole('button', { name: /^First steps, / })
@@ -101,7 +105,7 @@ describe('First steps', () => {
     // Kept in the Stampbook.
     await command('Stampbook')
     const stampbook = within(screen.getByRole('dialog', { name: 'Stampbook' }))
-    await userEvent.click(stampbook.getByRole('button', { name: /^Keepsakes, / }))
+    await userEvent.click(stampbook.getByRole('tab', { name: 'Keepsakes' }))
     expect(stampbook.getByRole('button', { name: 'First steps' }).querySelector('svg')?.getAttribute('aria-label')).toMatch(/^Two footprints, for first steps, /)
   })
 

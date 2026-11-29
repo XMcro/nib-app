@@ -6,6 +6,7 @@ import type { NoticeAction } from '../lib/notices'
 import { keepOriginals } from '../lib/originals'
 import { wordsIn } from '../lib/pictureText'
 import { Editor } from './Editor'
+import { written } from '../lib/typed'
 
 /**
  * A picture pasted into a locked note keeps no original (lib/originals): its
@@ -42,7 +43,7 @@ function mount(locked: boolean) {
   let editor: TiptapEditor | null = null
   const page = (item: Item) => (
     <div data-scroll>
-      <Editor kind="note" focus={false} item={item} onChange={(body) => bodies.push(body)} onNotice={(message, action) => notices.push({ message, action })} onEditor={(next) => (editor = next)} />
+      <Editor kind="note" focus={false} item={item} onChange={(body) => bodies.push(written(body))} onNotice={(message, action) => notices.push({ message, action })} onEditor={(next) => (editor = next)} />
     </div>
   )
   const { rerender } = render(page(note(locked)))

@@ -21,7 +21,7 @@ let server: ReturnType<typeof fakeServer>
 /** A device with these stamps, knowing nothing of the server yet. */
 async function device(stamps: Partial<Collection>) {
   localStorage.clear()
-  const keys: Record<keyof Collection, string> = { stamps: 'nib-stamps', book: 'nib-book', late: 'nib-doors-late', christmas: 'nib-christmas', birthday: 'nib-birthday', trades: 'nib-trades' }
+  const keys: Record<keyof Collection, string> = { stamps: 'nib-stamps', book: 'nib-book', late: 'nib-doors-late', christmas: 'nib-christmas', birthday: 'nib-birthday', trades: 'nib-trades', words: 'nib-day-words' }
   for (const [part, value] of Object.entries(stamps)) localStorage.setItem(keys[part as keyof Collection], JSON.stringify(value))
   await resetSyncState()
 }

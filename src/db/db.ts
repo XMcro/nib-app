@@ -22,7 +22,7 @@ export type ShareRef = { slug: string; key: string; owner: string; createdAt: nu
 
 export type Category = { name: string; color: Accent }
 
-/** One of the stampbook's 300 is its number, with the day it was found; a holiday's is its day, which says which holiday it is. */
+/** One of the stampbook's stamps is its number, with the day it was found; a holiday's is its day, which says which holiday it is. */
 export type Placed = { day: string; no?: number }
 
 /** How a reminder comes round again (lib/reminders): at the same hour each day, week, month or year. */
@@ -31,8 +31,12 @@ export type Repeat = 'day' | 'week' | 'month' | 'year'
 /** A reminder on a document (lib/reminders): when it rings, first if it repeats, on each device the document is on. */
 export type Reminder = { at: number; repeat?: Repeat }
 
-/** `salt` makes the key from the passcode; `sealed` is the body: a 12-byte IV, then AES-GCM, bound to the document's id. */
-export type Vault = { salt: string; sealed: string }
+/**
+ * `salt` makes the key from the passcode; `sealed` is the body: a 12-byte IV, then AES-GCM, bound to the document's id.
+ * `nth`: which of the vault's passcodes the salt is for, one more at each change (lib/vault `changePasscode`), so a
+ * device can tell the later of two. None for the first, and from a Nib before it, which drops it.
+ */
+export type Vault = { salt: string; sealed: string; nth?: number }
 
 export interface Item {
   id: string
@@ -87,6 +91,13 @@ export interface Item {
   /** Its categories (lib/folders). Unindexed. An empty list, not a missing one, means none, as with `shares`. */
   categories?: Category[]
   /**
+   * When its folder, place or categories last changed (db/items `setFolder`,
+   * `setPositions`, `setCategories`, `refile`): sync keeps the later filing,
+   * whichever side's text wins, as a rename doesn't move `updatedAt`.
+   * Unindexed. None is before any, as from a Nib before it.
+   */
+  filedAt?: number
+  /**
    * A page's place among its folder's pages, the manuscript's order
    * (lib/manuscript): lower first. Unindexed. Taken away when the page moves
    * to another folder, as `null`, for the same reason as `goal`.
@@ -132,6 +143,12 @@ export interface Revision {
   itemId: string
   body: JSONContent
   createdAt: number
+  /**
+   * The document's version this saved, on this device (db/revisions `record`):
+   * a save folds into it only if it replaces that one. None on one from
+   * another device, or from before it. Unindexed.
+   */
+  version?: number
 }
 
 /** What sync last sent or received for one record, under its hashed key. */

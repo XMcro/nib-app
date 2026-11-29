@@ -13,9 +13,10 @@ import { CountsAsk, FeedbackDialog, FeedbackOffer } from './components/TellUs'
 import { YearCardOffer } from './components/Goals'
 import { BuddyCorner, BuddyOffer, BuddyPanel } from './components/Buddy'
 import { InvitationsOffer } from './components/InvitationsOffer'
-import { setBuddy, useBuddy } from './lib/buddy'
+import { HER_SENTENCE, HER_TITLE, keepFinishing, setBuddy, useBuddy } from './lib/buddy'
 import { useCheers } from './lib/cheers'
 import { Banner } from './components/Banner'
+import { Coin } from './components/Coin'
 import { Gear, Library } from './components/Library'
 import { useDocumentExpiry } from './components/useDocumentExpiry'
 import { useFocusSounds } from './components/useFocusSounds'
@@ -47,6 +48,7 @@ import { FORMAT_NAMES, RICH_FORMATS } from './lib/documentExport'
 import { setLinkable } from './lib/links'
 import { remindersAvailable, useKeptReminders } from './lib/reminders'
 import { useDailyGoal } from './lib/goal'
+import { useWritingCoins } from './lib/useWritingCoins'
 import { SPRINT_LENGTHS, SPRINTS_PLUS, useSprint } from './lib/sprint'
 import { useFirsts } from './lib/firsts'
 import { useStamps } from './lib/useStamps'
@@ -83,6 +85,7 @@ import { BLOG_PLUS } from './lib/blog'
 import { AUDIO_PLUS } from './lib/readAloud'
 import { readSubmissions, submissionsOf, SUBMISSIONS_PLUS } from './lib/submissions'
 import { backUpIfDue } from './lib/backupFolder'
+import { Stars } from './lib/stars'
 
 /** Why the Plus sheet opened, when a table's CSV was asked for without it. */
 const CSV_PLUS = 'Bringing a CSV into a table, and taking a table out to one, are part of Nib Plus.'
@@ -104,7 +107,7 @@ export function App() {
   // Stamps, free: a pack a day, the first time Nib opens that day, in the app, and coins for coming back.
   const rewards = useStamps(subscription.active)
   const entitled = useEntitled(subscription, plusKnown, rewards.market.plusUntil, setNotice)
-  const { theme, look, changeTheme, rereadTheme, themeCommands } = useTheme({ active: entitled.features, known: entitled.known })
+  const { theme, look, changeTheme, rereadTheme, themeCommands } = useTheme({ active: entitled.features, known: entitled.known }, rewards.market.styles)
   // Where a draft goes when it's first saved: what the list shows then.
   const filingRef = useRef<ReturnType<typeof filing>>({})
   const session = useOpenDocument({ setNotice, filingRef, onDraft: () => panels.closeHistory(), onId: (id) => tabs.follow(id) })
@@ -126,6 +129,8 @@ export function App() {
 
   // The open document's editor, for the formats in the palette and the Mac's Format menu.
   const editorRef = useRef<TiptapEditor | null>(null)
+  // The key the editor in editorRef was made under (useOpenDocument currentKey).
+  const shownKey = useRef<string | null>(null)
   // Focus mode hides the library without forgetting that it was up, so
   // leaving focus mode puts it back exactly as it was.
   const showLibrary = libraryOpen && !focusMode
@@ -158,6 +163,7 @@ export function App() {
   }, [entitled.features, libraryRead])
   // The daily goal and its streak are free, in the app. The calendar is counted for everyone and shown with Plus.
   const [dailyGoal, goalTarget, setGoalTarget, writtenToday] = useDailyGoal(notes, [...pages, ...archived], nativeApp)
+  useWritingCoins({ enabled: nativeApp, written: writtenToday, today: rewards.today, market: rewards.market, say: setNotice })
   // A new writer's first steps (lib/firsts), each ticked as the app sees it done.
   const firsts = useFirsts({ write: writtenToday > 0, page: pages.length > 0, focus: focusMode, commands: palette !== null })
   const sprints = useSprint([...notes, ...pages], flush)
@@ -323,10 +329,14 @@ export function App() {
     open: openFromLibrary,
     onScreen: showLibrary ? null : activeId,
   })
-  /** What's shared into the document that's open goes in through its editor, after its last line, the cursor left where it is. */
+  /**
+   * What's shared into the document that's open goes in through its editor, after its last line, the cursor left where it is.
+   * Only if the editor on the page is that document's: just after a link has opened it, the last one's still is, and
+   * a capture put there went into the wrong document. Not that one's, the capture is added to the stored document.
+   */
   const addToOpen = (id: string, content: JSONContent[]) => {
     const editor = editorRef.current
-    if (!editor || currentId() !== id) return false
+    if (!editor || currentId() !== id || shownKey.current !== session.currentKey()) return false
     return editor.commands.insertContentAt(editor.state.doc.content.size, content, { updateSelection: false })
   }
   // What the widgets show (lib/widgets): with Plus, on iPhone and iPad.
@@ -622,6 +632,26 @@ export function App() {
       if (made) openFromLibrary(made)
     })
   }
+  /**
+   * The end of Inkwell's story (components/BuddyAsk): Nell's book's title and
+   * the sentence she stopped in, a new note of the writer's own, open with the
+   * cursor after her last word. Written on past it, it's finished (lib/cheers).
+   */
+  async function finishHerSentence() {
+    const body: JSONContent = {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: HER_TITLE }] },
+        { type: 'paragraph', content: [{ type: 'text', text: `${HER_SENTENCE} ` }] },
+      ],
+    }
+    await guarded(async () => {
+      const made = await items.create('note', body, filingRef.current)
+      keepFinishing({ id: made, words: countWords(plainText(body)) })
+      setBuddyOpen(false)
+      openFromLibrary(made)
+    })
+  }
   // Choosing a template to write from (Commands → New from template…), and how the palette was opened.
   const [pickingTemplate, setPickingTemplate] = useState<'keyboard' | 'touch' | null>(null)
   const usableTemplates = templates.filter((item) => !vault.isLocked(item))
@@ -836,358 +866,366 @@ export function App() {
   const openSettings = () => setSettingsTo({ view: 'main', at: Date.now() })
 
   return (
-    <div className={`flex h-dvh bg-paper pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]`}>
-      {palette && (
-        <CommandPalette
-          items={everything}
-          commands={buildCommands()}
-          onSelectItem={openFromLibrary}
-          onClose={() => setPalette(null)}
-          focusSearch={palette === 'keyboard'}
-        />
-      )}
-      {beside.picker}
-      {pickingTemplate && (
-        <CommandPalette
-          items={usableTemplates}
-          commands={[]}
-          listItems
-          placeholder="New from template: search your templates"
-          onSelectItem={(id) => void writeFromTemplate(id)}
-          onClose={() => setPickingTemplate(null)}
-          focusSearch={pickingTemplate === 'keyboard'}
-        />
-      )}
-      {tabs.picker}
-      {importReport && <ImportReport {...importReport} onClose={() => setImportReport(null)} />}
-      {passwordAsked && (
-        <PasswordDialog
-          // Asked again, it starts empty again.
-          key={String(passwordAsked.again)}
-          name={passwordAsked.name}
-          again={passwordAsked.again}
-          onPassword={(password) => {
-            setPasswordAsked(null)
-            passwordAsked.answer(password)
+    <Stars value={rewards.stars}>
+      <div className={`flex h-dvh bg-paper pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]`}>
+        {palette && (
+          <CommandPalette
+            items={everything}
+            commands={buildCommands()}
+            onSelectItem={openFromLibrary}
+            onClose={() => setPalette(null)}
+            focusSearch={palette === 'keyboard'}
+          />
+        )}
+        {beside.picker}
+        {pickingTemplate && (
+          <CommandPalette
+            items={usableTemplates}
+            commands={[]}
+            listItems
+            placeholder="New from template: search your templates"
+            onSelectItem={(id) => void writeFromTemplate(id)}
+            onClose={() => setPickingTemplate(null)}
+            focusSearch={pickingTemplate === 'keyboard'}
+          />
+        )}
+        {tabs.picker}
+        {importReport && <ImportReport {...importReport} onClose={() => setImportReport(null)} />}
+        {passwordAsked && (
+          <PasswordDialog
+            // Asked again, it starts empty again.
+            key={String(passwordAsked.again)}
+            name={passwordAsked.name}
+            again={passwordAsked.again}
+            onPassword={(password) => {
+              setPasswordAsked(null)
+              passwordAsked.answer(password)
+            }}
+          />
+        )}
+        {keepsakes.sheets}
+        {welcome.sheet}
+        {asking === 'counts' && (
+          <CountsAsk
+            onAnswer={(yes) => {
+              setCountsAnswer(yes)
+              endAsking()
+            }}
+          />
+        )}
+        {asking === 'card' && <YearCardOffer onDone={endAsking} />}
+        {asking === 'feedback' && (
+          <FeedbackOffer
+            gift={!entitled.subscribed}
+            onLater={endAsking}
+            onSend={() => {
+              endAsking()
+              setFeedbackOpen(true)
+            }}
+          />
+        )}
+        {asking === 'invitations' && (
+          <InvitationsOffer
+            onYes={async () => {
+              await keepsakes.daily.changeInvitations(true)
+              endAsking()
+            }}
+            onNo={() => {
+              keepsakes.daily.declineInvitations()
+              endAsking()
+            }}
+          />
+        )}
+        {asking === 'buddy' && (
+          <BuddyOffer
+            plus={entitled.features}
+            onAnswer={(yes) => {
+              setBuddy(yes)
+              endAsking()
+              if (yes) setBuddyOpen(true)
+            }}
+          />
+        )}
+        {/* In Nib Plus's colours with Plus (components/Buddy). */}
+        {buddy && !focusMode && <BuddyCorner onOpen={() => setBuddyOpen(true)} plus={entitled.features} />}
+        {/* Its story's next chapter waits for a day written; outside the app, where the day's words aren't counted (lib/goal), for a new day only. */}
+        {buddyOpen && <BuddyPanel onClose={() => setBuddyOpen(false)} plus={entitled.features} wrote={writtenToday > 0 || !nativeApp} onFinish={() => void finishHerSentence()} />}
+        {feedbackOpen && <FeedbackDialog subscribed={entitled.subscribed} onGift={rewards.market.giftPlus} onClose={() => setFeedbackOpen(false)} />}
+        {upselling && <UpgradeDialog reason={upselling.reason} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
+        {welcoming && (
+          <PlusWelcome
+            onDone={() => {
+              setWelcoming(null)
+              welcoming.then?.()
+            }}
+          />
+        )}
+        {filingOpen && activeItem && !filingHidden(activeItem) && <FilingDialog targets={[activeItem]} library={library} run={(action) => void guarded(action)} onClose={() => setFilingOpen(false)} unlimited={unlimited} onLimit={atLimit} />}
+        {pictureLink && editorRef.current && <PictureLinkDialog editor={editorRef.current} onClose={() => setPictureLink(false)} />}
+        {/* The system's own picker for Attach a file…, which the command opens. */}
+        <input
+          ref={attachInput}
+          type="file"
+          aria-label="A file to attach"
+          tabIndex={-1}
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            const editor = editorRef.current
+            if (file && editor) void attachFile(editor, file).then((went) => went !== 'added' && setNotice(ATTACH_PROBLEMS[went]))
           }}
         />
-      )}
-      {keepsakes.sheets}
-      {welcome.sheet}
-      {asking === 'counts' && (
-        <CountsAsk
-          onAnswer={(yes) => {
-            setCountsAnswer(yes)
-            endAsking()
-          }}
-        />
-      )}
-      {asking === 'card' && <YearCardOffer onDone={endAsking} />}
-      {asking === 'feedback' && (
-        <FeedbackOffer
-          gift={!entitled.subscribed}
-          onLater={endAsking}
-          onSend={() => {
-            endAsking()
-            setFeedbackOpen(true)
-          }}
-        />
-      )}
-      {asking === 'invitations' && (
-        <InvitationsOffer
-          onYes={async () => {
-            await keepsakes.daily.changeInvitations(true)
-            endAsking()
-          }}
-          onNo={() => {
-            keepsakes.daily.declineInvitations()
-            endAsking()
-          }}
-        />
-      )}
-      {asking === 'buddy' && (
-        <BuddyOffer
+        {vaultAsk && <VaultDialog mode={vaultAsk.mode} onSubmit={answerVault} onClose={() => setVaultAsk(null)} />}
+        {reminder.dialog}
+        {expiry.dialog}
+        {sounds.dialog}
+        {sharing.dialog}
+        {/* A screen of its own, opened by a gear. */}
+        <Settings
+          theme={theme}
+          onThemeChange={changeTheme}
+          folders={library.folders.map((folder) => folder.name)}
+          onExport={exportAll}
+          onExportCurrent={exportCurrent}
+          onExportCurrentAs={(format) => void exportCurrentAs(format)}
+          goal={goalTarget}
+          written={writtenToday}
+          onGoalChange={setGoalTarget}
+          daily={remindersAvailable ? keepsakes.daily : undefined}
+          winter={rewards.winter}
+          canExportCurrent={activeId !== null}
+          onImport={importFiles}
+          onBackup={backupAll}
+          onRestore={restoreFromFile}
+          onAttachments={panels.openAttachments}
+          subscription={subscription}
           plus={entitled.features}
-          onAnswer={(yes) => {
-            setBuddy(yes)
-            endAsking()
-            if (yes) setBuddyOpen(true)
-          }}
-        />
-      )}
-      {/* In Nib Plus's colours with Plus (components/Buddy). */}
-      {buddy && !focusMode && <BuddyCorner onOpen={() => setBuddyOpen(true)} plus={entitled.features} />}
-      {buddyOpen && <BuddyPanel onClose={() => setBuddyOpen(false)} plus={entitled.features} />}
-      {feedbackOpen && <FeedbackDialog subscribed={entitled.subscribed} onGift={rewards.market.giftPlus} onClose={() => setFeedbackOpen(false)} />}
-      {upselling && <UpgradeDialog reason={upselling.reason} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
-      {welcoming && (
-        <PlusWelcome
-          onDone={() => {
-            setWelcoming(null)
-            welcoming.then?.()
-          }}
-        />
-      )}
-      {filingOpen && activeItem && !filingHidden(activeItem) && <FilingDialog targets={[activeItem]} library={library} run={(action) => void guarded(action)} onClose={() => setFilingOpen(false)} unlimited={unlimited} onLimit={atLimit} />}
-      {pictureLink && editorRef.current && <PictureLinkDialog editor={editorRef.current} onClose={() => setPictureLink(false)} />}
-      {/* The system's own picker for Attach a file…, which the command opens. */}
-      <input
-        ref={attachInput}
-        type="file"
-        aria-label="A file to attach"
-        tabIndex={-1}
-        className="sr-only"
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          event.target.value = ''
-          const editor = editorRef.current
-          if (file && editor) void attachFile(editor, file).then((went) => went !== 'added' && setNotice(ATTACH_PROBLEMS[went]))
-        }}
-      />
-      {vaultAsk && <VaultDialog mode={vaultAsk.mode} onSubmit={answerVault} onClose={() => setVaultAsk(null)} />}
-      {reminder.dialog}
-      {expiry.dialog}
-      {sounds.dialog}
-      {sharing.dialog}
-      {/* A screen of its own, opened by a gear. */}
-      <Settings
-        theme={theme}
-        onThemeChange={changeTheme}
-        folders={library.folders.map((folder) => folder.name)}
-        onExport={exportAll}
-        onExportCurrent={exportCurrent}
-        onExportCurrentAs={(format) => void exportCurrentAs(format)}
-        goal={goalTarget}
-        onGoalChange={setGoalTarget}
-        daily={remindersAvailable ? keepsakes.daily : undefined}
-        winter={rewards.winter}
-        canExportCurrent={activeId !== null}
-        onImport={importFiles}
-        onBackup={backupAll}
-        onRestore={restoreFromFile}
-        onAttachments={panels.openAttachments}
-        subscription={subscription}
-        plus={entitled.features}
-        pointsPlus={entitled.pointsUntil}
-        onPlusChange={changePlus}
-        sync={sync}
-        openTo={settingsTo}
-        onFeedback={nativeApp ? () => setFeedbackOpen(true) : undefined}
-        />
-      {/* The two a sheet covers (components/Sheet holds them out of reach). No box of its own. */}
-      <div className="contents" data-under-sheets>
-      {/* Always mounted, over the text: `inert` keeps it out of the tab order
-          and off the pointer while a document has the window. */}
-      <Library
-        open={showLibrary}
-        onOpenSettings={openSettings}
-        stamps={keepsakes.library}
-        kind={kind}
-        onKindChange={changeKind}
-        query={query}
-        onQueryChange={setQuery}
-        searching={searching}
-        items={visible}
-        activeId={activeId}
-        onSelect={openFromLibrary}
-        onDelete={destroy}
-        onTogglePin={togglePin}
-        onNew={startNew}
-        onNewScreenplay={entitled.features || nativeApp ? () => startNew('page', { screenplay: true }) : undefined}
-        screenplayPlus={!entitled.features}
-        onUseTemplate={(id) => void writeFromTemplate(id)}
-        sort={shownSort}
-        onSortChange={changeSort}
-        trash={trash}
-        onViewTrash={setViewingTrash}
-        place={place}
-        onPlaceChange={setPlace}
-        library={library}
-        archived={archived.length}
-        templates={templates.length}
-        all={[...everything, ...setAside]}
-        run={(action) => void guarded(action)}
-        onExport={exportMany}
-        unlimited={unlimited}
-        onLimit={atLimit}
-        saveFailed={saveFailed}
-        notice={showLibrary && notice ? notice.text : null}
-        // One that isn't about the document in front: Undo, for what expired (lib/useExpiring).
-        noticeAction={notice?.docKey === undefined ? notice?.action : undefined}
-        onDismissNotice={() => setNotice(null)}
-        plus={entitled.features}
-        sync={sync}
-        panel={panels.panel}
-        manuscript={panels.manuscript}
-        onManage={panels.manageFolders}
-        />
-      {/* main stays put so the outline rail does not scroll with the text. */}
-      {/* Under the library while it's open, so out of reach as well as out of sight. */}
-      {/* With a document beside, the writing has the left half of main, and
-          what keeps to the writing (its count, its outline, the reading bar)
-          is placed by that half: its middle, and the pane's width from the
-          screen's right edge. main is the window less its safe areas. */}
-      <main
-        className={`relative min-w-0 flex-1 ${beside.item ? 'flex' : ''} ${tabs.shown ? '[--nib-tabs:2.25rem] pointer-coarse:[--nib-tabs:2.75rem]' : ''}`}
-        inert={showLibrary}
-        style={beside.item ? ({ '--nib-centre': '75%', '--nib-beside': 'calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) / 2)' } as CSSProperties) : undefined}
-      >
-        {aloud.reading && <ReadingBar beside={beside.item !== undefined} {...aloud.bar} />}
-        {/* Both can be true at once and both are actionable, so they stack.
-            pointer-events sit on the children, or the gap between them would
-            swallow clicks meant for the text underneath. */}
-        <div className="pointer-events-none absolute top-3 right-3 z-10 flex flex-col items-end gap-2 max-sm:left-3">
-          {/* A touch screen has no ⌘K, and history, focus mode and duplicate
-              live only in the palette. Kept through focus mode, which has no
-              other way out without a keyboard. */}
-          <div className="flex items-center gap-1">
-            {sounds.button}
-            <button
-              onClick={() => setPalette('touch')}
-              className="nib-tap pointer-events-auto hidden cursor-pointer rounded-md px-2 py-1 text-[11px] text-faint hover:text-muted pointer-coarse:block"
-            >
-              Commands
-            </button>
-            {!focusMode && (
+          pointsPlus={entitled.pointsUntil}
+          market={nativeApp ? rewards.market : undefined}
+          onPlusChange={changePlus}
+          sync={sync}
+          openTo={settingsTo}
+          onFeedback={nativeApp ? () => setFeedbackOpen(true) : undefined}
+          />
+        {/* The two a sheet covers (components/Sheet holds them out of reach). No box of its own. */}
+        <div className="contents" data-under-sheets>
+        {/* Always mounted, over the text: `inert` keeps it out of the tab order
+            and off the pointer while a document has the window. */}
+        <Library
+          open={showLibrary}
+          onOpenSettings={openSettings}
+          stamps={keepsakes.library}
+          kind={kind}
+          onKindChange={changeKind}
+          query={query}
+          onQueryChange={setQuery}
+          searching={searching}
+          items={visible}
+          activeId={activeId}
+          onSelect={openFromLibrary}
+          onDelete={destroy}
+          onTogglePin={togglePin}
+          onNew={startNew}
+          onNewScreenplay={entitled.features || nativeApp ? () => startNew('page', { screenplay: true }) : undefined}
+          screenplayPlus={!entitled.features}
+          onUseTemplate={(id) => void writeFromTemplate(id)}
+          sort={shownSort}
+          onSortChange={changeSort}
+          trash={trash}
+          onViewTrash={setViewingTrash}
+          place={place}
+          onPlaceChange={setPlace}
+          library={library}
+          archived={archived.length}
+          templates={templates.length}
+          all={[...everything, ...setAside]}
+          run={(action) => void guarded(action)}
+          onExport={exportMany}
+          unlimited={unlimited}
+          onLimit={atLimit}
+          saveFailed={saveFailed}
+          notice={showLibrary && notice ? notice.text : null}
+          // One that isn't about the document in front: Undo, for what expired (lib/useExpiring).
+          noticeAction={notice?.docKey === undefined ? notice?.action : undefined}
+          noticeSign={notice?.coins ? <Coin size={13} /> : undefined}
+          onDismissNotice={() => setNotice(null)}
+          plus={entitled.features}
+          sync={sync}
+          panel={panels.panel}
+          manuscript={panels.manuscript}
+          onManage={panels.manageFolders}
+          />
+        {/* main stays put so the outline rail does not scroll with the text. */}
+        {/* Under the library while it's open, so out of reach as well as out of sight. */}
+        {/* With a document beside, the writing has the left half of main, and
+            what keeps to the writing (its count, its outline, the reading bar)
+            is placed by that half: its middle, and the pane's width from the
+            screen's right edge. main is the window less its safe areas. */}
+        <main
+          className={`relative min-w-0 flex-1 ${beside.item ? 'flex' : ''} ${tabs.shown ? '[--nib-tabs:2.25rem] pointer-coarse:[--nib-tabs:2.75rem]' : ''}`}
+          inert={showLibrary}
+          style={beside.item ? ({ '--nib-centre': '75%', '--nib-beside': 'calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) / 2)' } as CSSProperties) : undefined}
+        >
+          {aloud.reading && <ReadingBar beside={beside.item !== undefined} {...aloud.bar} />}
+          {/* Both can be true at once and both are actionable, so they stack.
+              pointer-events sit on the children, or the gap between them would
+              swallow clicks meant for the text underneath. */}
+          <div className="pointer-events-none absolute top-3 right-3 z-10 flex flex-col items-end gap-2 max-sm:left-3">
+            {/* A touch screen has no ⌘K, and history, focus mode and duplicate
+                live only in the palette. Kept through focus mode, which has no
+                other way out without a keyboard. */}
+            <div className="flex items-center gap-1">
+              {sounds.button}
               <button
-                aria-label="Settings"
-                data-plus-landing
-                onClick={openSettings}
-                className="nib-tap nib-gear pointer-events-auto flex size-8 cursor-pointer items-center justify-center rounded-md text-faint hover:text-muted"
+                onClick={() => setPalette('touch')}
+                className="nib-tap pointer-events-auto hidden cursor-pointer rounded-md px-2 py-1 text-[11px] text-faint hover:text-muted pointer-coarse:block"
               >
-                <Gear />
+                Commands
               </button>
-            )}
-          </div>
-          {/* The library's footer carries this warning, but writing with it
-              put away is exactly when a writer is least likely to look
-              at it — and a persistent storage failure would otherwise go
-              unannounced for the whole session. */}
-          {saveFailed && !showLibrary && <Banner text={CANT_SAVE} />}
-          {notice !== null && !showLibrary && (
-            // Keyed by its words: a new notice in place of another arrives too.
-            <Banner
-              key={notice.text}
-              text={notice.text}
-              actions={[
-                ...(notice.action && (notice.docKey === undefined || notice.docKey === doc.key)
-                  ? [
-                      {
-                        label: notice.action.label,
-                        run: () => {
-                          notice.action!.run()
-                          setNotice(null)
-                        },
-                      },
-                    ]
-                  : []),
-                { label: 'Dismiss', run: () => setNotice(null) },
-              ]}
-            />
-          )}
-          {activeTrashed && (
-            <Banner
-              // Its expiry date came (lib/expiry), here or on another device: put back, it comes without it.
-              text={dueOn(trash, localDay(Date.now())).some((item) => item.id === activeId) ? 'This expired and is in the trash.' : 'This was moved to the trash.'}
-              actions={[
-                { label: 'Restore', run: () => void restoreTrashed() },
-                { label: 'Leave it there', run: () => void leaveTrashed() },
-              ]}
-            />
-          )}
-          {/* Scoped to its document by holding an id rather than a flag, so it
-              cannot mis-target after an async write resolves. It stays until
-              acted on: the overwritten copy lives only in version history,
-              which the export file does not carry. */}
-          {sharedLocked !== null && sharedLocked === activeId && (
-            <Banner
-              text="Locked. Its shared draft is still online, as it was shared."
-              actions={[
-                { label: 'Stop sharing', run: () => void sharing.stopLocked(sharedLocked) },
-                { label: 'Leave it online', run: () => setSharedLocked(null) },
-              ]}
-            />
-          )}
-          {conflict !== null && conflict === activeId && (
-            <Banner
-              text="Also edited elsewhere. Yours is what’s saved."
-              actions={[
-                { label: 'Keep mine', run: () => setConflict(null) },
-                { label: 'See the other version', run: showOtherVersion },
-              ]}
-            />
-          )}
-        </div>
-        <div className="nib-chrome" data-hidden={showLibrary || focusMode}>
-          <BackToLibrary kind={kind} folder={activeItem && filingOf(activeItem).folder} look={activeItem ? lookOf(library, filingOf(activeItem).folder ?? '') : undefined} onShow={() => setLibraryOpen(true)}>
-            {!focusMode && keepsakes.buttons}
-          </BackToLibrary>
-        </div>
-        {tabs.strip}
-        {/* data-scroll is the seam the outline rail uses to track position. It
-            starts below the row of ••• and Commands, and below the tabs when
-            there are two (--nib-tabs), so text scrolls away under the row
-            rather than behind them. On iPhone and iPad it runs
-            on under the keyboard and the formatting bar, as text does on iOS,
-            with room at the end for its last line to clear them
-            (`--nib-covered`, editor/FormatBar). And half a screen more: with
-            the last line pinned to the bottom, every line deleted there made
-            the whole text jump down to fill the space. The column is as tall
-            as what it holds (self-start), or that room would sit inside the
-            scroller's own height with the text running out past it. */}
-        <div data-scroll className="mt-[calc(2.75rem+var(--nib-tabs,0px))] flex h-[calc(100%-2.75rem-var(--nib-tabs,0px))] min-w-0 flex-1 justify-center overflow-y-auto px-8">
-          <div className="w-full max-w-[var(--nib-column,680px)] self-start pt-[70px] pb-[calc(50dvh+var(--nib-covered,0px))]">
-            {activeItem?.stamps?.length && !focusMode && sealedOpen !== activeId ? <WritingStamps stamps={activeItem.stamps} onOpen={keepsakes.lookAt} /> : null}
-            {sealedOpen !== null && sealedOpen === activeId ? (
-              <div className="mt-[18vh] flex flex-col items-center gap-3 text-center">
-                <p className="text-[13px] text-muted">This is locked in the vault.</p>
+              {!focusMode && (
                 <button
-                  onClick={() => setVaultAsk({ mode: 'open', then: 'open' })}
-                  className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper"
+                  aria-label="Settings"
+                  data-plus-landing
+                  onClick={openSettings}
+                  className="nib-tap nib-gear pointer-events-auto flex size-8 cursor-pointer items-center justify-center rounded-md text-faint hover:text-muted"
                 >
-                  Open the vault
+                  <Gear />
                 </button>
-              </div>
-            ) : (
-              <Editor
-                key={doc.key}
-                docKey={doc.key}
-                keptAs={session.keptAs}
-                kind={kind}
-                screenplay={activeItem ? isScreenplay(activeItem) : session.draftScreenplay}
-                initialBody={doc.body}
-                item={activeItem}
-                readOnly={activeItem?.readOnly === true}
-                focus={focusMode}
-                onChange={handleChange}
-                onBlur={flush}
-                onNotice={(text, action) => setNotice({ text, action, docKey: doc.key })}
-                goal={dailyGoal}
-                goals={goals}
-                onEditor={(next) => {
-                  editorRef.current = next
-                  if (next && findingAt.current) {
-                    openFind(next, findingAt.current)
-                    findingAt.current = null
-                  }
-                  if (!next || !arriving.current) return
-                  goToBlock(next, arriving.current)
-                  arriving.current = null
-                }}
-                startTyping={startTyping}
-                styleCheck={nativeApp && activeId !== null && checking(activeId) && (entitled.features ? 'underline' : 'count')}
-                onOpenLink={followLink}
+              )}
+            </div>
+            {/* The library's footer carries this warning, but writing with it
+                put away is exactly when a writer is least likely to look
+                at it — and a persistent storage failure would otherwise go
+                unannounced for the whole session. */}
+            {saveFailed && !showLibrary && <Banner text={CANT_SAVE} />}
+            {notice !== null && !showLibrary && (
+              // Keyed by its words: a new notice in place of another arrives too.
+              <Banner
+                key={notice.text}
+                text={notice.text}
+                sign={notice.coins ? <Coin size={13} /> : undefined}
+                actions={[
+                  ...(notice.action && (notice.docKey === undefined || notice.docKey === doc.key)
+                    ? [
+                        {
+                          label: notice.action.label,
+                          run: () => {
+                            notice.action!.run()
+                            setNotice(null)
+                          },
+                        },
+                      ]
+                    : []),
+                  { label: 'Dismiss', run: () => setNotice(null) },
+                ]}
               />
             )}
-            {reminder.row}
-            {expiry.row}
-            {activeId && !focusMode && look.linkedFrom && <LinkedFrom key={`linked-from-${activeId}`} id={activeId} items={everything} onOpen={(id) => void select(id)} />}
+            {activeTrashed && (
+              <Banner
+                // Its expiry date came (lib/expiry), here or on another device: put back, it comes without it.
+                text={dueOn(trash, localDay(Date.now())).some((item) => item.id === activeId) ? 'This expired and is in the trash.' : 'This was moved to the trash.'}
+                actions={[
+                  { label: 'Restore', run: () => void restoreTrashed() },
+                  { label: 'Leave it there', run: () => void leaveTrashed() },
+                ]}
+              />
+            )}
+            {/* Scoped to its document by holding an id rather than a flag, so it
+                cannot mis-target after an async write resolves. It stays until
+                acted on: the overwritten copy lives only in version history,
+                which the export file does not carry. */}
+            {sharedLocked !== null && sharedLocked === activeId && (
+              <Banner
+                text="Locked. Its shared draft is still online, as it was shared."
+                actions={[
+                  { label: 'Stop sharing', run: () => void sharing.stopLocked(sharedLocked) },
+                  { label: 'Leave it online', run: () => setSharedLocked(null) },
+                ]}
+              />
+            )}
+            {conflict !== null && conflict === activeId && (
+              <Banner
+                text="Also edited elsewhere. Yours is what’s saved."
+                actions={[
+                  { label: 'Keep mine', run: () => setConflict(null) },
+                  { label: 'See the other version', run: showOtherVersion },
+                ]}
+              />
+            )}
           </div>
+          <div className="nib-chrome" data-hidden={showLibrary || focusMode}>
+            <BackToLibrary kind={kind} folder={activeItem && filingOf(activeItem).folder} look={activeItem ? lookOf(library, filingOf(activeItem).folder ?? '') : undefined} onShow={() => setLibraryOpen(true)}>
+              {!focusMode && keepsakes.buttons}
+            </BackToLibrary>
+          </div>
+          {tabs.strip}
+          {/* data-scroll is the seam the outline rail uses to track position. It
+              starts below the row of ••• and Commands, and below the tabs when
+              there are two (--nib-tabs), so text scrolls away under the row
+              rather than behind them. On iPhone and iPad it runs
+              on under the keyboard and the formatting bar, as text does on iOS,
+              with room at the end for its last line to clear them
+              (`--nib-covered`, editor/FormatBar). And half a screen more: with
+              the last line pinned to the bottom, every line deleted there made
+              the whole text jump down to fill the space. The column is as tall
+              as what it holds (self-start), or that room would sit inside the
+              scroller's own height with the text running out past it. */}
+          <div data-scroll className="mt-[calc(2.75rem+var(--nib-tabs,0px))] flex h-[calc(100%-2.75rem-var(--nib-tabs,0px))] min-w-0 flex-1 justify-center overflow-y-auto px-8">
+            <div className="w-full max-w-[var(--nib-column,680px)] self-start pt-[70px] pb-[calc(50dvh+var(--nib-covered,0px))]">
+              {activeItem?.stamps?.length && !focusMode && sealedOpen !== activeId ? <WritingStamps stamps={activeItem.stamps} onOpen={keepsakes.lookAt} /> : null}
+              {sealedOpen !== null && sealedOpen === activeId ? (
+                <div className="mt-[18vh] flex flex-col items-center gap-3 text-center">
+                  <p className="text-[13px] text-muted">This is locked in the vault.</p>
+                  <button
+                    onClick={() => setVaultAsk({ mode: 'open', then: 'open' })}
+                    className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper"
+                  >
+                    Open the vault
+                  </button>
+                </div>
+              ) : (
+                <Editor
+                  key={doc.key}
+                  docKey={doc.key}
+                  keptAs={session.keptAs}
+                  kind={kind}
+                  screenplay={activeItem ? isScreenplay(activeItem) : session.draftScreenplay}
+                  initialBody={doc.body}
+                  item={activeItem}
+                  readOnly={activeItem?.readOnly === true}
+                  focus={focusMode}
+                  onChange={handleChange}
+                  onBlur={flush}
+                  onNotice={(text, action) => setNotice({ text, action, docKey: doc.key })}
+                  goal={dailyGoal}
+                  goals={goals}
+                  onEditor={(next) => {
+                    editorRef.current = next
+                    shownKey.current = next ? doc.key : null
+                    if (next && findingAt.current) {
+                      openFind(next, findingAt.current)
+                      findingAt.current = null
+                    }
+                    if (!next || !arriving.current) return
+                    goToBlock(next, arriving.current)
+                    arriving.current = null
+                  }}
+                  startTyping={startTyping}
+                  styleCheck={nativeApp && activeId !== null && checking(activeId) && (entitled.features ? 'underline' : 'count')}
+                  onOpenLink={followLink}
+                />
+              )}
+              {reminder.row}
+              {expiry.row}
+              {activeId && !focusMode && look.linkedFrom && <LinkedFrom key={`linked-from-${activeId}`} id={activeId} items={everything} onOpen={(id) => void select(id)} />}
+            </div>
+          </div>
+          {beside.pane}
+        </main>
         </div>
-        {beside.pane}
-      </main>
       </div>
-    </div>
+    </Stars>
   )
 }
 

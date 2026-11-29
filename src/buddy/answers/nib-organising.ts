@@ -23,7 +23,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'Which folder does a new note land in?',
     also: ['default folder', 'which folder my writing goes in', 'file everything in one folder'],
-    a: 'Whatever the library is showing when you make it. With a folder showing, it goes into that folder; with a category showing, it’s given that category; with All showing, it goes in no folder.\n\nWith Nib Plus, you can choose a folder for what you write while no folder is showing: Settings → Customize → When Nib opens, then New notes and pages go in.',
+    a: 'Whatever the library is showing when you make it. With a folder showing, it goes into that folder; with a category showing, it’s given that category; with All showing, it goes in no folder.\n\nWith Nib Plus, you can choose a folder for what you write while no folder is showing: Settings → Writing → When Nib opens, then New notes and pages go in.',
     see: ['nib-folder-template', 'nib-start'],
   },
   {
@@ -477,7 +477,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'Can Nib open where I left off?',
     also: ['open Nib on pages', 'open Nib showing a folder', 'where Nib opens'],
-    a: 'Yes, with Nib Plus. In Settings → Customize, under When Nib opens, pick Notes, Pages or Where I left off; under Showing, a folder to open on, or Everything. It’s kept on this device.',
+    a: 'Yes, with Nib Plus. In Settings → Writing, under When Nib opens, pick Notes, Pages or Where I left off; under Showing, a folder to open on, or Everything. It’s kept on this device.',
     see: ['nib-new-lands'],
   },
 

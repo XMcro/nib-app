@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import type { Node } from '@tiptap/pm/model'
 import { type Editor, useEditorState } from '@tiptap/react'
+import { deviceKind, touchApp } from '../lib/platform'
 import { scrollerOf } from './scroller'
 
-type Entry = { level: number; text: string; pos: number }
+type Entry = { level: number; text: string }
 
 /**
  * Read straight from the rendered document rather than resolving stored
@@ -15,16 +17,27 @@ function headingElements(editor: Editor): HTMLElement[] {
   )
 }
 
+/** Each heading that has words, in order, with where it is. */
+function headingsOf(doc: Node, each: (node: Node, pos: number) => void) {
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'heading' && node.textContent.trim()) each(node, pos)
+    return !node.isTextblock
+  })
+}
+
 export function OutlineRail({ editor }: { editor: Editor }) {
+  // An iPhone's gutter beside the text is never wide enough for the rail (the
+  // container query below hides it), so there it isn't made at all.
+  return touchApp && deviceKind() === 'iphone' ? null : <Rail editor={editor} />
+}
+
+function Rail({ editor }: { editor: Editor }) {
+  // Only what's shown: with where each heading is, a key above them all made every entry anew.
   const headings = useEditorState({
     editor,
     selector: ({ editor }) => {
       const found: Entry[] = []
-      editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'heading' && node.textContent.trim()) {
-          found.push({ level: node.attrs.level as number, text: node.textContent, pos })
-        }
-      })
+      headingsOf(editor.state.doc, (node) => found.push({ level: node.attrs.level as number, text: node.textContent }))
       return found
     },
   })
@@ -35,7 +48,10 @@ export function OutlineRail({ editor }: { editor: Editor }) {
     const scroller = scrollerOf(editor)
     if (!scroller) return
 
+    // Once a frame at most, when the page is laid out anyway, however many scroll events come in it.
+    let frame = 0
     function update() {
+      frame = 0
       const threshold = scroller!.getBoundingClientRect().top + 24
       let index = 0
       headingElements(editor).forEach((el, i) => {
@@ -44,12 +60,16 @@ export function OutlineRail({ editor }: { editor: Editor }) {
       })
       setActiveIndex(index)
     }
+    const later = () => void (frame ||= requestAnimationFrame(update))
 
-    update()
-    scroller.addEventListener('scroll', update, { passive: true })
-    return () => scroller.removeEventListener('scroll', update)
+    later()
+    scroller.addEventListener('scroll', later, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      scroller.removeEventListener('scroll', later)
+    }
     // `headings` is a dependency so adding or renaming one re-runs update()
-    // immediately, rather than leaving the rail stale until the next scroll.
+    // a frame on, rather than leaving the rail stale until the next scroll.
   }, [editor, headings])
 
   if (!headings?.length) return null
@@ -65,9 +85,16 @@ export function OutlineRail({ editor }: { editor: Editor }) {
       <div className="nib-rail flex flex-col @max-[96px]:hidden gap-[10px] border-l border-line pl-[11px] opacity-0 transition-opacity duration-[180ms] group-focus-within:opacity-100 group-hover:opacity-100">
         {headings.map((heading, index) => (
           <button
-            key={heading.pos}
+            key={index}
             onClick={() => {
-              editor.chain().focus().setTextSelection(heading.pos + 1).run()
+              // Where the heading is now, read as it's chosen: the entries don't keep it.
+              let pos = -1
+              let seen = 0
+              headingsOf(editor.state.doc, (_, at) => {
+                if (seen++ === index) pos = at
+              })
+              if (pos < 0) return
+              editor.chain().focus().setTextSelection(pos + 1).run()
               // ProseMirror's own scrollIntoView scrolls minimally, which leaves
               // the heading pinned to the bottom edge with none of its section
               // visible. Put it at the top instead.

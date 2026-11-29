@@ -169,6 +169,15 @@ describe('a folder’s colour and icon', () => {
     expect(readFolderSettings().blog).toEqual({ at: 1, color: 'gold', icon: 'typewriter' })
   })
 
+  // An icon named for what every object has, from a backup made by hand or a
+  // device not the writer's, was taken for one of Nib's, and drawing it threw:
+  // every device opened on the error screen.
+  it('show as none when they’re named for what every object has', () => {
+    replaceFolderSettings({ novel: { at: 1, color: 'constructor', icon: 'constructor' }, blog: { at: 1, color: 'toString', icon: '__proto__' } })
+    expect(looks().Novel).toEqual({})
+    expect(looks().Blog).toEqual({})
+  })
+
   it('go with the folder when it’s renamed, and to the folders inside it', async () => {
     await db.items.bulkAdd(items)
     setOwn('Novel', { color: 'teal', icon: 'book' })

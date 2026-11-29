@@ -23,6 +23,12 @@ const LONGEST = 1000
 const MOST = 20_000
 let chemistry = 0
 
+/**
+ * No size larger than a page's text, and KaTeX's own 1,000 expansions, as
+ * lib/math bounds them: what a formula draws stays in its box (reader.css).
+ */
+const BOUNDS = { maxSize: 30, maxExpand: 1000 }
+
 /** Draws the formula `tex` into `into`. Until KaTeX is here, and if it can't be fetched or can't read it, its LaTeX is what shows. */
 export function drawFormula(tex: string, into: HTMLElement, block: boolean): void {
   into.textContent = tex
@@ -36,7 +42,7 @@ export function drawFormula(tex: string, into: HTMLElement, block: boolean): voi
     (katex) => {
       try {
         // No links, pictures or markup from a formula: KaTeX's own default, said here because the draft is a stranger's.
-        katex.render(tex, into, { output: 'mathml', displayMode: block, throwOnError: true, trust: false, macros: mathMLMacros() })
+        katex.render(tex, into, { output: 'mathml', displayMode: block, throwOnError: true, trust: false, macros: mathMLMacros(), ...BOUNDS })
         for (const padded of into.querySelectorAll(WIDENED)) padded.removeAttribute('width')
       } catch {
         into.textContent = tex

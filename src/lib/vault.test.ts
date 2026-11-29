@@ -75,7 +75,7 @@ describe('the vault', () => {
   // guessed against offline, and a short passcode falls in moments.
   it('wants a passcode of at least eight characters for a new vault', async () => {
     await expect(vault.openVault('seven77', [])).rejects.toThrow('At least 8 characters.')
-    await expect(vault.openVault('eight888', [])).resolves.toBeUndefined()
+    await expect(vault.openVault('eight888', [])).resolves.toEqual({ old: false })
   })
 
   // Digits alone, or a few characters over and over, are guessed against a

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { DOMSerializer } from '@tiptap/pm/model'
+import { DecorationSet } from '@tiptap/pm/view'
 import { nibExtensions } from '../extensions'
 import { toHtml } from '../../lib/documentExport'
 import { checks, DEBOUNCE_MS, reasonAt, styleCheck, styleCheckKey, suggestions, withRules } from './plugin'
@@ -93,6 +94,22 @@ describe('the style check plugin', () => {
     await settled(live)
     expect(checks.count - before).toBe(1)
     expect(flagged()).toEqual(['really'])
+  })
+
+  it('isn’t read through for each paragraph as a long page is drawn again, and draws the same', async () => {
+    const live = mount('<p>It was very quickly written.</p><p>Plain words here.</p>'.repeat(100))
+    live.registerPlugin(styleCheck(ALL))
+    await settled(live)
+    const drawn = flagged()
+    const forChild = vi.spyOn(DecorationSet.prototype, 'forChild')
+    live.view.dispatch(live.state.tr.insertText('x', 2))
+    const kept = styleCheckKey.getState(live.state)!.decorations
+    const given = styleCheckKey.get(live.state)!.props.decorations!.call(styleCheckKey.get(live.state)!, live.state)
+    expect(forChild.mock.contexts.filter((set) => set === kept || set === given)).toHaveLength(0)
+    forChild.mockRestore()
+    // Each paragraph given what ProseMirror's own reading of the set gives it.
+    live.state.doc.forEach((node, offset) => expect(given!.forChild(offset, node)).toEqual(kept.forChild(offset, node)))
+    expect(flagged()).toEqual(drawn)
   })
 
   it('runs again with new rules when one is switched off', async () => {

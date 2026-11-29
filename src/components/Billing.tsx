@@ -1,7 +1,11 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import badge from '../assets/plus-badge.png'
+import { motion } from '../lib/motion'
 import { nativeApp } from '../lib/platform'
 import { PRIVACY_URL, store, TERMS_URL, type Entitlement, type PlusProduct } from '../lib/plus'
 import { usePurchase } from '../lib/usePurchase'
+import { GROUPS } from './plusGroups'
+import { useOpenOut } from './useOpenOut'
 
 // Each a plain string: nibprivacy.com's Plus list is read from these (website/build_site.py).
 // Held back till it's in the browsers' stores (lib/clipperOut), and then after the inbox's line:
@@ -41,6 +45,7 @@ const FEATURES = [
   'The style check’s suggestions, underlined in your text',
   'A vault for chosen notes, with its own passcode',
   'Fourteen more themes: Gruvbox Dark, Gruvbox Light, Green Olive, Pastel Pink, Purple Green, Alien Pink, drcl, Nib Plus in its badge’s colours, and six of Nib’s own, Vellum, Sage, Lilac, Ember, Tide and Merlot',
+  'Twelve styles that change Nib’s shape rather than its colours, its corners, lines, lettering and texture: Notebook, Typewriter, Letterpress, Bold, Sketch, Soft, Glass, Blueprint, Deco, Scrapbook, Index card and Pixel',
   'Saved looks on all your devices: your fonts, colours and theme under a name, ready on each',
   'As many folders and categories as you like, past the three of each that are free',
   'A colour and an icon for each folder',
@@ -48,20 +53,30 @@ const FEATURES = [
   'As many templates as you like, past the one that’s free',
 ]
 
+export { FEATURES }
+
 const PERIOD = { month: 'Monthly', year: 'Yearly' } as const
 
+/**
+ * Settings → Nib Plus: the plan in a tile of Plus's own (index.css
+ * .nib-plus-night), and what Plus gives in six tiles beside it, each a picture
+ * and a group (GROUPS). Narrow, they come under the plan, two to a row, the
+ * first and last across it. A tile opens out into its group, over the page,
+ * as the Market's do (useOpenOut).
+ */
 export function Billing({
   entitlement,
   onEntitlement,
-  onBack,
   onOpenSync,
 }: {
   entitlement: Entitlement
   onEntitlement: (entitlement: Entitlement) => void
-  onBack: () => void
+  /** Not used: Settings' bar is the way back. */
+  onBack?: () => void
   onOpenSync: () => void
 }) {
   const { products, load, list, monthly, yearly, selected, saving, setChosen, busy, message, setMessage, run, subscribe, restore } = usePurchase(onEntitlement, nativeApp)
+  const trialDays = selected?.trialDays
 
   const manage = () =>
     run(async () => {
@@ -75,141 +90,225 @@ export function Billing({
       }
     })
 
-  const button =
-    'nib-tap w-full cursor-pointer rounded-md py-2 text-[12px] font-medium disabled:cursor-default disabled:opacity-50'
-  const quiet = 'nib-tap cursor-pointer text-[11px] text-muted hover:text-ink disabled:cursor-default'
+  // A tile opened out over the page: as big as the window onto Settings' page, wherever it's scrolled to, which stays put under it.
+  const root = useRef<HTMLDivElement>(null)
+  // Found as the tile opens: held still, it no longer scrolls to be found by.
+  const scroller = useRef<HTMLElement | null>(null)
+  const [scale] = useState(motion)
+  const [place, setPlace] = useState<CSSProperties | null>(null)
+  const view = () => {
+    const at = scroller.current
+    if (!at) return root.current?.getBoundingClientRect()
+    const { left, top } = at.getBoundingClientRect()
+    return new DOMRect(left, top, at.clientWidth, at.clientHeight)
+  }
+  const { panel, open, shut, panelRef, back } = useOpenOut<number>(scale, view)
+  const fit = () => {
+    const to = view()
+    const from = root.current?.getBoundingClientRect()
+    if (to && from) setPlace({ top: to.top - from.top, left: to.left - from.left, width: to.width, height: to.height })
+  }
+  function openGroup(i: number, tile: HTMLElement) {
+    scroller.current = scrollerOf(root.current)
+    fit()
+    open(i, tile)
+  }
+  useEffect(() => {
+    const at = scroller.current
+    if (panel === null || !at) return
+    const was = at.style.overflow
+    at.style.overflow = 'hidden'
+    // Fitted again as the window changes: an iPad turned, a Mac's window made bigger.
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null
+    watch?.observe(at)
+    return () => {
+      watch?.disconnect()
+      at.style.overflow = was
+    }
+    // `fit` reads only refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panel])
+  const group = panel === null ? null : GROUPS[panel]
+
+  const link = 'nib-tap cursor-pointer text-muted underline-offset-2 hover:text-ink hover:underline disabled:cursor-default'
+  const pair = 'nib-tap h-10 min-w-0 flex-auto cursor-pointer rounded-[11px] px-3 text-[13.5px] font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-60'
+  const plans = !nativeApp || entitlement.active || !Array.isArray(products) || list.length === 0 ? null : [yearly, monthly].filter((product) => product !== undefined)
+
+  // What the tile says under its name: where things stand with the App Store.
+  const said = !nativeApp
+    ? 'Nib Plus is sold in the Nib app for iPhone, iPad and Mac.'
+    : entitlement.active
+      ? describePlan(entitlement, list)
+      : products === 'loading'
+        ? 'Checking the App Store…'
+        : products === 'unreachable'
+          ? 'Couldn’t reach the App Store.'
+          : list.length === 0
+            ? 'Nib Plus isn’t available yet.'
+            : trialDays
+              ? `Free for ${trialDays} days, then pick a plan.`
+              : 'Every tool Nib has, on every device.'
 
   return (
-    <div>
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className={quiet}>
-          ← Back
-        </button>
-        <span className="text-[11px] text-faint">Billing</span>
-      </div>
-
-      <div className="mt-3 flex items-center gap-2.5">
-        <img src={badge} alt="" className="size-9" />
+    <div ref={root} className="relative @container">
+      <div inert={panel !== null ? true : undefined} className="grid gap-3.5 @min-[600px]:grid-cols-[300px_1fr] @min-[600px]:items-start @min-[600px]:gap-4">
         <div>
-          <div className="text-[13px] font-medium">Nib Plus</div>
-          <div className="text-[11px] text-muted">
-            {entitlement.active ? 'Active on this Apple Account' : 'Sync and backup for your writing'}
-          </div>
-        </div>
-      </div>
-
-      <ul className="mt-3 flex flex-col gap-[3px] text-[11px] leading-[1.4] text-muted">
-        {FEATURES.map((feature) => (
-          <li key={feature}>{feature}</li>
-        ))}
-      </ul>
-
-      <div className="mt-3">
-        {!nativeApp ? (
-          <p className="text-[11px] leading-[1.5] text-muted">
-            Nib Plus is sold in the Nib app for iPhone, iPad and Mac.
-          </p>
-        ) : entitlement.active ? (
-          <>
-            <p className="text-[11px] leading-[1.5] text-muted">
-              {describePlan(entitlement, list)}
-            </p>
-            <button onClick={onOpenSync} className={`${button} mt-2 bg-ink text-paper`}>
-              Sync settings
-            </button>
-            <button
-              onClick={manage}
-              disabled={busy}
-              className={`${button} mt-1.5 border border-line hover:bg-item-hover`}
-            >
-              Manage subscription
-            </button>
-          </>
-        ) : products === 'loading' ? (
-          <p className="text-[11px] text-muted">Checking the App Store…</p>
-        ) : products === 'unreachable' ? (
-          <p className="text-[11px] leading-[1.5] text-muted">
-            Couldn’t reach the App Store.{' '}
-            <button onClick={load} className={quiet}>
-              Try again
-            </button>
-          </p>
-        ) : list.length === 0 ? (
-          <p className="text-[11px] text-muted">Nib Plus isn’t available yet.</p>
-        ) : (
-          <>
-            <div role="radiogroup" aria-label="Plan" className="flex flex-col gap-1.5">
-              {[yearly, monthly].filter((product) => product !== undefined).map((product) => {
-                const active = product.id === selected?.id
-                return (
-                  <button
-                    key={product.id}
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setChosen(product.id)}
-                    className={`nib-tap flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left ${
-                      active ? 'border-accent bg-item-active' : 'border-line hover:bg-item-hover'
-                    }`}
-                  >
-                    <span className="flex flex-col">
-                      <span className="text-[12px] font-medium">{PERIOD[product.period]}</span>
-                      {(product.trialDays || (product.period === 'year' && saving > 0)) && (
-                        <span className="text-[10.5px] text-muted">
-                          {[
-                            product.trialDays && `${product.trialDays} days free`,
-                            product.period === 'year' && saving > 0 && `Save ${saving}%`,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </span>
-                      )}
-                    </span>
-                    <span className="shrink-0 text-right text-[12px]">
-                      {product.displayPrice}
-                      <span className="text-[11px] text-muted"> / {product.period}</span>
-                    </span>
-                  </button>
-                )
-              })}
+          <div className="nib-plus-night grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 rounded-[20px] p-4">
+            <img src={badge} alt="" className="size-14 rounded-[13px] shadow-[0_10px_28px_rgba(128,151,252,0.4)]" />
+            <div>
+              {/* Settings' heading already says it, for a screen reader. */}
+              <div aria-hidden="true" className="text-[21px] leading-tight font-semibold tracking-[-0.02em]">
+                {entitlement.active && nativeApp ? 'Nib Plus is on' : 'Nib Plus'}
+              </div>
+              <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[#a9abbb]">
+                {said}
+                {products === 'unreachable' && nativeApp && !entitlement.active && (
+                  <>
+                    {' '}
+                    <button onClick={load} className="nib-tap cursor-pointer text-white underline underline-offset-2">
+                      Try again
+                    </button>
+                  </>
+                )}
+              </p>
             </div>
-            <button
-              onClick={subscribe}
-              disabled={busy || !selected}
-              className={`${button} mt-2.5 bg-ink text-paper`}
-            >
-              {selected?.trialDays ? `Start ${selected.trialDays}-day free trial` : 'Subscribe'}
-            </button>
-            <p className="mt-2 text-[10.5px] leading-[1.5] text-muted">
-              {selected?.trialDays
-                ? `Free for ${selected.trialDays} days, then ${selected.displayPrice} a ${selected.period}. `
-                : ''}
-              Renews automatically until you cancel. Cancel any time in your App Store
-              account settings, at least a day before it renews.{' '}
-              <a href={TERMS_URL} target="_blank" rel="noreferrer" className="underline">
+
+            {plans && (
+              <>
+                <div role="radiogroup" aria-label="Plan" className="col-span-2 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-white/8 p-[3px]">
+                  {plans.map((product) => {
+                    const year = product.period === 'year'
+                    const note = year ? (saving > 0 ? `Save ${saving}%` : 'Billed once a year') : 'Cancel any time'
+                    const active = product.id === selected?.id
+                    return (
+                      <button
+                        key={product.id}
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={`${PERIOD[product.period]}, ${product.displayPrice} a ${product.period}, ${note}`}
+                        onClick={() => setChosen(product.id)}
+                        className={`nib-tap cursor-pointer rounded-[9px] px-1.5 py-[7px] text-[12.5px] leading-[1.25] transition-[background-color,box-shadow] duration-150 ${
+                          active ? 'bg-white/14 text-white shadow-[0_0_0_1px_rgba(128,151,252,0.6)]' : 'text-[#c9cbe0] hover:bg-white/6'
+                        }`}
+                      >
+                        <b className="block text-[14px] font-semibold text-white">
+                          {product.displayPrice} a {product.period}
+                        </b>
+                        {note}
+                      </button>
+                    )
+                  })}
+                </div>
+                <button
+                  onClick={subscribe}
+                  disabled={busy || !selected}
+                  className="nib-tap col-span-2 h-[50px] cursor-pointer rounded-[14px] bg-white text-[16px] font-semibold text-[#18181c] shadow-[0_8px_24px_rgba(128,151,252,0.35)] disabled:cursor-default disabled:opacity-60"
+                >
+                  {trialDays ? `Try it free for ${trialDays} days` : 'Get Nib Plus'}
+                </button>
+                {selected && (
+                  <p className="col-span-2 text-center text-[11.5px] leading-[1.45] text-[#9a9cab]">
+                    {trialDays ? `Free for ${trialDays} days, then ${selected.displayPrice} a ${selected.period}. ` : `${selected.displayPrice} a ${selected.period}. `}
+                    Renews automatically until you cancel, at least a day before it renews, in your App Store account settings.
+                  </p>
+                )}
+              </>
+            )}
+
+            {nativeApp && entitlement.active && (
+              <div className="col-span-2 flex gap-2">
+                <button onClick={onOpenSync} className={`${pair} bg-white text-[#18181c]`}>
+                  Sync settings
+                </button>
+                <button onClick={manage} disabled={busy} className={`${pair} bg-white/12 text-white`}>
+                  Manage subscription
+                </button>
+              </div>
+            )}
+
+            {message && (
+              <p role="status" className="col-span-2 text-center text-[12.5px] leading-[1.5] text-white">
+                {message}
+              </p>
+            )}
+          </div>
+
+          {nativeApp && (
+            <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12px]">
+              <button onClick={restore} disabled={busy} className={link}>
+                Restore purchases
+              </button>
+              <a href={TERMS_URL} target="_blank" rel="noreferrer" className={link}>
                 Terms of Use
-              </a>{' '}
-              ·{' '}
-              <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="underline">
+              </a>
+              <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className={link}>
                 Privacy Policy
               </a>
-            </p>
-          </>
-        )}
+            </div>
+          )}
+        </div>
+
+        <ul aria-label="What Nib Plus gives" className="grid grid-cols-2 gap-2.5 @min-[600px]:gap-3">
+          {GROUPS.map(({ name, line, Picture }, i) => {
+            // Narrow, the first and last go across the row, the picture beside the words.
+            const across = i === 0 || i === GROUPS.length - 1
+            return (
+              <li key={name} className={across ? '@max-[599px]:col-span-2' : ''}>
+                <button
+                  aria-label={`${name}, ${line}`}
+                  onClick={(event) => openGroup(i, event.currentTarget)}
+                  className={`nib-tap flex h-full min-h-[156px] w-full cursor-pointer flex-col gap-0.5 rounded-[18px] border border-line bg-ink/[0.035] px-3 pt-3 pb-[11px] text-left transition-colors duration-150 hover:bg-ink/[0.06] ${
+                    across ? '@max-[599px]:grid @max-[599px]:min-h-0 @max-[599px]:grid-cols-[150px_minmax(0,1fr)] @max-[599px]:items-center @max-[599px]:gap-x-3 @max-[599px]:py-3' : ''
+                  }`}
+                >
+                  <Picture className={`mx-auto mb-2 h-[74px] w-[140px] max-w-full shrink-0 ${across ? '@max-[599px]:mb-0' : ''}`} />
+                  <span>
+                    <span className="block text-[14px] font-semibold">{name}</span>
+                    <span className="block text-[12px] leading-[1.35] text-muted">{line}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       </div>
 
-      {message && (
-        <p role="status" className="mt-2 text-[11px] leading-[1.5] text-ink">
-          {message}
-        </p>
-      )}
-
-      {nativeApp && (
-        <button onClick={restore} disabled={busy} className={`${quiet} mt-3`}>
-          Restore purchases
-        </button>
+      {group && (
+        <div ref={panelRef} role="region" aria-label={group.name} tabIndex={-1} className="absolute z-10 flex origin-top-left flex-col bg-paper outline-none" style={place ?? { inset: 0 }}>
+          <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+            <button ref={back} aria-label="Back" onClick={shut} className="nib-tap grid size-8 cursor-pointer place-items-center rounded-full bg-item-hover text-[18px] leading-none">
+              ‹
+            </button>
+            <span className="flex-1 text-[15px] font-semibold">{group.name}</span>
+          </div>
+          <div className="nib-panel-in min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-8">
+            <div className="mx-auto max-w-[560px]">
+              <div className="grid h-[132px] place-items-center rounded-2xl border border-line bg-ink/[0.035]">
+                <group.Picture className="h-[100px] w-[190px] max-w-full" />
+              </div>
+              <ul className="mt-2">
+                {group.items.map(({ name, line }) => (
+                  <li key={name} className="border-t border-line py-3 first:border-t-0">
+                    <div className="text-[14.5px] font-semibold">{name}</div>
+                    <div className="mt-0.5 text-[13px] leading-[1.45] text-muted">{line}</div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   )
+}
+
+/** The nearest box round `element` that scrolls: Settings' page. */
+function scrollerOf(element: HTMLElement | null): HTMLElement | null {
+  for (let at = element?.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at)
+    if (overflowY === 'auto' || overflowY === 'scroll') return at
+  }
+  return null
 }
 
 function describePlan(entitlement: Entitlement, products: PlusProduct[]): string {

@@ -154,6 +154,25 @@ describe('the reader page', () => {
     expect(mail.pathname).toBe('support@nibprivacy.com')
     expect(mail.searchParams.get('body')).toContain(link.href)
   })
+
+  // A stranger's formula's sizes were as large as it said, and what it drew
+  // could hang anywhere: over the page's own words and links, a block of
+  // paper's colour with words of its own on it.
+  it('draws a formula only inside its own box, and nothing in it wider than a page', async () => {
+    const formula = (tex: string) => ({ type: 'paragraph', content: [{ type: 'text', text: 'Some words before it, ' }, { type: 'mathInline', content: [{ type: 'text', text: tex }] }] })
+    const { root } = await shared({ draft: { type: 'doc', content: [...body.content, formula('\\raisebox{3em}{\\rule{4em}{2em}}'), formula('\\rule{200em}{1em}')] } })
+    await expect.poll(() => root.querySelectorAll('math').length, { timeout: 10_000 }).toBe(2)
+    const [raised, wide] = root.querySelectorAll<HTMLElement>('span.math')
+    const box = raised.getBoundingClientRect()
+    const rule = raised.querySelector('mspace[mathbackground]')!.getBoundingClientRect()
+    const [x, y] = [rule.left + rule.width / 2, rule.top + rule.height / 2]
+    // Laid out above the formula, over the words before it.
+    expect(y).toBeLessThan(box.top)
+    expect(y).toBeGreaterThan(0)
+    expect(raised.contains(document.elementFromPoint(x, y))).toBe(false)
+    const em = parseFloat(getComputedStyle(wide.querySelector('math')!).fontSize)
+    expect(wide.querySelector('mspace[mathbackground]')!.getBoundingClientRect().width / em).toBeLessThanOrEqual(30)
+  })
 })
 
 describe('a draft whose openings are counted', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ANSWERS, PROMPTS } from './answers'
-import { ask, know, related, stem, TOPICS, wordsOf, type Answer } from './search'
+import { ANSWERS, PROMPTS, SECTIONS } from './answers'
+import { ask, know, nearTopics, related, stem, TOPICS, wordsOf, type Answer } from './search'
 
 const knowledge = know(ANSWERS)
 const first = (question: string) => ask(knowledge, question)[0]?.id
@@ -36,7 +36,9 @@ describe('asking', () => {
     expect(first('I have writer’s block')).toBe('unstuck-blocked')
     expect(first('rename a character in every chapter of my book')).toBe('nib-book-find')
     expect(first('haiku')).toBe('poetry-haiku')
-    expect(first('send my novel to an agent')).toBe('nib-manuscript-format')
+    // Since Getting published (2026-11-25), a question about agents finds them; Nib's own way to send pages is found by what it is.
+    expect(first('send my novel to an agent')).toMatch(/^pub-agent-/)
+    expect(first('standard manuscript format')).toBe('nib-manuscript-format')
     // Everyday ones, as they'd be typed.
     expect(first('how do i make a new folder')).toBe('nib-folder-new')
     expect(first('export to word')).toBe('nib-export-word')
@@ -178,5 +180,56 @@ describe('what the buddy knows', () => {
   it('is written as Nib writes: curly apostrophes and quotes, no straight ones', () => {
     for (const answer of ANSWERS) for (const text of [answer.q, answer.a, ...(answer.also ?? [])]) expect(text, answer.id).not.toMatch(/['"]/)
     for (const prompt of PROMPTS) expect(prompt).not.toMatch(/['"]/)
+  })
+
+  // Asked 2026-11-24: its topics looked through in the parts they're filed in.
+  it('has every answer of a topic in parts in one of them, once, and none elsewhere', () => {
+    for (const topic of new Set(SECTIONS.map((section) => section.topic))) {
+      const filed = SECTIONS.filter((section) => section.topic === topic).flatMap((section) => section.ids)
+      expect(new Set(filed).size, topic).toBe(filed.length)
+      expect([...filed].sort(), topic).toEqual(ANSWERS.filter((answer) => answer.topic === topic).map((answer) => answer.id).sort())
+    }
+    expect(SECTIONS.some((section) => section.topic === 'usage')).toBe(false)
+  })
+
+  // Asked 2026-11-24: Inkwell as a conversation, and so talked to as well as asked.
+  it('answers small talk said as a whole, however it’s put, and only then', () => {
+    const said: [string, string][] = [
+      ['hi', 'talk-hello'],
+      ['Hello, Inkwell!', 'talk-hello'],
+      ['Good morning', 'talk-hello'],
+      ['how are you?', 'talk-how'],
+      ['Thanks so much', 'talk-thanks'],
+      ['thank you!!', 'talk-thanks'],
+      ['That’s great, thanks', 'talk-thanks'],
+      ['bye', 'talk-bye'],
+      ['Good night', 'talk-bye'],
+      ['Are you a real person?', 'talk-real'],
+      ['can you write my essay for me', 'talk-write-for-me'],
+      ['Write me a poem about the sea', 'talk-write-for-me'],
+      ['help', 'nib-buddy-what'],
+      ['What can you do?', 'nib-buddy-what'],
+      ['ok', 'talk-ok'],
+      ['never mind', 'talk-no'],
+      ['tell me a joke', 'talk-joke'],
+      ['I finished my novel!', 'talk-finished'],
+      ['I don’t feel like writing today', 'talk-not-today'],
+      ['do you remember what I said', 'talk-remember'],
+    ]
+    for (const [words, id] of said) expect(first(words), words).toBe(id)
+    // Not in passing: a question with small talk in it is still the question.
+    expect(ask(knowledge, 'thanks, how do I lock a note').map((answer) => answer.id)).toContain('nib-lock')
+    expect(first('thanks, how do I lock a note')).not.toMatch(/^talk-/)
+    expect(first('can you write in bold')).not.toBe('talk-write-for-me')
+    // And never by its words.
+    for (const words of ['how do I look through the topics', 'what is a good joke in a speech', 'when should I say sorry in a letter']) expect(ask(knowledge, words).some((answer) => answer.topic === 'talk'), words).toBe(false)
+    expect(ANSWERS.filter((answer) => answer.topic === 'talk').every((answer) => answer.when)).toBe(true)
+  })
+
+  it('offers the topics a question’s words come up in, for what it can’t answer', () => {
+    expect(ask(knowledge, 'banana sonnet smoothie')).toEqual([])
+    expect(nearTopics(knowledge, 'banana sonnet smoothie')[0]).toBe('poetry')
+    expect(nearTopics(knowledge, 'qwxz zzvq')).toEqual([])
+    expect(nearTopics(knowledge, 'how do I talk to them')).not.toContain('talk')
   })
 })

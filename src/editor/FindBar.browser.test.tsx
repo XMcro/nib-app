@@ -6,6 +6,7 @@ import { TextSelection } from '@tiptap/pm/state'
 import type { JSONContent } from '@tiptap/react'
 import '../index.css'
 import { nibExtensions } from './extensions'
+import { SearchQuery } from 'prosemirror-search'
 import { FindBar, openFind } from './FindBar'
 import { fold } from './fold'
 
@@ -190,6 +191,29 @@ describe('finding in a document', () => {
     await waitFor(() => expect(status()).toBe('1 of 3'))
     await act(async () => void live.commands.insertContentAt(1, 'One lamp. '))
     await waitFor(() => expect(status()).toMatch(/of 4$|4 found/))
+  })
+
+  it('reads again only the paragraph a key is typed in, and none when the caret moves, on a long page', async () => {
+    const live = open({ type: 'doc', content: Array.from({ length: 60 }, (_, n) => para(run(`Lamp ${n}, and another lamp.`))) })
+    await ask(live)
+    await type('lamp')
+    await waitFor(() => expect(status()).toBe('1 of 120'))
+    const read = vi.spyOn(SearchQuery.prototype, 'findNext')
+    // In the last paragraph, then the caret back a letter: twice the whole page, each, when every match was found again.
+    const end = live.state.doc.content.size - 1
+    act(() => live.view.dispatch(live.state.tr.insertText(' A lamp.', end)))
+    expect(read.mock.calls.length).toBeLessThanOrEqual(4)
+    read.mockClear()
+    act(() => live.view.dispatch(live.state.tr.setSelection(TextSelection.create(live.state.doc, end))))
+    expect(read).not.toHaveBeenCalled()
+    await waitFor(() => expect(status()).toBe('121 found'))
+    expect(others()).toBe(121)
+    // Onto a match, it's the one marked as where Find is.
+    act(() => live.view.dispatch(live.state.tr.setSelection(TextSelection.create(live.state.doc, end + 3, end + 7))))
+    expect(read).not.toHaveBeenCalled()
+    await waitFor(() => expect(status()).toBe('121 of 121'))
+    expect(on()).toBe('lamp')
+    expect(others()).toBe(120)
   })
 
   it('takes the keyboard back and selects its words on another ⌘F', async () => {

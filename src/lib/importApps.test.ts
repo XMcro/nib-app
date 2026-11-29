@@ -2085,7 +2085,7 @@ describe('files Nib does not import', () => {
     const backup = JSON.stringify({ kind: 'nib-backup', version: 1, items: [] })
     expect(await read(file(backup, 'nib-backup-2026-10-08.json'))).toEqual({
       documents: [],
-      skipped: ['This is a Nib backup. Use Restore from a backup in Settings instead.'],
+      skipped: ['This is a Nib backup. Use Restore from a backup in Settings, under Sync & backup, instead.'],
     })
   })
 

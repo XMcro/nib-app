@@ -3,7 +3,7 @@ import type { Item } from '../db/db'
 import { fileNamed, printPdf, screenplayPdf, toHtml } from './documentExport'
 import { scriptHtml } from './scriptExport'
 import { withoutNotes } from '../editor/NoteToSelf'
-import { withoutAboutIn } from './image'
+import { filterBodyImages, withoutAboutIn } from './image'
 import { toMarkdown } from './markdown'
 import { mathFor } from './math'
 import { withOriginals } from './originals'
@@ -43,7 +43,7 @@ export async function zipOf(documents: Item[], format: ManyFormat, making: (whic
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${first.slice(0, -extension.length - 1)} ${n}.${extension}`
     taken.add(name.toLowerCase())
     if (format === 'md') {
-      files[name] = strToU8(script ? toFountain(item.body) : toMarkdown(withoutAboutIn(item.body)))
+      files[name] = strToU8(script ? toFountain(item.body) : toMarkdown(withoutAboutIn(filterBodyImages(item.body))))
       continue
     }
     // Its pictures as their originals (lib/originals), a document at a time. Markdown keeps them as the note has them.

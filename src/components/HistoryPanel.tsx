@@ -21,6 +21,7 @@ export function HistoryPanel({
   times = revisions.map((revision) => revision.createdAt),
   onMore,
   now,
+  version,
   keepsAll,
   onBack,
   onRestore,
@@ -37,6 +38,8 @@ export function HistoryPanel({
   onMore?: () => void
   /** The document's text as stored, which a version is compared with. The newest version, if not given. */
   now?: JSONContent
+  /** The document's version as stored: the version a save here made at it is the current one (Revision `version`). */
+  version?: number
   keepsAll: boolean
   onBack: () => void
   onRestore: (revision: Revision) => void
@@ -49,15 +52,20 @@ export function HistoryPanel({
   readOnly?: boolean
 }) {
   const [comparing, setComparing] = useState<string | null>(null)
-  // The newest is the text on screen, however old: it always shows.
+  // The current is the one a save here made at the version as stored, first, wherever its time puts it: one from a
+  // device whose clock ran fast is stamped ahead of it, and sat on top as "Current", which can't be opened. With
+  // none, as after another device's edit, it's the newest.
+  const current = version === undefined ? -1 : revisions.findIndex((revision) => revision.version === version)
+  const ordered = current > 0 ? [revisions[current], ...revisions.slice(0, current), ...revisions.slice(current + 1)] : revisions
+  // The current is the text on screen, however old: it always shows.
   const since = keepsAll ? -Infinity : Date.now() - FREE_DAYS * 86_400_000
-  const shown = revisions.filter((revision, index) => index === 0 || revision.createdAt >= since)
+  const shown = ordered.filter((revision, index) => index === 0 || revision.createdAt >= since)
   const within = times.filter((at, index) => index === 0 || at >= since).length
   const older = times.length - within
   const compared = shown.find((revision, index) => index > 0 && revision.id === comparing)
 
   if (compared) {
-    const basis = now ?? revisions[0].body
+    const basis = now ?? ordered[0].body
     return (
       <Comparison
         then={compared.body}

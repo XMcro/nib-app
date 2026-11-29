@@ -14,8 +14,8 @@ export function SyncPanel({
   subscribed,
   startJoining = false,
   startChanging = false,
-  onBack,
   onOpenBilling,
+  countHere,
 }: {
   sync: Sync
   subscribed: boolean
@@ -23,14 +23,19 @@ export function SyncPanel({
   startJoining?: boolean
   /** Open asking to change the code (the palette's "Change sync code…"). */
   startChanging?: boolean
-  onBack: () => void
+  /** Not used: Settings' bar is the way back. */
+  onBack?: () => void
   onOpenBilling: () => void
+  /** How many notes and pages this device holds: joining sends them all to the code's library. */
+  countHere: () => Promise<number>
 }) {
   const [fresh, setFresh] = useState<string | null>(null)
   const [showCode, setShowCode] = useState(false)
   const [entry, setEntry] = useState('')
   const [joining, setJoining] = useState(startJoining)
-  const [confirm, setConfirm] = useState<'off' | 'wipe' | 'change' | 'fetch' | null>(startChanging ? 'change' : null)
+  const [confirm, setConfirm] = useState<'off' | 'wipe' | 'change' | 'fetch' | 'join' | null>(startChanging ? 'change' : null)
+  // What joining would send, as last counted for the question.
+  const [here, setHere] = useState(0)
   const [changing, setChanging] = useState(false)
   const [changed, setChanged] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -72,6 +77,17 @@ export function SyncPanel({
       return
     }
     void run(async () => {
+      // Writing here goes to whoever holds the code, who can then change or delete it here: asked about first.
+      // A code can be someone else's, passed on as yours to type in (the audit of 25 November, M2).
+      if (confirm !== 'join') {
+        const count = await countHere()
+        if (count > 0) {
+          setHere(count)
+          setConfirm('join')
+          return
+        }
+      }
+      setConfirm(null)
       await sync.join(code)
       setEntry('')
       setJoining(false)
@@ -89,15 +105,15 @@ export function SyncPanel({
     }
   }
 
-  const quiet = 'nib-tap cursor-pointer text-[11px] text-muted hover:text-ink disabled:cursor-default'
+  const quiet = 'nib-tap cursor-pointer text-[13px] text-muted hover:text-ink disabled:cursor-default'
   const primary =
-    'nib-tap w-full cursor-pointer rounded-md bg-ink py-2 text-[12px] font-medium text-paper disabled:cursor-default disabled:opacity-50'
+    'nib-tap w-full cursor-pointer rounded-md bg-ink py-2 text-[14px] font-medium text-paper disabled:cursor-default disabled:opacity-50'
   const secondary =
-    'nib-tap w-full cursor-pointer rounded-md border border-line py-2 text-[12px] hover:bg-item-hover disabled:cursor-default disabled:opacity-50'
+    'nib-tap w-full cursor-pointer rounded-md border border-line py-2 text-[14px] hover:bg-item-hover disabled:cursor-default disabled:opacity-50'
 
   const codeBox = (code: string) => (
     <div className="mt-2 rounded-md border border-line bg-item-active px-2.5 py-2">
-      <div className="font-mono text-[13px] tracking-[0.5px] select-all">{code}</div>
+      <div className="font-mono text-[15px] tracking-[0.5px] select-all">{code}</div>
       <button onClick={() => void copy(code)} className={`${quiet} mt-1`}>
         {copied ? 'Copied' : 'Copy'}
       </button>
@@ -116,7 +132,10 @@ export function SyncPanel({
           the text must stay 16px or iOS zooms in. Return still connects. */}
       <textarea
         value={entry}
-        onChange={(event) => setEntry(event.target.value)}
+        onChange={(event) => {
+          setEntry(event.target.value)
+          if (confirm === 'join') setConfirm(null)
+        }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter') return
           event.preventDefault()
@@ -128,31 +147,33 @@ export function SyncPanel({
         autoCapitalize="characters"
         autoCorrect="off"
         spellCheck={false}
-        className="w-full resize-none rounded-md border border-line bg-paper px-[9px] py-[5px] font-mono text-[12px] leading-[1.5] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+        className="w-full resize-none rounded-md border border-line bg-paper px-[9px] py-[5px] font-mono text-[14px] leading-[1.5] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
       />
-      <button type="submit" disabled={busy || !entry.trim()} className={secondary}>
-        Connect
+      {confirm === 'join' && (
+        <p className="text-[12.5px] leading-[1.5] text-muted">
+          {here === 1
+            ? 'Connecting sends the one note or page on this device, with its history, to that code’s library. Whoever has the code can read it, change it and delete it.'
+            : `Connecting sends all ${here.toLocaleString()} notes and pages on this device, with their history, to that code’s library. Whoever has the code can read them, change them and delete them.`}{' '}
+          Use only a code from your own devices.
+        </p>
+      )}
+      <button type="submit" disabled={busy || !entry.trim()} className={confirm === 'join' ? primary : secondary}>
+        {confirm === 'join' ? (here === 1 ? 'Connect and send it' : 'Connect and send them') : 'Connect'}
       </button>
     </form>
   )
 
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <button onClick={onBack} className={quiet}>
-          ← Back
-        </button>
-        <span className="text-[11px] text-faint">Sync</span>
-      </div>
 
       {sync.code ? (
         <>
-          <div className="mt-3 text-[12px] font-medium">{describeSync(sync.status)}</div>
+          <div className="mt-3 text-[14px] font-medium">{describeSync(sync.status)}</div>
           {sync.status.message && (
-            <p className="mt-1 text-[11px] leading-[1.5] text-muted">{sync.status.message}</p>
+            <p className="mt-1 text-[13px] leading-[1.5] text-muted">{sync.status.message}</p>
           )}
           {sync.status.state === 'synced' && sync.status.at && (
-            <p className="mt-0.5 text-[11px] text-muted">
+            <p className="mt-0.5 text-[13px] text-muted">
               Last synced {new Date(sync.status.at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
             </p>
           )}
@@ -161,20 +182,20 @@ export function SyncPanel({
               Sync now
             </button>
             {/* "Your writing": opening this panel still asks the server whether the library takes signed requests only (SignedSync). */}
-            <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink">
+            <label className="flex cursor-pointer items-center gap-2 text-[14px] text-ink">
               <input type="checkbox" checked={sync.manual} onChange={(event) => sync.setManual(event.target.checked)} />
               Sync only when I ask
             </label>
-            <p className="text-[10.5px] leading-[1.5] text-faint">On this device, Nib then sends and fetches your writing only when you choose Sync now.</p>
+            <p className="text-[12.5px] leading-[1.5] text-faint">On this device, Nib then sends and fetches your writing only when you choose Sync now.</p>
             {/* What a card's "This device only" is, and where it's set (App's toggleDeviceOnly). */}
-            <p className="text-[10.5px] leading-[1.5] text-faint">
+            <p className="text-[12.5px] leading-[1.5] text-faint">
               To keep one note or page off your other devices and the server, open it and choose Commands → Keep on this device only. Its card then says This device only.
             </p>
           </div>
 
           {fresh ? (
             <>
-              <p className="mt-3 text-[11px] leading-[1.5] text-ink">
+              <p className="mt-3 text-[13px] leading-[1.5] text-ink">
                 {changed
                   ? 'This is your new sync code. Your other devices have stopped syncing: on each, turn sync off, then enter this code.'
                   : 'This is your sync code. Enter it on your other devices.'}{' '}
@@ -213,7 +234,7 @@ export function SyncPanel({
                       {changing ? 'Changing the code…' : confirm === 'change' ? 'Change the code for every device?' : 'Change the sync code'}
                     </button>
                     {confirm === 'change' && (
-                      <p className="text-[10.5px] leading-[1.5] text-faint">
+                      <p className="text-[12.5px] leading-[1.5] text-faint">
                         Everything moves to a new library under a new code, and the old library is deleted. Pictures and attached files that aren’t on this device yet are downloaded first, so none is left behind. If you use the inbox, its address stops working: turn it on again afterwards for a new one. Your other devices stop syncing until you enter the new code on them.
                       </p>
                     )}
@@ -228,7 +249,7 @@ export function SyncPanel({
                   {confirm === 'fetch' ? 'Fetch it all again?' : 'Fetch everything again'}
                 </button>
                 {confirm === 'fetch' && (
-                  <p className="text-[10.5px] leading-[1.5] text-faint">
+                  <p className="text-[12.5px] leading-[1.5] text-faint">
                     This device reads the whole library from the server again and merges it with what’s here. Where the two differ, the newer stays and the other goes into that note’s history. Nothing is deleted.
                   </p>
                 )}
@@ -254,7 +275,7 @@ export function SyncPanel({
                 >
                   {confirm === 'wipe' ? 'Delete it all from the server?' : 'Delete everything on the server'}
                 </button>
-                <p className="text-[10.5px] leading-[1.5] text-faint">
+                <p className="text-[12.5px] leading-[1.5] text-faint">
                   Either way, the writing on this device stays.
                 </p>
               </div>
@@ -263,7 +284,7 @@ export function SyncPanel({
         </>
       ) : nativeApp && !subscribed ? (
         <>
-          <p className="mt-3 text-[11px] leading-[1.5] text-muted">
+          <p className="mt-3 text-[13px] leading-[1.5] text-muted">
             Keep your writing on your iPhone, iPad and Mac, encrypted before it leaves each
             device. Sync is part of Nib Plus.
           </p>
@@ -273,7 +294,7 @@ export function SyncPanel({
         </>
       ) : nativeApp && !joining ? (
         <>
-          <p className="mt-3 text-[11px] leading-[1.5] text-muted">
+          <p className="mt-3 text-[13px] leading-[1.5] text-muted">
             Your writing is encrypted on this device with a code only you hold, then kept in step
             across your iPhone, iPad and Mac.
           </p>
@@ -286,7 +307,7 @@ export function SyncPanel({
         </>
       ) : (
         <>
-          <p className="mt-3 text-[11px] leading-[1.5] text-muted">
+          <p className="mt-3 text-[13px] leading-[1.5] text-muted">
             {nativeApp
               ? 'Enter the sync code from your other device.'
               : 'Sync is part of Nib Plus, which is sold in the Nib app for iPhone, iPad and Mac. If you have it, enter your sync code to bring your writing here.'}
@@ -301,12 +322,12 @@ export function SyncPanel({
       )}
 
       {message && (
-        <p role="status" className="mt-2 text-[11px] leading-[1.5] text-ink">
+        <p role="status" className="mt-2 text-[13px] leading-[1.5] text-ink">
           {message}
         </p>
       )}
 
-      <p className="mt-3 text-[10.5px] leading-[1.5] text-faint">
+      <p className="mt-3 text-[12.5px] leading-[1.5] text-faint">
         The server stores only encrypted copies it cannot read.{' '}
         <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="underline">
           Privacy Policy
@@ -353,15 +374,15 @@ function SignedSync({ sync }: { sync: Sync }) {
 
   return (
     <div className="mt-3 border-t border-line pt-2.5">
-      <label className="flex cursor-pointer items-center gap-2 text-[11px] text-ink">
+      <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink">
         <input type="checkbox" checked={state.required} disabled={busy} onChange={(event) => void toggle(event.target.checked)} />
         Require signed sync
       </label>
-      <p className="mt-1 text-[10.5px] leading-[1.5] text-faint">
+      <p className="mt-1 text-[12.5px] leading-[1.5] text-faint">
         This device signs what it sends with a key from your code, so nothing in it can be sent again by someone who catches it. Required, the server
         takes nothing else. Turn it on once every device that syncs this library is updated, on iOS 17 or macOS 14 or later.
       </p>
-      {message && <p className="mt-1 text-[11px] text-ink">{message}</p>}
+      {message && <p className="mt-1 text-[13px] text-ink">{message}</p>}
     </div>
   )
 }
@@ -417,13 +438,13 @@ function Inbox({ sync }: { sync: Sync }) {
     }
   }
 
-  const quiet = 'nib-tap cursor-pointer text-[11px] text-muted hover:text-ink disabled:cursor-default'
+  const quiet = 'nib-tap cursor-pointer text-[13px] text-muted hover:text-ink disabled:cursor-default'
   const asked = (which: typeof confirm) => `${quiet} ${confirm === which ? 'font-medium text-ink' : ''}`
-  const note = 'text-[10.5px] leading-[1.5] text-faint'
+  const note = 'text-[12.5px] leading-[1.5] text-faint'
 
   return (
     <div className="mt-3 flex flex-col items-start gap-2 border-t border-line pt-2.5">
-      <div className="text-[11px] text-ink">Inbox</div>
+      <div className="text-[13px] text-ink">Inbox</div>
       {inbox === null ? (
         <>
           <p className={note}>An address other apps and services can send notes to. Each one becomes a note here.</p>
@@ -440,7 +461,7 @@ function Inbox({ sync }: { sync: Sync }) {
       ) : (
         <>
           <div className="w-full rounded-md border border-line bg-item-active px-2.5 py-2">
-            <div aria-label="Inbox address" className="font-mono text-[11px] leading-[1.5] break-all select-all">
+            <div aria-label="Inbox address" className="font-mono text-[13px] leading-[1.5] break-all select-all">
               {inbox.address}
             </div>
             <button onClick={() => void copy('address', inbox.address)} className={`${quiet} mt-1`}>
@@ -475,7 +496,7 @@ function Inbox({ sync }: { sync: Sync }) {
         </>
       )}
       {message && (
-        <p role="status" className="text-[11px] text-ink">
+        <p role="status" className="text-[13px] text-ink">
           {message}
         </p>
       )}

@@ -42,8 +42,11 @@ export default defineConfig({
         // utilities like `h-full`. The unit project never lays anything out.
         plugins: [react(), tailwindcss()],
         // Found late, this is pre-bundled mid-run against a second React, and
-        // the first test to render App fails on a clean cache only.
-        optimizeDeps: { include: ['dexie-react-hooks'] },
+        // the first test to render App fails on a clean cache only. The code
+        // colours' worker's refractor too, found only when the worker starts:
+        // what loads after that, as the pack does when it's first drawn
+        // (components/later), has the second React.
+        optimizeDeps: { include: ['dexie-react-hooks', 'refractor/all'] },
         test: {
           name: 'browser',
           globals: true,

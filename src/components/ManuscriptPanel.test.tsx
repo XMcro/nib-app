@@ -94,6 +94,17 @@ describe('a book for print on demand', () => {
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Drop caps' }).checked).toBe(true)
   })
 
+  // A trim named for what every object has was taken for one of Nib's.
+  it('is made at 6 × 9 when the trim remembered isn’t one of its own', async () => {
+    localStorage.setItem('nib-print-book', JSON.stringify({ trim: 'constructor' }))
+    const onPrint = vi.fn(async () => {})
+    panel({ onPrint })
+    await userEvent.click(screen.getByRole('button', { name: 'Print-ready PDF' }))
+    expect(screen.getByRole('button', { name: '6 × 9 in' }).getAttribute('aria-pressed')).toBe('true')
+    await userEvent.click(screen.getByRole('button', { name: 'Make the PDF' }))
+    expect(onPrint).toHaveBeenCalledWith('6x9', false)
+  })
+
   it('without Plus, asks for it', async () => {
     const { onPrint, onPlus } = panel({ plus: false })
     await userEvent.click(screen.getByRole('button', { name: /^Print-ready PDF/ }))

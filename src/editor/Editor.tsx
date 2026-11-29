@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { EditorContent, type Editor as TiptapEditor, type EditorOptions, type JSONContent } from '@tiptap/react'
-import { Fragment, Slice } from '@tiptap/pm/model'
-import type { Transaction } from '@tiptap/pm/state'
+import { isHistoryTransaction, redoDepth, undoDepth } from '@tiptap/pm/history'
+import { Fragment, Slice, type Node } from '@tiptap/pm/model'
+import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutDefaultAlignment } from '../lib/alignment'
+import type { Typed } from '../lib/typed'
 import { asBlock } from '../lib/links'
 import { copyText, SEALED_COPY } from '../lib/clipboard'
 import { DOC_BUDGET, allowedImageSrc, imageBytes, toDataUrl } from '../lib/image'
@@ -13,11 +15,14 @@ import { useLook } from '../lib/look'
 import type { NoticeAction } from '../lib/notices'
 import { wordsIn } from '../lib/pictureText'
 import { countWords } from '../lib/stats'
+import { nodeText } from '../lib/text'
+import { cutHere, draftBegun, leftOut, pastedHere, type Pasted } from '../lib/writtenHere'
 import { macApp, nativeApp, touchApp } from '../lib/platform'
 import { isLocked } from '../lib/vault'
 import type { Item, Kind } from '../db/db'
 import { OutlineRail } from './OutlineRail'
 import type { DailyGoal } from '../lib/goal'
+import { spellingAttributes, useSpelling } from '../lib/spelling'
 import { EditorStatus, type GoalControls } from './EditorStatus'
 import { FindBar } from './FindBar'
 import { FormatBar } from './FormatBar'
@@ -52,6 +57,40 @@ function copyOut(view: EditorView, event: ClipboardEvent, sealed: boolean): bool
   return true
 }
 
+/**
+ * The words a paste, a drop or a cut gives the page, counted as the day's
+ * count counts a document's (lib/writtenHere): read again once ProseMirror
+ * has made the change, at the end of the event, so words joined or split at
+ * its edges are counted as they are.
+ */
+function wordsGained(view: EditorView, then: (gained: number) => void) {
+  const before = view.state.doc
+  queueMicrotask(() => view.dom.isConnected && then(gainedBetween(before, view.state.doc)))
+}
+
+/**
+ * The words `after` has more than `before`, read only in the blocks that
+ * differ between them, not the whole document written out twice. The rest
+ * are the same blocks in both, and the day's count reads each block apart
+ * (lib/text plainText), so they add the same to both.
+ */
+function gainedBetween(before: Node, after: Node): number {
+  const both = Math.min(before.childCount, after.childCount)
+  let start = 0
+  while (start < both && before.child(start) === after.child(start)) start++
+  let end = 0
+  while (end < both - start && before.child(before.childCount - 1 - end) === after.child(after.childCount - 1 - end)) end++
+  const words = (doc: Node) => {
+    let count = 0
+    for (let at = start; at < doc.childCount - end; at++) count += countWords(nodeText(doc.child(at).toJSON()))
+    return count
+  }
+  return words(after) - words(before)
+}
+
+/** What a cut or a paste reads, its words alone, to tell a paste of what was cut from one of anything else (lib/writtenHere pastedHere). */
+const readOf = (slice: Slice) => slice.content.textBetween(0, slice.content.size, ' ', ' ').replace(/\s+/g, ' ').trim()
+
 /** Nothing here takes what's dropped while it's read-only, and left alone the browser would open a file in Nib's place. */
 function refuseDrop(view: EditorView, event: DragEvent): boolean {
   if (view.editable) return false
@@ -59,8 +98,17 @@ function refuseDrop(view: EditorView, event: DragEvent): boolean {
   return true
 }
 
-/** A pasted picture that went in as its words, and where those words are now. */
-type TypedOut = { file: File; words: string[]; from: number; to: number }
+/**
+ * What a paste, a drop or a picture's words left out of the day's count
+ * (lib/writtenHere), and where in the undo history the change that did it is
+ * (`at`): undone, its words are back in the count, and out again if it's
+ * redone. `out` is false for a change that put them back in it instead: the
+ * pictures kept in place of their words.
+ */
+type LeftOut = { at: number; pasted: Pasted; out: boolean; undone: boolean }
+
+/** A pasted picture that went in as its words, where those words are now, and what they left out of the day's count (`left`). */
+type TypedOut = { file: File; words: string[]; from: number; to: number; left?: LeftOut | null }
 
 /**
  * Puts `words` in at the selection, a paragraph each, the way pasted text
@@ -101,7 +149,8 @@ export function Editor({
   initialBody?: JSONContent
   item?: Item
   focus: boolean
-  onChange: (body: JSONContent) => void
+  /** With the key this editor was made under (`docKey`), so a change can be told from one by the editor of a document just left. */
+  onChange: (body: Typed, key?: string) => void
   onBlur?: () => void
   onNotice?: (message: string, action?: NoticeAction) => void
   goal?: DailyGoal | null
@@ -157,7 +206,11 @@ export function Editor({
         // onChange on a component that is gone.
         if (!view.dom.isConnected) return
         if (words) {
-          typed.push(typeOut(view, file, words, typed.length > 0))
+          const before = view.state.doc
+          const one = typeOut(view, file, words, typed.length > 0)
+          // Read off a picture, not typed: left out of the day's count as a paste's words are.
+          one.left = leftOutAt(view, pastedHere(itemId.current, gainedBetween(before, view.state.doc), { dropped: true }), true)
+          typed.push(one)
           continue
         }
         const src = await toDataUrl(file)
@@ -206,6 +259,47 @@ export function Editor({
   /** The note last taken off with Done, followed the same way, so the notice's Undo puts that back and nothing else. */
   const takenOff = useRef<NotePiece[]>([])
 
+  /** What pastes, drops and pictures' words left out of the day's count, or put back in it, followed through the undo history (`followHistory`). */
+  const leftOuts = useRef<LeftOut[]>([])
+  /** How many changes the undo history held after the last one: one fewer after an undo, one more after a redo. */
+  const historyDepth = useRef<number | null>(null)
+
+  /** What the change just made left out of the day's count (`out`), or put back in it, kept with its place in the undo history. */
+  function leftOutAt(view: EditorView, pasted: Pasted | null, out: boolean): LeftOut | null {
+    if (!pasted) return null
+    const one = { at: undoDepth(view.state), pasted, out, undone: false }
+    leftOuts.current.push(one)
+    return one
+  }
+
+  /**
+   * A paste undone has its words out of the page again, so back in the day's
+   * count, and redone, out of it again; the pictures kept in place of their
+   * words, the other way round. An undo takes the change at the top of the
+   * history off, and a redo puts one back on top. Full, the history lets go
+   * of its earliest changes, which can't be undone after; and once nothing
+   * can be redone, nothing undone comes back.
+   */
+  function followHistory(state: EditorState, transaction: Transaction) {
+    const depth = undoDepth(state)
+    const was = historyDepth.current ?? depth
+    historyDepth.current = depth
+    if (isHistoryTransaction(transaction)) {
+      const at = depth < was ? was : depth > was ? depth : -1
+      for (const one of leftOuts.current) {
+        if (one.at !== at || one.undone !== depth > was) continue
+        one.undone = !one.undone
+        leftOut(itemId.current, one.pasted, one.undone ? !one.out : one.out)
+      }
+    } else if (depth < was) {
+      const gone = was + 1 - depth
+      for (const one of leftOuts.current) one.at -= gone
+      leftOuts.current = leftOuts.current.filter((one) => one.at > 0)
+    }
+    // Asked at every key, so only made again when there's something to let go.
+    if (leftOuts.current.some((one) => one.undone) && redoDepth(state) === 0) leftOuts.current = leftOuts.current.filter((one) => !one.undone)
+  }
+
   /** The notice's Keep the picture: each picture back in place of its words. */
   async function keepPictures(view: EditorView, typed: TypedOut[]) {
     const srcs = await Promise.all(typed.map(({ file }) => toDataUrl(file)))
@@ -218,8 +312,10 @@ export function Editor({
     const tr = view.state.tr
     // The last first, so each one's place is still where it was for the next.
     const order = [...typed.keys()].sort((a, b) => typed[b].from - typed[a].from)
+    // The words of those put back, out of the page, and so back in the day's count if they're still left out of it.
+    let back = 0
     for (const index of order) {
-      const { file, from, to } = typed[index]
+      const { file, from, to, left } = typed[index]
       const src = srcs[index]
       if (!src || !allowedImageSrc(src)) {
         onNotice?.(`Can’t add ${file.name || 'that file'}`)
@@ -231,8 +327,14 @@ export function Editor({
       }
       budget -= src.length
       tr.replaceRangeWith(from, Math.max(from, to), view.state.schema.nodes.image.create({ src, alt: '', full: fulls[index] }))
+      if (left && !left.undone) back += left.pasted.left
     }
-    if (tr.docChanged) view.dispatch(tr)
+    if (!tr.docChanged) return
+    view.dispatch(tr)
+    if (back === 0) return
+    const pasted = { left: back, from: null }
+    leftOut(itemId.current, pasted, false)
+    leftOutAt(view, pasted, false)
   }
 
   const look = useLook()
@@ -249,32 +351,62 @@ export function Editor({
   files.current = handleFiles
   const notice = useRef(onNotice)
   notice.current = onNotice
+  // Whose day's count a paste is left out of (lib/writtenHere): none yet for a new document, till its first save.
+  const itemId = useRef(item?.id ?? null)
+  itemId.current = item?.id ?? null
+  // A new document's count starts from its own pastes, not one left unsaved before it.
+  useEffect(() => {
+    if (!itemId.current) draftBegun()
+  }, [])
   const editorProps = useMemo<EditorOptions['editorProps']>(
     () => ({
-      attributes: {
+      // Asked for each time the view is drawn, so the spelling switch (lib/spelling) reaches an open document.
+      attributes: () => ({
         class: textClass(page, screenplay),
         // On the Mac, macOS's inline predictions put provisional text into the
         // page that the editor doesn't know about: typing came out garbled, and
         // text deleted with ⌘A and Delete came back. MainViewController turns
         // them off for the web view too.
         ...(macApp && { writingsuggestions: 'false' }),
-      },
+        ...spellingAttributes(),
+      }),
       // A card from another note, into a locked one: its name, and not its file (editor/attach).
       transformPasted: (slice) => {
         const kept = sealed.current ? withoutFiles(slice) : slice
         if (kept !== slice) notice.current?.(NAME_ONLY)
         return kept
       },
-      handlePaste: (view, event) => files.current(view, event.clipboardData?.files),
-      handleDrop: (view, event) => files.current(view, (event as DragEvent).dataTransfer?.files),
+      // Words pasted or dropped in aren't today's writing (lib/writtenHere, Docs/audit-2026-11-25.md M4):
+      // they were written somewhere else, or moved here from where they were cut. Dragged within the page, they're only moved.
+      handlePaste: (view, event, slice) => {
+        if (files.current(view, event.clipboardData?.files)) return true
+        const id = itemId.current
+        const text = readOf(slice)
+        wordsGained(view, (gained) => leftOutAt(view, pastedHere(id, gained, { text }), true))
+        return false
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        if (files.current(view, (event as DragEvent).dataTransfer?.files)) return true
+        const id = itemId.current
+        if (!moved) wordsGained(view, (gained) => leftOutAt(view, pastedHere(id, gained, { dropped: true }), true))
+        return false
+      },
       handleDOMEvents: {
         dragover: refuseDrop,
         drop: refuseDrop,
+        // What's cut may be pasted back: moved, not unwritten (lib/writtenHere). In the app, through the native pasteboard, as copy is.
+        cut: (view, event) => {
+          const id = itemId.current
+          if (view.editable) {
+            const text = readOf(view.state.selection.content())
+            wordsGained(view, (gained) => cutHere(id, -gained, text))
+          }
+          return nativeApp && copyOut(view, event, sealed.current)
+        },
         // In the app, copy through the native pasteboard (lib/clipboard), with
         // the same HTML and text ProseMirror would have written itself.
         ...(nativeApp && {
           copy: (view, event) => copyOut(view, event, sealed.current),
-          cut: (view, event) => copyOut(view, event, sealed.current),
         }),
       },
       handleClickOn: (_view, _pos, node) => {
@@ -295,10 +427,16 @@ export function Editor({
     editable: !readOnly,
     editorProps,
     told: {
-      onUpdate: ({ editor }) => onChange(withoutDefaultAlignment(editor.getJSON())),
-      // Words that stand in for a picture: text typed against either end stays
-      // outside them, so it stays when the picture goes back.
-      onTransaction: ({ transaction }) => {
+      // The document as it stands, which never changes once made, so it is free to hold: written out once, when the save wants it (lib/typed).
+      onUpdate: ({ editor }) => {
+        const doc = editor.state.doc
+        onChange(() => withoutDefaultAlignment(doc.toJSON() as JSONContent), docKey)
+      },
+      // A paste undone or redone, for the day's count; and words that stand in
+      // for a picture: text typed against either end stays outside them, so
+      // it stays when the picture goes back.
+      onTransaction: ({ editor, transaction }) => {
+        followHistory(editor.state, transaction)
         if (!transaction.docChanged) return
         for (const one of [...typedOut.current, ...takenOff.current]) {
           one.from = transaction.mapping.map(one.from, 1)
@@ -335,6 +473,12 @@ export function Editor({
   useEffect(() => {
     if (editor && editor.isEditable === readOnly) editor.setEditable(!readOnly, false)
   }, [editor, readOnly])
+
+  // The spelling switch (Settings → Writing), changed with the document open: its attributes drawn again.
+  const spelling = useSpelling()
+  useEffect(() => {
+    if (!editor.isDestroyed) editor.view.setProps({})
+  }, [editor, spelling])
 
   // Refs, so the editor (made once) always reaches the current ones.
   const openLink = useRef(onOpenLink)

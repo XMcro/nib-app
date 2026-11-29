@@ -117,11 +117,17 @@ function refused(answer: Answer, otherwise: string): BlogError {
   return new BlogError(typeof said === 'string' && said ? `${otherwise} It said: ${said.replace(/<[^>]*>/g, '')}` : otherwise)
 }
 
-/** Keeps the blog on this device, with https:// if no scheme is given. Answers its address as kept. */
+/**
+ * Keeps the blog on this device, with https:// if no scheme is given, once
+ * the writer has said yes to its address in a question of the app's own,
+ * which nothing in the page can answer. Answers its address as kept.
+ */
 async function keep(blog: { service: Service; site: string; user?: string; key: string }): Promise<string> {
   const site = blog.site.trim()
   const kept = await blogPlugin.connect({ ...blog, site: /^[a-z]+:\/\//i.test(site) ? site : `https://${site}` }).catch((error: unknown) => {
     const code = (error as { code?: unknown }).code
+    // The writer pressed Cancel when the app asked whether to connect it: nothing to say.
+    if (code === 'cancelled') throw new BlogError('')
     throw new BlogError(
       code === 'address'
         ? 'That isn’t a blog’s address Nib can use. It needs to start with https://.'
@@ -202,6 +208,15 @@ async function toGhost(site: string, title: string, html: string, sent?: Earlier
   return { id: post.id, url: typeof post.url === 'string' ? post.url : site, edit: `${site}/ghost/#/editor/post/${post.id}`, updated: answer.status === 200 }
 }
 
+/** An address Micro.blog answered, only if it's https: "Open it" opens it, and one of another kind could open another app. */
+function https(raw: unknown): string | undefined {
+  try {
+    return typeof raw === 'string' && new URL(raw).protocol === 'https:' ? raw : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * A Micro.blog post changed to match, as the Micropub standard has it, by its
  * address: its status left be. One Micro.blog no longer has is sent as a new
@@ -212,15 +227,15 @@ async function toGhost(site: string, title: string, html: string, sent?: Earlier
 async function toMicroblog(_site: string, title: string, html: string, sent?: Earlier): Promise<Saved> {
   if (sent?.url) {
     const answer = await blogPlugin.request({ method: 'POST', path: MICROPUB, json: JSON.stringify({ action: 'update', url: sent.url, replace: { name: [title], content: [html] } }) })
-    if (answer.status >= 200 && answer.status < 300) return { id: '', url: answer.location ?? sent.url, edit: sent.edit ?? sent.url, updated: true }
+    if (answer.status >= 200 && answer.status < 300) return { id: '', url: https(answer.location) ?? sent.url, edit: sent.edit ?? sent.url, updated: true }
     if (answer.status !== 404) throw refused(answer, 'Your blog didn’t take the post.')
   }
   const form = new URLSearchParams({ h: 'entry', name: title, content: html, 'post-status': 'draft' })
   const answer = await blogPlugin.request({ method: 'POST', path: MICROPUB, form: form.toString() })
   const post = parsed<{ url?: unknown; preview?: unknown }>(answer)
-  const url = typeof post?.url === 'string' ? post.url : answer.location
+  const url = https(post?.url) ?? https(answer.location)
   if (answer.status < 200 || answer.status > 202 || !url) throw refused(answer, 'Your blog didn’t take the post.')
-  return { id: '', url, edit: typeof post?.preview === 'string' ? post.preview : url, updated: false }
+  return { id: '', url, edit: https(post?.preview) ?? url, updated: false }
 }
 
 const SEND = { wordpress: toWordPress, ghost: toGhost, microblog: toMicroblog }
@@ -232,7 +247,7 @@ const SEND = { wordpress: toWordPress, ghost: toGhost, microblog: toMicroblog }
  */
 export async function sendPost(item: Item, sent?: Earlier): Promise<Sent & { updated: boolean }> {
   const { service = 'wordpress', site } = await blogPlugin.blog()
-  if (!site) throw new BlogError('Connect your blog first, in Settings.')
+  if (!site) throw new BlogError('Connect your blog first, in Settings, under Import & export.')
   const { title, html } = postOf(item)
   const { html: content, pictures } = await withPictures(
     html,

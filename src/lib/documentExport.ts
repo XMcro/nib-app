@@ -1,6 +1,5 @@
 import { registerPlugin } from '@capacitor/core'
 import { getSchema } from '@tiptap/core'
-import { isAllowedUri } from '@tiptap/extension-link'
 import { generateHTML } from '@tiptap/html'
 import type { JSONContent } from '@tiptap/react'
 import type { IParagraphOptions } from 'docx'
@@ -202,6 +201,20 @@ const STANDARD_STYLE = `
 const RIGHT_TO_LEFT = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
 
 /**
+ * Only a link to the web, to write to or to call goes into a file. The editor
+ * keeps more: a share on another computer, `\\host\share`, and an address
+ * with no scheme of its own, `//host/x`, which a page opened from the disk
+ * takes as one on another computer too; Word, or a browser on Windows, opens
+ * those, saying who's asking. The rest are their words alone.
+ */
+const outward = (href: unknown): href is string => typeof href === 'string' && /^(https?|mailto|tel):/i.test(href)
+const withOutwardLinks = (node: JSONContent): JSONContent => ({
+  ...node,
+  ...(node.marks && { marks: node.marks.filter((mark) => mark.type !== 'link' || outward(mark.attrs?.href)) }),
+  ...(node.content && { content: node.content.map(withOutwardLinks) }),
+})
+
+/**
  * A document's own markup, from the editor's schema, its formulas as MathML:
  * once whoever asks has waited for `mathFor` its documents (lib/math).
  */
@@ -210,7 +223,7 @@ export function markupOf(item: Item): string {
   // generateHTML throws on a mark or node this version does not know, as the
   // editor does; see fitSchema. And filtered first, as the editor's is. Notes
   // to self are the writer's, and stay behind.
-  return withCodeColours(withMathML(generateHTML(fitSchema(withoutLines(withoutNotes(withoutAboutIn(filterBodyImages(item.body)))), getSchema(extensions)), extensions)))
+  return withCodeColours(withMathML(generateHTML(fitSchema(withOutwardLinks(withoutLines(withoutNotes(withoutAboutIn(filterBodyImages(item.body))))), getSchema(extensions)), extensions)))
 }
 
 /** One document as a standalone page. */
@@ -437,9 +450,9 @@ async function wordFile(title: string, bodies: JSONContent[], standard?: Standar
           font: marks.has('code') ? MONO : base.font,
           style: marks.has('link') ? 'Hyperlink' : undefined,
         })
-        // Only what the editor allows: a stored file: or javascript: link is its words alone.
+        // Only a link outward: a stored file: or javascript: link, or one to a share, is its words alone.
         const href = marks.get('link')?.attrs?.href
-        out.push(typeof href === 'string' && href && isAllowedUri(href) ? new ExternalHyperlink({ link: href, children: [run] }) : run)
+        out.push(outward(href) ? new ExternalHyperlink({ link: href, children: [run] }) : run)
       } else if (node.type === 'hardBreak') {
         out.push(new TextRun({ text: '', break: 1 }))
       } else if (node.type === 'noteLink') {

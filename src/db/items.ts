@@ -4,7 +4,7 @@ import { db, type Category, type Goal, type Item, type Kind, type Placed, type R
 import * as revisions from './revisions'
 import { attachedIn, hasAttachment, keptApart } from '../lib/attachment'
 import { letGo } from '../lib/fileUse'
-import { filesIn } from '../lib/image'
+import { filesIn, originalsIn } from '../lib/image'
 import type { Status } from '../lib/manuscript'
 import { oneLine } from '../lib/text'
 import { localDay } from '../lib/time'
@@ -158,7 +158,7 @@ export async function create(
     // A page's only (lib/fountain).
     ...(screenplay && kind === 'page' ? { screenplay: true as const } : {}),
   })
-  await tryRecord(id, body, { now: updatedAt ?? now })
+  await tryRecord(id, body, { now: updatedAt ?? now, version: 1 })
   return id
 }
 
@@ -194,6 +194,14 @@ export class LockedElsewhere extends Error {
   constructor() {
     super('This document was locked elsewhere.')
     this.name = 'LockedElsewhere'
+  }
+}
+
+/** Thrown by `update` for a document no longer there: deleted for good since it was opened, elsewhere or in another window. */
+export class Purged extends Error {
+  constructor(id: string) {
+    super(`Nib: cannot save, item ${id} no longer exists`)
+    this.name = 'Purged'
   }
 }
 
@@ -272,14 +280,14 @@ async function updateAsRead(
     item.version += 1
     version = item.version
   })
-  if (touched === 0) throw new Error(`Nib: cannot save, item ${id} no longer exists`)
+  if (touched === 0) throw new Purged(id)
   if (relocked) return null
 
   if (overwrittenSeal) await addCopy(current!.kind, { vault: overwrittenSeal, from: id })
   if (overwritten) {
-    await revisions.recordPair(id, overwritten, record ? body : null, 0, tryRecord)
+    await revisions.recordPair(id, overwritten, record ? body : null, 0, tryRecord, version)
   } else if (record) {
-    await tryRecord(id, body)
+    await tryRecord(id, body, { replaces: current?.version, version })
   }
   return version
 }
@@ -289,6 +297,7 @@ export async function fileInCategory(ids: string[], category: Category, on: bool
   await each(ids, (item) => {
     const others = (item.categories ?? []).filter((had) => had.name.toLocaleLowerCase() !== category.name.toLocaleLowerCase())
     item.categories = on ? [...others, category] : others
+    item.filedAt = Date.now()
   })
 }
 
@@ -391,6 +400,7 @@ export async function setFolder(ids: string | string[], folder: string | null): 
     const moved = item.folder?.toLocaleLowerCase() !== folder?.toLocaleLowerCase()
     if (moved && typeof item.position === 'number') item.position = null
     item.folder = folder
+    item.filedAt = Date.now()
   })
 }
 
@@ -403,6 +413,7 @@ export async function setPositions(places: { id: string; position: number }[]): 
     .modify(
       bumping((item) => {
         item.position = at.get(item.id)
+        item.filedAt = Date.now()
       }),
     )
 }
@@ -434,7 +445,12 @@ export async function setStatus(id: string, status: Status): Promise<void> {
  * the rest. Like a goal: `rev` moves, `version` and `updatedAt` don't.
  */
 export async function refile(applies: (item: Item) => boolean, change: (item: Item) => void): Promise<void> {
-  await db.items.filter(applies).modify(bumping(change))
+  await db.items.filter(applies).modify(
+    bumping((item) => {
+      change(item)
+      item.filedAt = Date.now()
+    }),
+  )
 }
 
 /** The stamps put on the document (lib/placed); an empty list for none. Like its categories: `rev` moves, `version` and `updatedAt` don't. */
@@ -448,6 +464,7 @@ export async function setStamps(id: string, stamps: Placed[]): Promise<void> {
 export async function setCategories(id: string, categories: Category[]): Promise<void> {
   await touch(id, (item) => {
     item.categories = categories
+    item.filedAt = Date.now()
   })
 }
 
@@ -510,7 +527,10 @@ export async function fromTemplate(id: string, filed: { folder?: string; categor
 export async function lock(id: string, body: JSONContent, expectedVersion?: number): Promise<void> {
   // Its text would be sealed, and its attachments left in the clear beside the library: asked for only once they're out (useOpenDocument lockCurrent).
   if (hasAttachment(body)) throw new Error('Nib: a document with attachments is not locked')
-  const sealed = await vault.seal(id, body)
+  let latest = 0
+  await db.items.each((item) => (latest = Math.max(latest, item.vault?.nth ?? 0)))
+  const sealed = await vault.seal(id, body, vault.sealingSalt(latest))
+  const files = filesIn(body).map((file) => file.id)
   await db.transaction('rw', [db.items, db.revisions], async () => {
     await unchanged(id, expectedVersion)
     const touched = await touch(id, (item) => {
@@ -522,10 +542,13 @@ export async function lock(id: string, body: JSONContent, expectedVersion?: numb
       item.version += 1
     })
     if (touched === 0) throw new Error(`Nib: cannot lock, item ${id} no longer exists`)
+    // And the pictures its past versions showed, which go with them: left, they were in the clear for a day or two,
+    // till the daily look for files nothing names (lib/fileUse `sweepFiles`) had found them twice.
+    await revisions.eachFor(id, (revision) => files.push(...originalsIn(revision.body).map((file) => file.id)))
     await revisions.removeFor(id)
   })
   // Sealed without its pictures' originals (vault.seal): their files go too, from here and from the server.
-  await letGo(filesIn(body).map((file) => file.id))
+  await letGo(files)
 }
 
 /** Out of the vault: `body`, already opened at `expectedVersion`, stored in the clear again. */
@@ -540,7 +563,7 @@ export async function unlock(id: string, body: JSONContent, expectedVersion?: nu
     })
   })
   if (touched === 0) throw new Error(`Nib: cannot unlock, item ${id} no longer exists`)
-  await tryRecord(id, body)
+  await tryRecord(id, body, { version: (await db.items.get(id))?.version })
 }
 
 async function unchanged(id: string, expectedVersion: number | undefined) {
@@ -564,8 +587,10 @@ export async function opened(item: Item): Promise<Item | null> {
  * change against an edit elsewhere. Any locked document changed or locked
  * since, and nothing is written (ChangedSince): its new seal would hold the
  * text before the change, or it would be left under the old passcode.
+ * `moved: false` for a vault resealed with Argon2id (lib/vault `toArgon2id`):
+ * nothing the writer did, it leaves their documents' order in the lists.
  */
-export async function reseal(sealed: Map<string, Vault>, from?: { id: string; vault: Vault }[]): Promise<void> {
+export async function reseal(sealed: Map<string, Vault>, from?: { id: string; vault: Vault }[], { moved = true } = {}): Promise<void> {
   await db.transaction('rw', db.items, async () => {
     if (from) {
       const read = new Map(from.map((item) => [item.id, item.vault.sealed]))
@@ -575,7 +600,7 @@ export async function reseal(sealed: Map<string, Vault>, from?: { id: string; va
     for (const [id, next] of sealed) {
       await touch(id, (item) => {
         item.vault = next
-        item.updatedAt = Date.now()
+        if (moved) item.updatedAt = Date.now()
       })
     }
   })
@@ -659,10 +684,23 @@ export async function boxCopies(): Promise<boolean> {
  * their own ids, with the open vault's key: from the text, or from a seal
  * still bound to the note it came from. A copy whose seal this vault can't
  * open waits for one that can. Sealed, a copy is an ordinary locked note, and
- * sync sends it.
+ * sync sends it. Only under the latest passcode any document is locked under
+ * (lib/vault `sealingSalt`): till the vault is open to it, they all wait.
  */
 export async function sealCopies(): Promise<void> {
-  for (const copy of await db.items.filter((item) => item.unsealed !== undefined).toArray()) {
+  let latest = 0
+  const copies: Item[] = []
+  await db.items.each((item) => {
+    latest = Math.max(latest, item.vault?.nth ?? 0)
+    if (item.unsealed !== undefined) copies.push(item)
+  })
+  let salt: string
+  try {
+    salt = vault.sealingSalt(latest)
+  } catch {
+    return
+  }
+  for (const copy of copies) {
     const pending = copy.unsealed!
     const body =
       'box' in pending
@@ -671,7 +709,7 @@ export async function sealCopies(): Promise<void> {
           ? pending.body
           : await vault.unseal(pending.from, pending.vault).catch(() => null)
     if (!body) continue
-    const sealed = await vault.seal(copy.id, body)
+    const sealed = await vault.seal(copy.id, body, salt)
     await touch(copy.id, (item) => {
       // Sealed already, by a run of this at the same time: once is enough, and a second would be written over what's there since.
       if (!item.unsealed) return

@@ -308,6 +308,34 @@ describe('a library’s files between its devices', () => {
     expect(sent).toHaveLength(before)
   })
 
+  // Seen in the audit of 25 November: only what the text named went; a picture only a past version showed stayed
+  // in the clear, here and on the server, till the daily look for unused files found it twice, a day or two later.
+  it('keeps no original that only a past version of a locked note named, here or on the server', async () => {
+    await vault.openVault('harbour lights', [])
+    const [old, still] = [await original(), await original(2000, 9)]
+    const note = await items.create('note', pictured('Taken out, another put in', still))
+    await revisions.record(note, pictured('With a picture', old), { force: true, now: Date.now() - DAY })
+    await pass()
+    expect(onServer()).toHaveLength(2)
+
+    await items.lock(note, pictured('Taken out, another put in', still))
+    expect([...device.files.keys()]).toEqual([])
+    await pass()
+    expect(onServer()).toEqual([])
+  })
+
+  it('lets go here too of what only a past version named when another device locks the note', async () => {
+    const [old, kept] = [await original(), await original(2000, 8)]
+    const note = await items.create('note', pictured('Taken out'))
+    await items.create('note', pictured('Another', kept))
+    await revisions.record(note, pictured('With a picture', old), { force: true, now: Date.now() - DAY })
+    await pass()
+    await lockedElsewhere(note)
+    await pass()
+    expect((await db.items.get(note))!.vault).toMatchObject({ sealed: 'A'.repeat(40) })
+    expect([...device.files.keys()]).toEqual([kept.id])
+  })
+
   it('lets go of a note’s originals here too when another device locks it', async () => {
     const full = await original()
     const kept = await original(2000, 8)

@@ -53,7 +53,7 @@ describe('where a deploy runs from', () => {
   })
 
   it('is named in package.json, and asked of it by the deploy before anything is built or sent', () => {
-    expect((pkg as { deployFrom?: string }).deployFrom).toBe('more-importers')
+    expect((pkg as { deployFrom?: string }).deployFrom).toBe('release-1.10.16')
     const script = readFileSync(new URL('../scripts/deploy.mjs', import.meta.url), 'utf8')
     const asked = script.indexOf("notTheDeployBranch(branch, JSON.parse(readFileSync('package.json', 'utf8')).deployFrom)")
     expect(asked).toBeGreaterThan(0)

@@ -190,12 +190,12 @@ export function libraryOf(documents: Item[], made: Made = MADE_NONE, settings: F
     if (!categories.has(category.name.toLocaleLowerCase())) categories.set(category.name.toLocaleLowerCase(), { ...category, count: 0, at: 0 })
   }
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
-  // Only a colour, an icon and a sort this Nib has; one from a later Nib with more is as none.
+  // Only a colour, an icon and a sort this Nib has; one from a later Nib with more is as none. Its own icons only: `in` takes what every object has, `constructor`, for one.
   const shown = (name: string): Pick<Folder, 'color' | 'icon' | 'sort' | 'template'> => {
     const setting = settingOf(settings, name)
     return {
       color: COLORS.includes(setting?.color ?? '') ? (setting!.color as Accent) : undefined,
-      icon: setting?.icon && setting.icon in FOLDER_ICONS ? setting.icon : undefined,
+      icon: setting?.icon && Object.hasOwn(FOLDER_ICONS, setting.icon) ? setting.icon : undefined,
       sort: SORTS.find((sort) => sort === setting?.sort),
       template: setting?.template,
     }

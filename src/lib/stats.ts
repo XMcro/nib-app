@@ -30,7 +30,11 @@ export function readingMinutes(words: number): number {
 }
 
 export function describeLength(text: string): string {
-  const words = countWords(text)
+  return describeCount(countWords(text))
+}
+
+/** The same, of words already counted. */
+export function describeCount(words: number): string {
   if (words === 0) return 'Empty'
   const minutes = readingMinutes(words)
   return `${words.toLocaleString()} word${words === 1 ? '' : 's'} · ${minutes} min`

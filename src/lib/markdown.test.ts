@@ -172,3 +172,22 @@ describe('toMarkdown, images', () => {
     expect(toMarkdown(mixed)).toBe(`before ![x](${PNG}) after`)
   })
 })
+
+// The audit of 25 November (M3): a formula's LaTeX went out as it was, and one from an imported page, a capture or
+// an inbox post that held `<img onerror>` was live HTML in the .md, for every app that shows HTML in Markdown.
+describe('a formula', () => {
+  const HOSTILE = '<img src=x onerror=alert(document.title)>'
+  const formula = (type: 'mathInline' | 'mathBlock', tex: string) => ({ type, content: [text(tex)] })
+
+  it('can’t carry HTML out in its LaTeX, inline or on its own lines', () => {
+    for (const out of [toMarkdown(doc(para(text('see '), formula('mathInline', HOSTILE)))), toMarkdown(doc(formula('mathBlock', `x ${HOSTILE} y </b> <!-- <?x`)))]) {
+      expect(out).not.toMatch(/<[A-Za-z/!?]/)
+      expect(out).toContain('< img src=x onerror=alert(document.title)>')
+    }
+  })
+
+  it('keeps what can’t open a tag as it is, and LaTeX reads the rest the same', () => {
+    expect(toMarkdown(doc(para(formula('mathInline', 'x < y, A <=> B, A <- B, a<b>c'))))).toBe('$x < y, A <=> B, A <- B, a< b>c$')
+    expect(toMarkdown(doc(formula('mathBlock', '\\sum_{i<n} x_i')))).toBe('$$\n\\sum_{i< n} x_i\n$$')
+  })
+})

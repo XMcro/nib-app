@@ -107,6 +107,15 @@ describe('connecting a WordPress blog', () => {
     await expect(connectWordPress('https://blog.example', 'mara', 'x')).rejects.toBeInstanceOf(BlogError)
     expect(blog.request).not.toHaveBeenCalled()
   })
+
+  // The app asks the writer before it keeps a blog (NibBlogPlugin.swift): a Cancel there wants no words here.
+  it('says nothing when the writer cancels in the app’s own question, and asks the blog nothing', async () => {
+    blog.connect.mockRejectedValueOnce(Object.assign(new Error('Not connected.'), { code: 'cancelled' }))
+    const error = await connectWordPress('https://blog.example', 'mara', 'x').catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(BlogError)
+    expect((error as Error).message).toBe('')
+    expect(blog.request).not.toHaveBeenCalled()
+  })
 })
 
 describe('sending to WordPress', () => {
@@ -154,7 +163,7 @@ describe('sending to WordPress', () => {
     blog.request.mockResolvedValueOnce(answer(403, { message: 'Sorry, you are not allowed to create posts as this user.' }))
     await expect(sendPost(doc(p(text('Title'))))).rejects.toThrow('Your blog didn’t take the post. It said: Sorry, you are not allowed to create posts as this user.')
     blog.blog.mockResolvedValue({})
-    await expect(sendPost(doc(p(text('Title'))))).rejects.toThrow('Connect your blog first, in Settings.')
+    await expect(sendPost(doc(p(text('Title'))))).rejects.toThrow('Connect your blog first, in Settings, under Import & export.')
   })
 })
 
@@ -271,5 +280,15 @@ describe('sending to Micro.blog', () => {
     blog.request.mockResolvedValueOnce(answer(400, { error: 'invalid_request', error_description: 'Posts can’t be edited yet.' }))
     await expect(sendPost(plain, { url: URL_ })).rejects.toThrow('Your blog didn’t take the post. It said: Posts can’t be edited yet.')
     expect(blog.request).toHaveBeenCalledOnce()
+  })
+
+  // "Open it" opens where it is to be edited, and an address of another kind could open another app.
+  it('keeps only https addresses from what Micro.blog answers', async () => {
+    blog.request.mockResolvedValueOnce({ ...answer(202, { url: URL_, preview: 'javascript:alert(1)' }), location: URL_ })
+    await expect(sendPost(plain)).resolves.toMatchObject({ url: URL_, edit: URL_ })
+    blog.request.mockResolvedValueOnce({ ...answer(202, { url: 'shortcuts://run-shortcut?name=x', preview: 'nib://x' }), location: 'http://mara.micro.blog/a.html' })
+    await expect(sendPost(plain)).rejects.toThrow('Your blog didn’t take the post.')
+    blog.request.mockResolvedValueOnce({ status: 204, body: '', location: 'tel:123' })
+    await expect(sendPost(plain, { id: '', url: URL_, edit: PREVIEW })).resolves.toMatchObject({ url: URL_, edit: PREVIEW })
   })
 })

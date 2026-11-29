@@ -121,7 +121,7 @@ describe('Attachments…', () => {
     await library().findByText('Survey notes')
     await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings' }))
     const settings = within(await screen.findByRole('dialog', { name: 'Settings' }))
-    await userEvent.click(settings.getByRole('button', { name: /Advanced/ }))
+    await userEvent.click(settings.getByRole('button', { name: /^Sync & backup,/ }))
     await userEvent.click(await settings.findByRole('button', { name: 'See attachments' }))
     expect(await library().findByText(/^1 attachment · 5\sKB$/)).toBeTruthy()
     expect(library().getByText('survey.pdf')).toBeTruthy()

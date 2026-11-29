@@ -1,4 +1,5 @@
 import { readJson, writeJson } from './jsonStorage'
+import { addDays, LOOKS_BACK } from './earning'
 import { asTrades, type Trade } from './market'
 import { BOOK, type Received } from './stampbook'
 import { isDay } from './time'
@@ -14,7 +15,16 @@ import { isDay } from './time'
  * stamps read the same on every device and nothing goes back and forth for
  * nothing.
  */
-export type Collection = { stamps: string[]; book: Received; late: Record<string, string>; christmas: number[]; birthday: number[]; trades: Trade[] }
+export type Collection = { stamps: string[]; book: Received; late: Record<string, string>; christmas: number[]; birthday: number[]; trades: Trade[]; words: DayWords }
+
+/**
+ * Each device's words on each of the last LOOKS_BACK days, by an id of the
+ * device's own (lib/dayWords): what a day's coins for writing are paid on,
+ * all of them together, as one day however many devices it was written on
+ * (Docs/audit-2026-11-25.md M6). A Nib from before them drops them, and the
+ * next device that has them sends them again.
+ */
+export type DayWords = Record<string, Record<string, number>>
 
 /** Where each is kept on this device, in the order they are written. */
 const KEYS: Record<keyof Collection, string> = {
@@ -29,6 +39,8 @@ const KEYS: Record<keyof Collection, string> = {
   /** The years its present has been opened (lib/birthday). */
   birthday: 'nib-birthday',
   trades: 'nib-trades',
+  /** Each device's words on each of the last days, by device (DayWords). */
+  words: 'nib-day-words',
 }
 
 /** Sent on the window a few seconds after this device opens a pack or a present (`keepStamps`), for sync to send it soon (sync/session). */
@@ -50,6 +62,43 @@ const asYears = (years: unknown): number[] => (Array.isArray(years) ? years.filt
 
 const byDayThenNumber = ([a, x]: [string, number], [b, y]: [string, number]) => (a < b ? -1 : a > b ? 1 : x - y)
 const years = (value: unknown) => [...new Set(asYears(value))].sort((a, b) => a - b)
+
+/** A device's id among the day words (lib/dayWords thisDevice). */
+export const DEVICE_ID = /^[a-z0-9]{8,32}$/
+/** More than anyone writes in a day: past it, a count is no device's. */
+const DAY_MOST = 200_000
+/** Devices kept at most, those written on last: past it, one long put away isn't worth the room in iCloud. */
+const DEVICES_KEPT = 12
+const byKey = <T>([a]: [string, T], [b]: [string, T]) => (a < b ? -1 : a > b ? 1 : 0)
+
+/**
+ * The day words as stored, or as another device sent them: only devices'
+ * ids, days and counts, each device's last LOOKS_BACK days, and only devices
+ * heard from in the week up to the newest day any has, which is as far back
+ * as any day is paid (lib/earning earnedTo).
+ */
+export function asDayWords(value: unknown): DayWords {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const devices: [string, [string, number][]][] = []
+  for (const [device, days] of Object.entries(value)) {
+    if (!DEVICE_ID.test(device) || !days || typeof days !== 'object' || Array.isArray(days)) continue
+    const counted = Object.entries(days as Record<string, unknown>).filter((day): day is [string, number] => isDay(day[0]) && Number.isInteger(day[1]) && (day[1] as number) > 0 && (day[1] as number) <= DAY_MOST)
+    const last = counted.sort(byKey).slice(-LOOKS_BACK)
+    if (last.length) devices.push([device, last])
+  }
+  const newest = devices.reduce((most, [, days]) => (days.at(-1)![0] > most ? days.at(-1)![0] : most), '')
+  const from = newest && addDays(newest, 1 - LOOKS_BACK)
+  const recent = devices.map(([device, days]): [string, [string, number][]] => [device, days.filter(([day]) => day >= from)]).filter(([, days]) => days.length)
+  const kept = recent.sort(([a, x], [b, y]) => (x.at(-1)![0] < y.at(-1)![0] ? 1 : x.at(-1)![0] > y.at(-1)![0] ? -1 : a < b ? -1 : 1)).slice(0, DEVICES_KEPT)
+  return Object.fromEntries(kept.sort(byKey).map(([device, days]) => [device, Object.fromEntries(days)]))
+}
+
+/** Both devices' day words: for each device and day, the more. */
+function bothWords(here: DayWords, there: DayWords): DayWords {
+  const both: DayWords = {}
+  for (const words of [here, there]) for (const [device, days] of Object.entries(words)) for (const [day, n] of Object.entries(days)) (both[device] ??= {})[day] = Math.max(both[device][day] ?? 0, n)
+  return both
+}
 
 /** Taken from storage or from another device: anything that isn't stamps is passed over, and the rest put in order. */
 export function asCollection(value: unknown): Collection | null {
@@ -75,6 +124,7 @@ export function asCollection(value: unknown): Collection | null {
     christmas: years(v.christmas),
     birthday: years(v.birthday),
     trades: trades.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    words: asDayWords(v.words),
   }
 }
 
@@ -91,7 +141,7 @@ export function openedLate(): Record<string, string> {
   return asLate(stored('late'))
 }
 
-/** The stampbook's stamps received, oldest first: any that aren't a day and one of the 300 are passed over. */
+/** The stampbook's stamps received, oldest first: any that aren't a day and one of the stampbook's (lib/stampbook BOOK) are passed over. */
 export function readBook(): Received {
   return asBook(stored('book'))
 }
@@ -110,6 +160,11 @@ export function readTrades(): Trade[] {
   return asTrades(stored('trades'))
 }
 
+/** Each device's words on the last days, as kept here (DayWords). */
+export function readDayWords(): DayWords {
+  return asDayWords(stored('words'))
+}
+
 /** This device's. */
 export function readCollection(): Collection {
   return asCollection(Object.fromEntries(NAMES.map((name) => [name, stored(name)])))!
@@ -124,11 +179,12 @@ export function merge(here: Collection, there: Collection): Collection {
     christmas: [...here.christmas, ...there.christmas],
     birthday: [...here.birthday, ...there.birthday],
     trades: [...here.trades, ...there.trades],
+    words: bothWords(here.words, there.words),
   } satisfies Record<keyof Collection, unknown>)!
 }
 
 export const sameCollection = (a: Collection, b: Collection) => JSON.stringify(a) === JSON.stringify(b)
-export const emptyCollection = (c: Collection) => !c.stamps.length && !c.book.length && !c.christmas.length && !c.birthday.length && !c.trades.length
+export const emptyCollection = (c: Collection) => !c.stamps.length && !c.book.length && !c.christmas.length && !c.birthday.length && !c.trades.length && !Object.keys(c.words).length
 
 /** How long after this device's stamps change it's said (`keepStamps`): past the coins' count and a pack's opening, which the tap that changed them begins. */
 const SOON_MS = 4000

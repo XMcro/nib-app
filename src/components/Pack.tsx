@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { holidayOn, keepsakeDayOn } from '../lib/holidays'
 import { motion } from '../lib/motion'
 import { touchApp } from '../lib/platform'
-import { PACKS, REROLL } from '../lib/market'
+import { PACKS, RARITY_PACKS, REROLL } from '../lib/market'
 import { readStamps } from '../lib/collection'
 import { catchUp, doorOf, type Pack, type Stamp } from '../lib/rewards'
 import type { Rarity } from '../lib/stampbook'
@@ -15,8 +15,14 @@ import { StampArt } from './StampArt'
 /** "4 Nov" or "Nov 4", in the writer's own order, for the pack's foot. */
 const short = (day: string) => shortDay(day).toUpperCase()
 
-/** The wrapper's colours and what it says: a Christmas calendar day's in red and gold with snow, a holiday's in its ink, any other day's in Nib's blue and violet; one bought with points, black and gold. */
-function themeOf(day: string, bought = false) {
+/** A pack with better odds (lib/market RARITY_PACKS), by its id. */
+type Better = (typeof RARITY_PACKS)[number]['id']
+const betterOf = (id: Better) => RARITY_PACKS.find((pack) => pack.id === id)!
+
+/** The wrapper's colours and what it says: a Christmas calendar day's in red and gold with snow, a holiday's in its ink, any other day's in Nib's blue and violet; one bought with points, black and gold, or one with better odds in its own. */
+function themeOf(day: string, bought = false, better?: Better) {
+  // Lucky green and gold, Rare or better blue, Unique or better violet.
+  if (better) return { ...betterOf(better).wrapper, label: betterOf(better).name, snow: false }
   if (bought) return { from: '#2b2622', to: '#8a6a1c', label: 'Market pack', snow: false }
   const door = doorOf(day)
   if (door !== null) return { from: '#c0392b', to: '#6b1712', label: `Door ${door}`, snow: true }
@@ -49,9 +55,9 @@ const DOTS = RARITIES.map((rarity) => RARITY_INKS[rarity])
  * a stamp still to see and the five rarities' dots, and a holographic strip
  * above the date. `torn`: its top flown off, the way it opens.
  */
-export function PackArt({ day, width, torn = false, shine = true, inside }: { day: string; width: number; torn?: boolean; shine?: boolean; inside?: number }) {
+export function PackArt({ day, width, torn = false, shine = true, inside, better }: { day: string; width: number; torn?: boolean; shine?: boolean; inside?: number; better?: Better }) {
   const id = useId().replace(/[^\w-]/g, '')
-  const theme = themeOf(day, inside !== undefined)
+  const theme = themeOf(day, inside !== undefined, better)
   const moving = shine && motion() > 0
   const body = (
     <>
@@ -78,7 +84,7 @@ export function PackArt({ day, width, torn = false, shine = true, inside }: { da
         STAMPS
       </text>
       <text x={80} y={148} textAnchor="middle" fill="#2a2a2a" fillOpacity={0.6} style={{ fontSize: 7.5, fontWeight: 600 }}>
-        {inside !== undefined ? `${inside} INSIDE` : theme.label === 'Today’s pack' ? '1 INSIDE' : theme.label.toUpperCase()}
+        {better ? theme.label.toUpperCase() : inside !== undefined ? `${inside} INSIDE` : theme.label === 'Today’s pack' ? '1 INSIDE' : theme.label.toUpperCase()}
       </text>
       {DOTS.map((colour, i) => (
         <circle key={colour} cx={66 + i * 7} cy={155.5} r={1.9} fill={colour} />
@@ -186,13 +192,14 @@ const TWINKLES = [
  * prompt. With Motion off it all simply appears. `onOpen` keeps its stamps
  * and says what it held, or null if it can't be had after all. The market's
  * open the same way (components/Market): a pack `bought` with points, of so
- * many stamps, or today's stamp drawn `again`.
+ * many stamps, one with `better` odds, or today's stamp drawn `again`.
  */
 export function PackOpening({
   day,
   waiting = true,
   offered = false,
   bought,
+  better,
   again = false,
   onOpen,
   onClose,
@@ -206,6 +213,8 @@ export function PackOpening({
   /** Come up of its own accord: on a Mac the focus goes to the pack, not its button, so a key meant for the writing can't open it. */
   offered?: boolean
   bought?: number
+  /** A pack with better odds (lib/market RARITY_PACKS), its one stamp `bought`. */
+  better?: Better
   again?: boolean
   onOpen: () => Pack | null
   /** Gone: put off unopened with Later, or `putAway` once opened, rather than left for the Stampbook or to write. */
@@ -220,7 +229,7 @@ export function PackOpening({
   const [pack, setPack] = useState<Pack | null>(null)
   const [scale] = useState(motion)
   const [pieces] = useState(makeConfetti)
-  const theme = themeOf(day, bought !== undefined)
+  const theme = themeOf(day, bought !== undefined, better)
   const dialog = useRef<HTMLDivElement>(null)
   const sealedButton = useRef<HTMLButtonElement>(null)
   const doneButton = useRef<HTMLButtonElement>(null)
@@ -295,7 +304,7 @@ export function PackOpening({
       {/* Focus here for the keyboard, on a Mac, and on iPhone and iPad as it comes up unasked, for VoiceOver (Sheet): the keyboard isn't up then, and it isn't handed back there. */}
       <Sheet
         ref={dialog}
-        label={daily ? 'Today’s pack' : bought !== undefined ? `A pack of ${bought}` : 'Today’s stamp, again'}
+        label={daily ? 'Today’s pack' : better ? `A ${betterOf(better).name} pack` : bought !== undefined ? `A pack of ${bought}` : 'Today’s stamp, again'}
         data-phase={phase}
         onClose={() => (phase === 'sealed' ? onClose() : phase === 'done' ? finish() : setPhase('done'))}
         overlay="z-[56] flex flex-col overflow-x-hidden overflow-y-auto bg-ink/30 p-4"
@@ -332,7 +341,7 @@ export function PackOpening({
               <button ref={sealedButton} aria-label="Open the pack" disabled={phase !== 'sealed'} onClick={open} className="relative block cursor-pointer rounded-lg outline-offset-4">
                 <span className="nib-pack-float block">
                   <span className={`block ${phase === 'tearing' ? 'nib-pack-shake' : ''}`}>
-                    <PackArt day={day} width={190} torn={phase === 'tearing'} inside={bought} />
+                    <PackArt day={day} width={190} torn={phase === 'tearing'} inside={bought} better={better} />
                   </span>
                 </span>
               </button>
@@ -350,7 +359,9 @@ export function PackOpening({
             </div>
             <div className="relative mt-6 rounded-lg bg-paper/95 px-4 py-2.5 shadow-sm">
               <div className="text-[14px] font-medium">
-                {bought !== undefined
+                {better
+                  ? `${betterOf(better).name} · ${betterOf(better).price.toLocaleString()} coins`
+                  : bought !== undefined
                   ? `A pack of ${bought} · ${PACKS.find((pack) => pack.size === bought)?.price ?? ''} coins`
                   : again
                     ? `Today’s stamp, again · ${REROLL} coins`
@@ -359,7 +370,9 @@ export function PackOpening({
                       : `Today’s pack · ${theme.label}`}
               </div>
               <p className="mt-0.5 text-[12px] text-muted">
-                {bought !== undefined
+                {better
+                  ? `Tap it to open: a stamp, at better odds.`
+                  : bought !== undefined
                   ? `Tap it to open: ${bought === 1 ? 'a stamp' : `${bought} stamps`}, and any might be rare.`
                   : again
                     ? 'Tap it to open: a new stamp in place of today’s.'
@@ -406,7 +419,8 @@ export function PackOpening({
                     )}
                     <span className="nib-pack-face relative block" data-rarity={rarity}>
                       <span className="nib-stamp relative block">
-                        <StampArt stamp={stamp} width={isLucky ? big + 16 : big} />
+                        {/* A copy as it comes, for the forge: the stars are on the one in the book. */}
+                        <StampArt stamp={{ ...stamp, stars: 0 }} width={isLucky ? big + 16 : big} />
                       </span>
                       {/* Unique and up catch the light. */}
                       {isLucky && (luckyRarity === 'unique' || grand) && <span aria-hidden className="nib-glint" />}

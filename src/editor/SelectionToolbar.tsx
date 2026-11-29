@@ -279,7 +279,7 @@ export function SelectionToolbar({
 
         {more && prompt === null && !active.picture && (
           <div className="nib-float flex w-[262px] origin-bottom-left flex-wrap gap-[2px] rounded-lg border border-line bg-paper p-1">
-            {/* Whatever isn't on the row above, in Customize's order. */}
+            {/* Whatever isn't on the row above, in the order chosen in Settings → Writing. */}
             {offered.filter((id) => !row.includes(id)).map((id) => (
               <MoreItem key={id} onClick={() => run(tools[id].run)}>
                 {tools[id].label}

@@ -52,6 +52,18 @@ const SAMPLE = page([
   p({ type: 'image', attrs: { src: PNG } }, { type: 'image', attrs: { src: WEBP } }),
 ])
 
+/**
+ * A share on another computer, `\\host\share`, and an address with no scheme
+ * of its own, `//host/x`, which a page opened from the disk takes as one on
+ * another computer too: the editor keeps them, and Word, or a browser on
+ * Windows, opened them, saying who was asking. Then the links to go on with.
+ */
+const link = (href: string) => [{ type: 'link', attrs: { href } }]
+const OUTWARD = page([
+  p(text('share', link('\\\\attacker.example\\share\\x')), text(' and '), text('rel', link('//attacker.example/x'))),
+  p(text('web', link('https://example.com/a')), text(', '), text('mail', link('mailto:a@example.com')), text(', '), text('call', link('tel:+15551234'))),
+])
+
 describe('toHtml', () => {
   it('is a standalone page with the document in it', () => {
     const html = toHtml(SAMPLE)
@@ -73,6 +85,13 @@ describe('toHtml', () => {
     const html = toHtml(page([{ type: 'table', content: [{ type: 'tableRow', content: [cell(['1px;background:url(https://tracker.example/x.png);--a:']), cell([120])] }] }]))
     expect(html).not.toContain('tracker.example')
     expect(html).toContain('120px')
+  })
+
+  it('keeps only links to the web, to write to and to call, leaving the rest as their words', () => {
+    const html = toHtml(OUTWARD)
+    expect(html).not.toContain('attacker.example')
+    for (const href of ['https://example.com/a', 'mailto:a@example.com', 'tel:+15551234']) expect(html).toContain(`href="${href}"`)
+    expect(html).toContain('share and rel')
   })
 
   it('numbers footnotes and lists them at the end', () => {
@@ -385,6 +404,14 @@ describe('toDocx', () => {
     const xml = await zip.file('word/document.xml')!.async('string')
     expect(xml).not.toContain('<w:hyperlink')
     expect(xml).toContain('share')
+  })
+
+  it('keeps only links to the web, to write to and to call, leaving the rest as their words', async () => {
+    const zip = await JSZip.loadAsync(await toDocx(OUTWARD))
+    const rels = await zip.file('word/_rels/document.xml.rels')!.async('string')
+    expect(rels).not.toContain('attacker.example')
+    for (const href of ['https://example.com/a', 'mailto:a@example.com', 'tel:+15551234']) expect(rels).toContain(`Target="${href}"`)
+    expect(await zip.file('word/document.xml')!.async('string')).toContain('share')
   })
 
   it('embeds images, turning WebP into PNG because Word cannot open WebP', async () => {

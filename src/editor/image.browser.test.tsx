@@ -3,6 +3,7 @@ import { render, cleanup, waitFor } from '@testing-library/react'
 import type { JSONContent } from '@tiptap/react'
 import { IMAGE_SRC, allowedImageSrc, toDataUrl } from '../lib/image'
 import { Editor } from './Editor'
+import { written } from '../lib/typed'
 
 /**
  * The insert path needs a real editor, a real clipboard event and — for the
@@ -43,7 +44,7 @@ function mount() {
       <Editor
         kind="note"
         focus={false}
-        onChange={(body) => bodies.push(body)}
+        onChange={(body) => bodies.push(written(body))}
         onNotice={(message) => notices.push(message)}
       />
     </div>,

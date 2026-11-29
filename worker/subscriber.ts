@@ -65,6 +65,10 @@ export class Subscriber {
     if (!has('shares', 'claim')) sql.run('ALTER TABLE shares ADD COLUMN claim INTEGER NOT NULL DEFAULT 0')
     if (!has('libraries', 'claim')) sql.run('ALTER TABLE libraries ADD COLUMN claim INTEGER NOT NULL DEFAULT 0')
     if (!has('libraries', 'was')) sql.run('ALTER TABLE libraries ADD COLUMN was INTEGER')
+    // The claim that took a library's place afresh, and how many claims since have been refused (`releaseLibrary`).
+    // Added to subscriptions from before them: 0 for both, as though a claim from before had been taken.
+    if (!has('libraries', 'took')) sql.run('ALTER TABLE libraries ADD COLUMN took INTEGER NOT NULL DEFAULT 0')
+    if (!has('libraries', 'refused')) sql.run('ALTER TABLE libraries ADD COLUMN refused INTEGER NOT NULL DEFAULT 0')
     this.made = true
   }
 
@@ -224,8 +228,9 @@ export class Subscriber {
     const making = () => creating && this.madeToday('libraries', NEW_LIBRARIES_PER_DAY, now, 'Too many new sync libraries for one day. Try again tomorrow.')
     if (held && Number(held.renewed) > since) {
       making()
-      // Counted on by this request too: no longer an earlier one's alone to give back.
-      this.sql.run('UPDATE libraries SET renewed = ?, claim = claim + 1, was = NULL WHERE id = ?', now, id)
+      // Counted on by this request too: no longer an earlier one's alone to give back. What it was before the claim
+      // that took it is kept, for if every claim since is refused.
+      this.sql.run('UPDATE libraries SET renewed = ?, claim = claim + 1 WHERE id = ?', now, id)
       return false
     }
     const current = Number(this.sql.all('SELECT COUNT(*) AS n FROM libraries WHERE renewed > ? AND id != ?', since, id)[0].n)
@@ -238,7 +243,7 @@ export class Subscriber {
     making()
     // One gone idle keeps when it was last renewed, to be put back as it was if this claim is refused.
     this.sql.run(
-      'INSERT INTO libraries (id, renewed, claim, was) VALUES (?, ?, 1, NULL) ON CONFLICT (id) DO UPDATE SET was = renewed, renewed = excluded.renewed, claim = claim + 1',
+      'INSERT INTO libraries (id, renewed, claim, was, took, refused) VALUES (?, ?, 1, NULL, 1, 0) ON CONFLICT (id) DO UPDATE SET was = renewed, renewed = excluded.renewed, claim = claim + 1, took = claim + 1, refused = 0',
       id,
       now,
     )
@@ -251,16 +256,23 @@ export class Subscriber {
   }
 
   /**
-   * A library's place, freed: deleted from the server, whatever counted it; or, by the request that took it and
-   * was then refused (`claim`, from `claimOf`), given back as that claim found it, and only if no other has
-   * counted on it since. One that had only gone idle goes back to being idle: deleted, it was a library still
+   * A library's place, freed: deleted from the server, whatever counted it; or, by a request that counted on it
+   * and was then refused (`claim`, from `claimOf`), given back as the claim that took it found it, once every
+   * claim since that one has been refused. A claim that was taken is never told here, so a place any of them was
+   * taken for, or may yet be, stays. Given back only by the claim that took it, two refused at once kept it: the
+   * second had counted on it, and wasn't the one to give it back, so a stranger who knew a library's id, sending
+   * two receipts of their own with the wrong code, had their renewals pay that library on past its deletion (the
+   * audit of 2026-11-25). One that had only gone idle goes back to being idle: deleted, it was a library still
    * paid for that no refund could reach, and one receipt with the wrong code did it.
    */
   releaseLibrary(id: string, claim?: number) {
     if (!this.exists()) return
     if (claim === undefined) return void this.sql.run('DELETE FROM libraries WHERE id = ?', id)
-    const held = this.sql.all('SELECT claim, was FROM libraries WHERE id = ?', id)[0]
-    if (!held || Number(held.claim) !== claim) return
+    const held = this.sql.all('SELECT claim, took, refused, was FROM libraries WHERE id = ?', id)[0]
+    // A claim from before the place was last taken afresh has no say in it now.
+    if (!held || claim < Number(held.took) || claim > Number(held.claim)) return
+    const refused = Number(held.refused) + 1
+    if (refused < Number(held.claim) - Number(held.took) + 1) return void this.sql.run('UPDATE libraries SET refused = ? WHERE id = ?', refused, id)
     if (held.was === null) this.sql.run('DELETE FROM libraries WHERE id = ?', id)
     else this.sql.run('UPDATE libraries SET renewed = was, was = NULL WHERE id = ?', id)
   }

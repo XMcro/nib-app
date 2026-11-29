@@ -38,6 +38,16 @@ const orNothing = (error: unknown) => {
 export const tooLongToDraw = (tex: string) => tex.length > 1000 && (tex.includes('\\ce') || tex.includes('\\pu'))
 
 /**
+ * KaTeX draws a size as large as a formula says, `\rule{500em}{500em}`, and
+ * none a formula needs is wider than a page's text, about 30em. Its macros
+ * can repeat what they're given, as many times as KaTeX's own 1,000, said
+ * here so that it stays so. KaTeX bounds no size below nothing, a kern back,
+ * so what is drawn is cut to the formula's box as well (index.css .nib-math).
+ * (reader/math has the same.)
+ */
+const BOUNDS = { maxSize: 30, maxExpand: 1000 }
+
+/**
  * Draws the formula `tex` into `into`, set on a line of its own if `block`.
  * What KaTeX can't read is shown as written, in its error colour, with why
  * in its title; and until it is fetched, or if it can't be, as written.
@@ -48,7 +58,7 @@ export async function drawMath(tex: string, into: HTMLElement, block: boolean): 
   const library = await katex().catch(orNothing)
   try {
     // Drawn into nodes, never as markup: nothing here is text turned into HTML (lib/csp).
-    library?.render(tex, into, { displayMode: block, throwOnError: false })
+    library?.render(tex, into, { displayMode: block, throwOnError: false, ...BOUNDS })
   } catch {
     // Not a fault in the LaTeX, which KaTeX marks itself: braces thousands deep, which it gives up on having emptied `into`.
     into.textContent = tex
@@ -87,7 +97,7 @@ export function withMathML(html: string): string {
     const tex = fromMarkup(escaped)
     if (tooLongToDraw(tex)) return whole
     try {
-      const drawn = library.renderToString(tex, { output: 'mathml', displayMode: tag === 'div', throwOnError: true, macros: mathMLMacros() })
+      const drawn = library.renderToString(tex, { output: 'mathml', displayMode: tag === 'div', throwOnError: true, macros: mathMLMacros(), ...BOUNDS })
       // Without the widths Chromium misreads (lib/mathml WIDENED, which the reader takes off by that name).
       return `<${tag} data-math="">${drawn.replace(/(<mpadded) width="\+[^"]*"/g, '$1')}</${tag}>`
     } catch {

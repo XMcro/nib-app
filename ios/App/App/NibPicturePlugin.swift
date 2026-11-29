@@ -12,6 +12,10 @@ import Capacitor
 /// the answer says is a picture, and no more than `most` bytes of it, stopped
 /// as soon as it runs past that. What comes back is the page's to check
 /// again, as it checks a picture pasted in.
+///
+/// And only where the writer says, in the app's own words (`askWriter`): the
+/// page only names the address. Otherwise script that ever got into the page
+/// could send what it liked to any server, in the address itself.
 @objc(NibPicturePlugin)
 public class NibPicturePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "NibPicturePlugin"
@@ -25,10 +29,18 @@ public class NibPicturePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func fetch(_ call: CAPPluginCall) {
         guard let text = call.getString("url"), let url = URL(string: text),
-              url.scheme?.lowercased() == "https", url.host?.isEmpty == false else {
+              url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty else {
             call.reject("Not an https address.", "address")
             return
         }
+        // The whole address, as it would be asked for: whatever it carries is in it.
+        askWriter("Fetch a picture from \(host)?", "Nib fetches it once from \(url.absoluteString) and keeps a copy in this document.", "Fetch") { yes in
+            guard yes else { return call.reject("Not fetched.", "cancelled") }
+            Self.fetch(url, call)
+        }
+    }
+
+    private static func fetch(_ url: URL, _ call: CAPPluginCall) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 60

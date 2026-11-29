@@ -193,6 +193,9 @@ export async function handleShares(request: Request, deps: ShareDeps): Promise<R
   if (reveal) {
     if (method !== 'POST') return json(request, 404, { error: 'Not found.' })
     if (deps.off) return unavailable()
+    // As the reader page sends it: a page on any site could post text/plain unasked, and use up a reader's tries for
+    // the day from the reader's own network (the audit of 2026-11-25).
+    if (!isJson(request)) return json(request, 415, { error: 'JSON, please.' })
     // The token from the link's key, hashed as the app hashed it at creation; none from a reader that's older than tokens.
     const token = (await readJson(REVEAL_BODY))?.token
     const tokenHash = typeof token === 'string' && TOKEN.test(token) ? await sha256(token) : null

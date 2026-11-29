@@ -981,10 +981,17 @@ select {
 }
 
 /* A formula (editor/Math): drawn by KaTeX, with a field for its LaTeX while
-   it's being changed. */
+   it's being changed. What it draws is cut to its box, which in a line is a
+   box of its own as wide as the line at most, and a little round it for the
+   ink of its letters: a kern back or a lap would otherwise hang it over the
+   rest of the page and the app's controls (lib/math). On its own lines it
+   scrolls, which cuts it too. */
 .nib-math {
   cursor: pointer;
   border-radius: 4px;
+  display: inline-block;
+  max-width: 100%;
+  clip-path: inset(-0.5em);
 }
 
 .nib-math[data-block] {
@@ -2412,6 +2419,42 @@ textarea.nib-math-source {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #c8961e 30%, transparent);
 }
 
+/* The market's tiles (components/Market): each popping in after the one
+   before, the week's coins drawing themselves as a line, and a tile opened
+   out showing what's in it. */
+.nib-bento-in {
+  animation: bentoIn calc(520ms * var(--m)) cubic-bezier(0.2, 1.3, 0.4, 1) calc((120ms + var(--i, 0) * 55ms) * var(--m)) backwards;
+}
+
+@keyframes bentoIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+.nib-spark {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: sparkDraw calc(1200ms * var(--m)) ease-out calc(500ms * var(--m)) forwards;
+}
+
+@keyframes sparkDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.nib-panel-in {
+  animation: panelIn calc(300ms * var(--m)) ease-out calc(150ms * var(--m)) backwards;
+}
+
+@keyframes panelIn {
+  from {
+    opacity: 0;
+  }
+}
+
 .nib-points-glint {
   position: absolute;
   inset: 0;
@@ -2498,6 +2541,176 @@ textarea.nib-math-source {
 
 .nib-repeat {
   animation: popIn calc(320ms * var(--m)) var(--ease) calc(var(--i, 0) * 40ms * var(--m)) backwards;
+}
+
+/* The Forge (components/ForgeArea): a stamp with the repeats for its next star glows gold, and breathes. */
+.nib-forge-ready .nib-stamp {
+  filter: drop-shadow(0 0 4px rgba(224, 165, 38, 0.6));
+  animation: forgeReady 2.4s ease-in-out infinite;
+}
+
+@keyframes forgeReady {
+  50% {
+    filter: drop-shadow(0 0 9px rgba(224, 165, 38, 0.95));
+  }
+}
+
+:root[data-motion='none'] .nib-forge-ready .nib-stamp {
+  animation: none;
+}
+
+/* The forge (components/ForgeRoom): a fire-lit room, the crucible's melt
+   brightening as repeats go in (--heat), the stream it pours, the stamp
+   glowing hot, the hammer swung from its grip, sparks and coins
+   (nib-forge-p, components/forgeFx), and the fourth star's crack and rainbow. */
+.nib-forge {
+  color: #fff;
+  background: radial-gradient(120% 70% at 50% 75%, #5a2410 0%, #2a120a 45%, #120806 100%);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.nib-forge-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+/* The smithy's embers (components/ForgeScene), each at its own beat, with Motion on. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='none']) .nib-forge-ember {
+    animation: emberFlicker var(--beat, 2.4s) ease-in-out infinite;
+  }
+}
+
+@keyframes emberFlicker {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.nib-forge-beams {
+  background: conic-gradient(from 0deg, #ff5f6d, transparent 6%, #ffc371 12%, transparent 18%, #f9f871 25%, transparent 31%, #5ef2a0 37%, transparent 43%, #5ec8ff 50%, transparent 56%, #a78bfa 62%, transparent 68%, #ff5f6d 75%, transparent 81%, #ffc371 87%, transparent 93%, #ff5f6d);
+  mask: radial-gradient(closest-side, #000 10%, transparent 100%);
+}
+
+.nib-forge-heat {
+  background: radial-gradient(rgba(255, 150, 40, 0.75), rgba(255, 80, 20, 0.25) 45%, transparent 70%);
+}
+
+.nib-forge-crack {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-dasharray: 140;
+  stroke-dashoffset: 140;
+  filter: drop-shadow(0 0 6px #fff);
+}
+
+.nib-forge-crucible {
+  transform-origin: 70% 60%;
+}
+
+.nib-forge-melt {
+  background: radial-gradient(#fff3b0, #ff9a2e 45%, #d1440f 80%);
+  opacity: calc(0.15 + var(--heat, 0) * 0.85);
+  box-shadow: 0 0 calc(8px + var(--heat, 0) * 40px) rgba(255, 140, 40, var(--heat, 0));
+}
+
+.nib-forge-stream {
+  background: linear-gradient(#fff3b0, #ffae3c 40%, #e0560f);
+  box-shadow: 0 0 18px #ff8a2a;
+}
+
+.nib-forge-hammer {
+  transform-origin: 93% 93%;
+  transform: rotate(22deg);
+}
+
+.nib-forge-stamp > svg {
+  transition: filter 0.9s ease;
+}
+
+.nib-forge-hot .nib-forge-stamp > svg {
+  filter: sepia(1) saturate(5) hue-rotate(-18deg) brightness(1.18) contrast(1.05);
+}
+
+.nib-forge-sheen {
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.85), transparent);
+  transform: skewX(-12deg);
+}
+
+.nib-forge-p {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.nib-forge-p.flake {
+  border-radius: 1px;
+}
+
+.nib-forge-p.star {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 61% 38%, 100% 38%, 68% 61%, 79% 100%, 50% 76%, 21% 100%, 32% 61%, 0 38%, 39% 38%);
+}
+
+.nib-forge-p svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.nib-forge-prompt {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  animation: forgePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes forgePulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.nib-forge-banner {
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  animation: forgeBanner 600ms ease-out backwards;
+}
+
+@keyframes forgeBanner {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+.nib-forge-rainbow {
+  background: linear-gradient(90deg, #ff5f6d, #ffc371, #f9f871, #5ef2a0, #5ec8ff, #a78bfa, #ff5f6d);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: forgeRainbow 2s linear infinite;
+}
+
+@keyframes forgeRainbow {
+  to {
+    background-position: 300% 0;
+  }
+}
+
+:root[data-motion='none'] :is(.nib-forge-prompt, .nib-forge-banner, .nib-forge-rainbow) {
+  animation: none;
 }
 
 .nib-plus-got {
@@ -2647,150 +2860,118 @@ textarea.nib-math-source {
   }
 }
 
-/* The Stampbook as an album (components/Stampbook). A stack of page edges
-   to its right; each page warm paper, ruled faintly, shaded at the spine. The
-   cover, green cloth in a gold frame, swings open on its spine and away. A
-   page turns on the same hinge: lifting off to the left going forward, coming
-   back down over the page going back. Stamps found settle into their mounts
-   one after another, and photo corners close on them; from rare up they
-   catch the light now and then. The contents' bars fill to what's found. */
-.nib-album {
-  box-shadow:
-    3px 3px 0 -1px var(--color-paper),
-    3px 3px 0 0 var(--color-line),
-    6px 6px 0 -1px var(--color-paper),
-    6px 6px 0 0 var(--color-line);
-  border-radius: 3px;
+/* The Stampbook as a binder (components/Stampbook). Going in, a shelf or a
+   tale comes in from the right; going back, the page it left from the left;
+   a shelf's page turned slides the way it was turned. Its pages are a darker
+   board of clear sleeves, each with a sheen across it; a stamp found slips
+   into its sleeve, one after another, and from rare up catches the light now
+   and then. The ring and the bars fill to what's found. */
+.nib-binder-in {
+  animation: binderIn calc(300ms * var(--m)) var(--ease) backwards;
 }
 
-.nib-leaf {
-  border: 1px solid var(--color-line);
-  border-radius: 3px;
-  background:
-    linear-gradient(to right, rgb(0 0 0 / 0.09), transparent 18px),
-    repeating-linear-gradient(to bottom, transparent 0 27px, color-mix(in srgb, var(--color-line) 40%, transparent) 27px 28px),
-    color-mix(in srgb, var(--color-paper) 93%, #c8a66a);
-  transform-origin: left center;
-  backface-visibility: hidden;
+.nib-binder-back {
+  animation: binderBack calc(300ms * var(--m)) var(--ease) backwards;
 }
 
-.nib-leaf-out {
-  pointer-events: none;
-  animation: leafOut calc(560ms * var(--m)) cubic-bezier(0.45, 0, 0.55, 1) forwards;
+.nib-binder-next {
+  animation: binderIn calc(260ms * var(--m)) var(--ease) backwards;
 }
 
-.nib-leaf-in {
-  animation: leafIn calc(560ms * var(--m)) cubic-bezier(0.45, 0, 0.55, 1) backwards;
+.nib-binder-prev {
+  animation: binderBack calc(260ms * var(--m)) var(--ease) backwards;
 }
 
-@keyframes leafOut {
-  to {
-    transform: perspective(1400px) rotateY(-100deg);
-    box-shadow: 30px 0 40px rgb(0 0 0 / 0.25);
-  }
-}
-
-@keyframes leafIn {
+@keyframes binderIn {
   from {
-    transform: perspective(1400px) rotateY(-100deg);
-    box-shadow: 30px 0 40px rgb(0 0 0 / 0.25);
+    opacity: 0;
+    transform: translateX(28px);
   }
 }
 
-.nib-page-title {
-  letter-spacing: 0.06em;
-}
-
-.nib-cover {
-  color: #dcb85e;
-  border-radius: 3px 8px 8px 3px;
-  background:
-    radial-gradient(120% 80% at 28% 18%, rgb(255 255 255 / 0.12), transparent 60%),
-    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.025) 0 1px, transparent 1px 3px),
-    linear-gradient(160deg, #2e4d40, #1b3027);
-  box-shadow:
-    inset 9px 0 8px -6px rgb(0 0 0 / 0.55),
-    0 10px 28px rgb(0 0 0 / 0.28);
-  transform-origin: left center;
-  backface-visibility: hidden;
-  animation: popIn calc(260ms * var(--m)) var(--ease) backwards;
-}
-
-.nib-cover-frame {
-  position: absolute;
-  inset: 14px 14px 14px 22px;
-  border: 1.5px solid currentColor;
-  outline: 1px solid currentColor;
-  outline-offset: -6px;
-  border-radius: 3px;
-  opacity: 0.75;
-  pointer-events: none;
-}
-
-.nib-cover[data-cover='opening'] {
-  pointer-events: none;
-  animation: coverOpen calc(900ms * var(--m)) cubic-bezier(0.5, 0, 0.3, 1) forwards;
-}
-
-@keyframes coverOpen {
-  to {
-    transform: perspective(1600px) rotateY(-180deg);
+@keyframes binderBack {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
   }
 }
 
-.nib-mount {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 2px;
-  border: 1px dashed var(--color-line);
+.nib-tabs {
+  scrollbar-width: none;
 }
 
-.nib-mount[data-found] {
-  border: none;
-  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+.nib-binder-page {
+  padding: 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--color-ink) 8%, var(--color-paper));
   box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.12);
 }
 
-/* Black corners would be lost on a dark page: grey card ones there. */
-:root.dark .nib-corners {
-  --corner: rgb(160 150 135 / 0.5);
+.nib-sleeve {
+  height: 82px;
+  border-radius: 10px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--color-paper) 85%, transparent), color-mix(in srgb, var(--color-paper) 45%, transparent) 45%, color-mix(in srgb, var(--color-paper) 70%, transparent));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--color-paper) 80%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.1);
 }
 
-/* In a mount a stamp sits square, in its corners. */
-.nib-mount .nib-stamp > svg {
+/* The sleeve's sheen, over its stamp. Its ::before: on a touch screen a button's ::after is its larger tap target. */
+.nib-sleeve::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.4) 45%, transparent 56%);
+}
+
+:root.dark .nib-sleeve::before {
+  background: linear-gradient(115deg, transparent 30%, rgb(255 255 255 / 0.07) 45%, transparent 56%);
+}
+
+.nib-sleeve-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 54px;
+  border-radius: 3px;
+  border: 1.5px dashed color-mix(in srgb, var(--color-muted) 55%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+/* In a sleeve a stamp sits square. */
+.nib-sleeve .nib-stamp > svg {
   transform: none;
 }
 
-.nib-mount[data-found] .nib-stamp {
+.nib-sleeve[data-found] .nib-stamp {
   display: block;
-  animation: stampSettle calc(520ms * var(--m)) cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--wait, 0ms) + var(--i, 0) * 26ms * var(--m)) backwards;
+  animation: stampSettle calc(480ms * var(--m)) cubic-bezier(0.34, 1.4, 0.64, 1) calc((140ms + var(--i, 0) * 22ms) * var(--m)) backwards;
 }
 
 @keyframes stampSettle {
   from {
     opacity: 0;
-    transform: translateY(-14px) scale(1.18) rotate(6deg);
+    transform: translateY(-12px) scale(1.12) rotate(5deg);
   }
   55% {
     opacity: 1;
   }
 }
 
-/* Photo corners, black paper triangles over the stamp's corners. Their own
-   element: on a touch screen a button's ::after is its larger tap target. */
-.nib-corners {
-  position: absolute;
-  inset: 4px;
-  pointer-events: none;
-  --corner: rgb(34 28 22 / 0.78);
-  background:
-    linear-gradient(135deg, var(--corner) 0 6px, transparent 6px) top left / 12px 12px no-repeat,
-    linear-gradient(225deg, var(--corner) 0 6px, transparent 6px) top right / 12px 12px no-repeat,
-    linear-gradient(45deg, var(--corner) 0 6px, transparent 6px) bottom left / 12px 12px no-repeat,
-    linear-gradient(315deg, var(--corner) 0 6px, transparent 6px) bottom right / 12px 12px no-repeat;
-  animation: overlayIn calc(260ms * var(--m)) ease calc(var(--wait, 0ms) + (420ms + var(--i, 0) * 26ms) * var(--m)) backwards;
+.nib-ring {
+  animation: ringFill calc(900ms * var(--m)) var(--ease) calc(120ms * var(--m)) backwards;
+}
+
+@keyframes ringFill {
+  from {
+    stroke-dasharray: 0 100;
+  }
 }
 
 .nib-glint {
@@ -3561,37 +3742,41 @@ textarea.nib-math-source {
   }
 }
 
-/* What the buddy says, each screen coming in: deeper from the right, back
-   from the left, and as a question's typed, in place (components/BuddyAsk). */
-.nib-buddy-screen {
-  animation: buddyScreen calc(300ms * var(--m)) var(--ease) both;
+/* What's said in a conversation with the buddy, each coming in under the
+   last (components/BuddyAsk): Inkwell's words `--after` so long, a moment
+   after what they answer, and what to go on to once they're written out. */
+.nib-buddy-said {
+  animation: buddySaid calc(320ms * var(--m)) var(--ease) both;
+  animation-delay: calc(var(--after, 0ms) * var(--m));
 }
 
-.nib-buddy-screen[data-way='on'] {
-  --from: 18px;
+.nib-buddy-replies {
+  animation-delay: calc((var(--after, 0ms) + 600ms) * var(--m));
 }
 
-.nib-buddy-screen[data-way='back'] {
-  --from: -18px;
-}
-
-@keyframes buddyScreen {
+@keyframes buddySaid {
   from {
     opacity: 0;
-    translate: var(--from, 0) 0;
+    translate: 0 8px;
   }
+}
+
+/* What was said before Inkwell was last closed, there as it was left, not said again. */
+.nib-buddy-old,
+.nib-buddy-old * {
+  animation: none !important;
 }
 
 /* Inkwell's keepsake, handed over once its story's been told (components/BuddyAsk). */
 .nib-buddy-gift {
-  animation: buddyScreen calc(420ms * var(--m)) var(--ease) both;
-  animation-delay: calc(1300ms * var(--m));
+  animation: buddySaid calc(420ms * var(--m)) var(--ease) both;
+  animation-delay: calc((var(--after, 0ms) + 1300ms) * var(--m));
 }
 
 /* An answer writing itself out, a word at a time, the whole of it in about a second. */
 .nib-buddy-word {
   animation: buddyWord calc(340ms * var(--m)) var(--ease) both;
-  animation-delay: calc(var(--w) * var(--step, 20ms) * var(--m));
+  animation-delay: calc((var(--after, 0ms) + var(--w) * var(--step, 20ms)) * var(--m));
 }
 
 @keyframes buddyWord {
@@ -3611,9 +3796,17 @@ textarea.nib-math-source {
   /* The buddy keeps still, and says what it says at once. */
   .nib-buddy,
   .nib-buddy-eye,
-  .nib-buddy-screen,
+  .nib-buddy-said,
   .nib-buddy-word,
   .nib-buddy-gift {
+    animation: none !important;
+  }
+
+  /* The Forge's ready stamps glow, still; the forge's words keep still. */
+  .nib-forge-ready .nib-stamp,
+  .nib-forge-prompt,
+  .nib-forge-banner,
+  .nib-forge-rainbow {
     animation: none !important;
   }
 
@@ -3656,11 +3849,15 @@ textarea.nib-math-source {
   .nib-coin-fly,
   .nib-coins-pop,
   .nib-repeat,
-  .nib-cover,
-  .nib-leaf-out,
-  .nib-leaf-in,
-  .nib-mount .nib-stamp,
-  .nib-corners,
+  .nib-bento-in,
+  .nib-spark,
+  .nib-panel-in,
+  .nib-binder-in,
+  .nib-binder-back,
+  .nib-binder-next,
+  .nib-binder-prev,
+  .nib-sleeve .nib-stamp,
+  .nib-ring,
   .nib-progress > span,
   .nib-firsts,
   .nib-firsts::before,
@@ -3710,8 +3907,7 @@ textarea.nib-math-source {
   /* Staggered, the cards would still wait their turn to appear, and stamps to settle. */
   .nib-card,
   .nib-trash-row,
-  .nib-mount .nib-stamp,
-  .nib-corners,
+  .nib-sleeve .nib-stamp,
   .nib-repeat,
   .nib-market-in {
     animation-delay: 0s !important;

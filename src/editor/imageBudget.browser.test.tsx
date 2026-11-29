@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render, cleanup, waitFor } from '@testing-library/react'
 import type { JSONContent } from '@tiptap/react'
+import { written } from '../lib/typed'
 
 /**
  * Its own file because the mock is module-wide, and ESM exports cannot be
@@ -44,7 +45,7 @@ describe('the document budget', () => {
         <Editor
           kind="note"
           focus={false}
-          onChange={(body) => bodies.push(body)}
+          onChange={(body) => bodies.push(written(body))}
           onNotice={(message) => notices.push(message)}
         />
       </div>,

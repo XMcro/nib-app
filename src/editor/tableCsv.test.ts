@@ -82,8 +82,40 @@ describe('writing a CSV', () => {
     expect(parseCsv(toCsv([[cell, 'x']]).slice(1))[0][0]).toBe(cell)
   })
 
+  /** The cells a spreadsheet makes of `file` split at `delimiter`, as Excel reads one: a quote counts only at the start of a cell. */
+  function cellsSplitBy(file: string, delimiter: string): string[] {
+    const cells: string[] = []
+    let [cell, quoted, start] = ['', false, true]
+    for (let i = 0; i < file.length; i++) {
+      const char = file[i]
+      if (quoted) {
+        if (char !== '"') cell += char
+        else if (file[i + 1] === '"') cell += file[++i]
+        else quoted = false
+      } else if (start && char === '"') [quoted, start] = [true, false]
+      else if (char === delimiter || char === '\r' || char === '\n') [cells[cells.length], cell, start] = [cell, '', true]
+      else [cell, start] = [cell + char, false]
+    }
+    return [...cells, cell]
+  }
+  const runs = (cell: string) => /^[=+\-@\t\r]/.test(cell) && !/^[+-][\d.,\s%]*$/.test(cell)
+
+  // Excel splits a CSV at its semicolons where a comma is the decimal point,
+  // and a formula after one in a cell was a cell of its own, and ran.
+  it.each([
+    ['a semicolon', 'Total;=HYPERLINK("https://example.com","x")'],
+    ['a tab', 'Total\t=1+1'],
+    ['a line', 'Notes\n@SUM(A1)'],
+    ['a line, in quotes another reader doesn’t see', 'Notes\n=1+1&"""'],
+    ['a semicolon, in quotes', 'say "hi";-cmd|x'],
+    ['a line, behind a quote, taken there for an empty quoted cell', 'Notes\n"=1+1&"'],
+  ])('makes text of a formula after %s, however the file is split', (_, cell) => {
+    const file = toCsv([['Item', cell, 'x'], [cell, 'y']]).slice(1)
+    for (const delimiter of [',', ';', '\t']) expect(cellsSplitBy(file, delimiter).filter(runs)).toEqual([])
+  })
+
   it('comes back as it went, formulas and all', () => {
-    const rows = [['=SUM(A1:A2)', '@name', '-5'], ['"quoted", with comma', 'line\nbreak', '']]
+    const rows = [['=SUM(A1:A2)', '@name', '-5'], ['"quoted", with comma', 'line\nbreak', ''], ['Total;=SUM(A1)', 'a\t+cmd', 'Notes\n- first\n-5;-6']]
     expect(shape(made(toCsv(rows).slice(1)))).toEqual(rows)
   })
 })

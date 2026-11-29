@@ -5,7 +5,7 @@ import { db, type Item, type Kind, type Revision, type SyncRecord } from '../db/
 import * as items from '../db/items'
 import * as revisions from '../db/revisions'
 import { COALESCE_MS } from '../db/revisions'
-import { forSync, keepMissing, readFields, readRevision } from '../lib/documentFields'
+import { FILED_LONG_AGO, forSync, keepMissing, readFields, readRevision } from '../lib/documentFields'
 import { isTime } from '../lib/time'
 import { asCollection, emptyCollection, mergedWith, takeIn } from '../lib/collection'
 import { asFolderSettings, mergeFolderSettings, readFolderSettings, takeInFolderSettings } from '../lib/folderSettings'
@@ -164,9 +164,20 @@ const sameBody = (a: JSONContent, b: JSONContent) => JSON.stringify(a) === JSON.
  * be, not a millisecond ahead: a save in that millisecond would take it for a
  * fast clock's and fold into the loser instead. A locked winner keeps no history.
  */
-async function recordConflict(id: string, loser: JSONContent, winner: JSONContent, winnerLocked: boolean) {
-  await revisions.recordPair(id, loser, winnerLocked ? null : winner, 1)
+async function recordConflict(id: string, loser: JSONContent, winner: JSONContent, winnerLocked: boolean, winnerVersion: number) {
+  await revisions.recordPair(id, loser, winnerLocked ? null : winner, 1, revisions.record, winnerVersion)
 }
+
+/** How far ahead of this device's clock another's may be and still be taken at its word: two set by the network are seconds apart. */
+const CLOCKS_APART_MS = 5 * 60_000
+
+/**
+ * Of two edits made since the devices were last in step, whether this device's stays: the newer, as their times
+ * say. But an edit can't have been made later than it arrived: stamped ahead of this device's clock, one clock or
+ * the other is wrong, and their times can't say which is newer. This device's stays then, as an edit here does
+ * over a delete (applyDelete), and the other goes into history all the same. A clock running fast won every time.
+ */
+const staysHere = (local: Pick<Item, 'updatedAt'>, remote: Pick<Item, 'updatedAt'>) => remote.updatedAt <= local.updatedAt || remote.updatedAt > Date.now() + CLOCKS_APART_MS
 
 /** An edit a lock beat, kept as a locked document of its own (db/items `addCopy`). */
 async function copy(kind: Kind, unsealed: NonNullable<Item['unsealed']>, made: Made) {
@@ -318,10 +329,17 @@ async function applyDelete({ k, seq, known, count, uncounted, forked, n }: Stand
   // could be a Nib from before sealed deletes, or the server making one up,
   // which mustn't be able to destroy anything: the document only moves to
   // the Trash here, history and all, and is held, sent nowhere (outgoing).
+  // Sealed, it is another device's, which holds the code: and so whoever holds
+  // it, a code given away or seen. So it carries out only the Trash emptied
+  // there, of a document in the Trash here. Of one that isn't, it moves it to
+  // the Trash, held, as one without a seal does (the audit of 25 November, M2).
   const sealed = withSeal && !uncounted
   if (known.type === 'revision') {
-    if (sealed) await db.revisions.delete(known.id)
-    await db.syncRecords.put({ ...known, seq, deleted: true, held: !sealed })
+    // A past version goes only with its document: kept while that's here, in the Trash or not, whichever delete comes first.
+    const revision = sealed ? await db.revisions.get(known.id) : undefined
+    const goes = sealed && !(revision && (await db.items.get(revision.itemId)))
+    if (goes) await db.revisions.delete(known.id)
+    await db.syncRecords.put({ ...known, seq, deleted: true, held: !goes })
     return null
   }
   const local = await db.items.get(known.id)
@@ -330,7 +348,7 @@ async function applyDelete({ k, seq, known, count, uncounted, forked, n }: Stand
     await db.syncRecords.put({ ...known, seq, n, ...(forked ? { rev: undefined } : {}) })
     return null
   }
-  if (local && !sealed) {
+  if (local && (!sealed || local.deletedAt === undefined)) {
     const rev = items.nextRev(local)
     await db.items.put({ ...local, deletedAt: local.deletedAt ?? Date.now(), version: local.version + 1, rev })
     await db.syncRecords.put({ ...known, seq, deleted: true, held: true, rev, n })
@@ -411,7 +429,7 @@ async function applyItem({ k, seq, known, uncounted, forked, n }: Standing, valu
       if (remote.vault.sealed !== local.vault?.sealed) await copyHere(local.kind, { vault: remote.vault, from: remote.id }, made)
     } else if (local.vault) {
       if (!sameBody(remote.body, LOCKED_BODY)) await copyHere(local.kind, { body: remote.body }, made)
-    } else if (!sameBody(remote.body, local.body)) await recordConflict(local.id, remote.body, local.body, false)
+    } else if (!sameBody(remote.body, local.body)) await recordConflict(local.id, remote.body, local.body, false, local.version)
     await db.syncRecords.put({ k, type: 'item', id: remote.id, seq, rev: known?.rev, n })
     return null
   }
@@ -440,20 +458,28 @@ async function applyItem({ k, seq, known, uncounted, forked, n }: Standing, valu
     if (!sameBody(local.body, LOCKED_BODY)) await copy(local.kind, { body: local.body }, made)
   } else if (remote.vault && local?.vault && dirty && remote.vault.sealed !== local.vault.sealed) {
     // Locked and changed on both: the newer stays, and the other is kept
-    // sealed as it came, bound to this document's id until resealed.
-    if (remote.updatedAt <= local.updatedAt) {
+    // sealed as it came, bound to this document's id until resealed. But a
+    // later passcode (Vault `nth`) stays whichever is newer: an edit made
+    // after a change elsewhere, under the passcode before, put the document
+    // back under that on every device. Kept as a copy, that edit opens with
+    // the passcode it was typed under (useOpenDocument `waitingSeals`).
+    const there = remote.vault.nth ?? 0
+    const here = local.vault.nth ?? 0
+    if (here > there || (here === there && staysHere(local, remote))) {
       await copy(local.kind, { vault: remote.vault, from: remote.id }, made)
       await db.syncRecords.put({ k, type: 'item', id: remote.id, seq, rev: base, n })
       return null
     }
     await copy(local.kind, { vault: local.vault, from: local.id }, made)
-  } else if (local && dirty && remote.updatedAt <= local.updatedAt) {
+  } else if (local && dirty && staysHere(local, remote)) {
     // Both changed, and this device's edit is newer: it stays, the other
     // device's text goes into history, and this device's version goes up
     // against the sequence it now knows about.
     if (!sameBody(remote.body, local.body)) {
-      await recordConflict(remote.id, remote.body, local.body, Boolean(local.vault))
+      await recordConflict(remote.id, remote.body, local.body, Boolean(local.vault), local.version)
     }
+    // Filed again there since it was here (a folder renamed, say): that filing goes with this text.
+    if (filedLater(remote, { filedAt: local.filedAt ?? FILED_LONG_AGO })) await db.items.update(local.id, { ...filingOf(remote), rev: items.nextRev(local) })
     await db.syncRecords.put({ k, type: 'item', id: remote.id, seq, rev: base, n })
     return null
   }
@@ -464,21 +490,40 @@ async function applyItem({ k, seq, known, uncounted, forked, n }: Standing, valu
   // saves, so their absence leaves this device's alone. Removing a goal or a
   // folder sends null, and the last share, category or stamp an empty list.
   keepMissing(item, local)
+  // Filed again here since it was there: this device's filing goes with that text, and back up with it.
+  const filedHere = local !== undefined && filedLater({ filedAt: local.filedAt ?? FILED_LONG_AGO }, remote)
+  if (filedHere) Object.assign(item, filingOf(local))
   if (local && dirty && !item.vault && !sameBody(remote.body, local.body)) {
     // Both changed, and the other device's edit is newer: keep this one in history.
-    await recordConflict(local.id, local.body, remote.body, false)
+    await recordConflict(local.id, local.body, remote.body, false, item.version)
   }
-  // A lock arriving takes this device's history of the document with it, and its pictures' originals. Not
-  // what was attached to it here: a locked document was sealed without any, so those are an edit the lock
-  // beat, on this device or another, and kept in a note of their own (db/items `addCopy`) which may not
-  // have reached this one yet. Named by nothing in the end, they're cleared as any unused file is (lib/fileUse).
-  if (item.vault) await revisions.removeFor(remote.id)
+  // A lock arriving takes this device's history of the document with it, and its pictures' originals, those
+  // its history showed too. Not what was attached to it here: a locked document was sealed without any, so
+  // those are an edit the lock beat, on this device or another, and kept in a note of their own (db/items
+  // `addCopy`) which may not have reached this one yet. Named by nothing in the end, they're cleared as any
+  // unused file is (lib/fileUse).
+  if (item.vault) {
+    await revisions.eachFor(remote.id, (revision) => made.left.push(...originalsIn(revision.body).map((file) => file.id)))
+    await revisions.removeFor(remote.id)
+  }
   if (item.vault && local) made.left.push(...originalsIn(local.body).map((file) => file.id))
   if (local) made.moved.set(remote.id, (made.moved.get(remote.id) ?? 0) + wordsIn(item.body) - wordsIn(local.body))
   await db.items.put(item)
-  await db.syncRecords.put({ k, type: 'item', id: remote.id, seq, rev, n })
+  await db.syncRecords.put({ k, type: 'item', id: remote.id, seq, rev: filedHere ? base : rev, n })
   return remote.id
 }
+
+/**
+ * Whether `a` was filed (its folder, place or categories) after `b` was. A
+ * record without `filedAt` is from a Nib before it, which can't say: for it
+ * the whole document goes as its text does, as it always did, or a folder
+ * changed there would be filed back here and sent back over it. This Nib
+ * sends one always (documentFields `forSync`), so here none is long ago.
+ */
+const filedLater = (a: Pick<Item, 'filedAt'>, b: Pick<Item, 'filedAt'>) => a.filedAt !== undefined && b.filedAt !== undefined && a.filedAt > b.filedAt
+
+/** A document's filing, as it stands, to go with another side's text. */
+const filingOf = (item: Partial<Item>): Partial<Item> => ({ folder: item.folder ?? null, position: item.position ?? null, categories: item.categories ?? [], filedAt: item.filedAt })
 
 type Outgoing = { wire: Wire; record: SyncRecord }
 

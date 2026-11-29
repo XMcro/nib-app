@@ -10,6 +10,7 @@
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		444D9F0E9086996E20FDF388 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E991784F92630FDFF039148D /* ShareViewController.swift */; };
 		A1B2C3D4E5F60718293A6D02 /* Page.js in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A6D01 /* Page.js */; };
+		A1B2C3D4E5F60718293A6D04 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A6D03 /* PrivacyInfo.xcprivacy */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -128,6 +129,7 @@
 		A8B5FCE2D686DF88D424566C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E991784F92630FDFF039148D /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A6D01 /* Page.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Page.js; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A6D03 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -161,6 +163,7 @@
 			children = (
 				E991784F92630FDFF039148D /* ShareViewController.swift */,
 				A1B2C3D4E5F60718293A6D01 /* Page.js */,
+				A1B2C3D4E5F60718293A6D03 /* PrivacyInfo.xcprivacy */,
 				A8B5FCE2D686DF88D424566C /* Info.plist */,
 				72BE925D1F68693008CC6FAC /* NibShare.entitlements */,
 			);
@@ -367,6 +370,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1B2C3D4E5F60718293A6D02 /* Page.js in Resources */,
+				A1B2C3D4E5F60718293A6D04 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -468,7 +472,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibWidgets/NibWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibWidgets/Info.plist;
@@ -478,7 +482,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.10.15;
+				MARKETING_VERSION = 1.10.16;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -607,7 +611,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "App/App-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 63;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				INFOPLIST_FILE = App/Info.plist;
@@ -616,7 +620,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.10.15;
+				MARKETING_VERSION = 1.10.16;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -636,7 +640,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "App/App-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 63;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				INFOPLIST_FILE = App/Info.plist;
@@ -645,7 +649,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.10.15;
+				MARKETING_VERSION = 1.10.16;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				"PRODUCT_NAME[sdk=macosx*]" = Nib;
@@ -661,7 +665,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibShare/NibShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibShare/Info.plist;
@@ -671,7 +675,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.10.15;
+				MARKETING_VERSION = 1.10.16;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -688,7 +692,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibWidgets/NibWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibWidgets/Info.plist;
@@ -698,7 +702,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.10.15;
+				MARKETING_VERSION = 1.10.16;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -715,7 +719,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibShare/NibShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 56;
+				CURRENT_PROJECT_VERSION = 63;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibShare/Info.plist;
@@ -725,7 +729,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.10.15;
+				MARKETING_VERSION = 1.10.16;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

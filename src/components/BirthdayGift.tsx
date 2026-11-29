@@ -10,12 +10,13 @@ import { StampArt } from './StampArt'
 /**
  * The birthday present (lib/birthday), on 12 June: beside the way back to the
  * library, like a pack put off and Christmas's present, so it never
- * interrupts a sentence.
+ * interrupts a sentence. Its mythic stamp is drawn still, as it sits over the
+ * writing all day (Docs/audit-2026-11-25.md M10); it shimmers on the card.
  */
 export function BirthdayPresent({ onOpen }: { onOpen: () => void }) {
   return (
     <button aria-label="A birthday present" onClick={onOpen} data-fresh className="nib-stamp nib-tap cursor-pointer">
-      <StampArt stamp={birthdayStamp(localDay(Date.now()))} width={20} />
+      <StampArt stamp={birthdayStamp(localDay(Date.now()))} width={20} still />
     </button>
   )
 }

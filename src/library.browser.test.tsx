@@ -267,7 +267,7 @@ describe('the library', () => {
     await expect.poll(cards).toHaveLength(2)
     await userEvent.click(library().getByRole('button', { name: 'Settings' }))
     const settings = await screen.findByRole('dialog', { name: 'Settings' })
-    expect(within(settings).getByText('Appearance')).toBeTruthy()
+    expect(within(settings).getByRole('button', { name: /^Look,/ })).toBeTruthy()
     await userEvent.click(within(settings).getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
 

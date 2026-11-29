@@ -164,7 +164,7 @@ describe('App, with a write still on the queue', () => {
     const blobs = captureDownloads()
     const { user, release } = await editing()
     await user.click(within(screen.getByRole('main')).getByLabelText('Settings'))
-    await user.click(screen.getByRole('button', { name: /Advanced/ }))
+    await user.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
     await user.click(screen.getByRole('button', { name: 'Download a full backup' }))
     await settle()
     expect(blobs).toEqual([])

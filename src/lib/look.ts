@@ -3,7 +3,7 @@ import { formatById } from '../editor/formats'
 import { DEFAULT_OWN, isColor, OWN_EXTRAS, readable, type OwnColors } from './ownTheme'
 
 /**
- * How Nib looks beyond its theme, chosen in Settings → Customize and kept on
+ * How Nib looks beyond its theme, chosen in Settings → Look and Writing and kept on
  * this device, as the theme is: it neither syncs nor travels in backups.
  *
  * Every default is Nib as it was before Customize existed, and a default is
@@ -34,6 +34,8 @@ export type Look = {
   ownTheme: OwnColors
   toolbar: string[]
   keyboardBar: string[]
+  /** The shape of things, where the theme is their colour (index.css, under `[data-style]`). */
+  style: Style
 }
 
 const SIZES = ['small', 'standard', 'large', 'larger'] as const
@@ -44,6 +46,24 @@ const NOTES_FONTS = ['mono', 'sans', 'serif'] as const
 const PAGES_FONTS = ['sans', 'serif', 'mono'] as const
 export const PARAGRAPHS = ['lines', 'spaced', 'indented'] as const
 const ALIGNS = ['ragged', 'justified'] as const
+/** Plain is Nib as it always was, drawn by no rule of its own. */
+export const STYLES = ['plain', 'notebook', 'typewriter', 'letterpress', 'bold', 'sketch', 'soft', 'glass', 'blueprint', 'deco', 'scrapbook', 'index', 'pixel'] as const
+export type Style = (typeof STYLES)[number]
+export const STYLE_NAMES: Record<Style, string> = {
+  plain: 'Plain',
+  notebook: 'Notebook',
+  typewriter: 'Typewriter',
+  letterpress: 'Letterpress',
+  bold: 'Bold',
+  sketch: 'Sketch',
+  soft: 'Soft',
+  glass: 'Glass',
+  blueprint: 'Blueprint',
+  deco: 'Deco',
+  scrapbook: 'Scrapbook',
+  index: 'Index card',
+  pixel: 'Pixel',
+}
 
 /**
  * Each accent in a shade for light paper and one for dark, every one 4.5:1 or
@@ -122,9 +142,10 @@ export const DEFAULT_LOOK: Look = {
   ownTheme: DEFAULT_OWN,
   toolbar: ['format-bold', 'format-italic', 'format-strike', 'link', 'format-heading', 'format-quote', 'code'],
   keyboardBar: ['format-checklist', 'format-bullets', 'format-numbers'],
+  style: 'plain',
 }
 
-const PLUS_PARTS = ['notesFont', 'pagesFont', 'paragraphs', 'align', 'accent', 'highlight', 'ownTheme', 'toolbar', 'keyboardBar', 'typewriter', 'dim'] as const
+const PLUS_PARTS = ['notesFont', 'pagesFont', 'paragraphs', 'align', 'accent', 'highlight', 'ownTheme', 'toolbar', 'keyboardBar', 'typewriter', 'dim', 'style'] as const
 
 const STORAGE_KEY = 'nib-look'
 
@@ -157,6 +178,7 @@ export function parseLook(value: unknown): Look {
     ownTheme: ownColors(stored.ownTheme),
     toolbar: tools(TOOLBAR_TOOLS, TOOLBAR_MAX, stored.toolbar, DEFAULT_LOOK.toolbar),
     keyboardBar: tools(KEYBOARD_TOOLS, KEYBOARD_MAX, stored.keyboardBar, DEFAULT_LOOK.keyboardBar),
+    style: oneOf(STYLES, stored.style, DEFAULT_LOOK.style),
   }
 }
 
@@ -186,19 +208,20 @@ function read(): Look {
   }
 }
 
-/** The look to draw: the Plus half only with Plus, once the App Store has answered. */
-export function shownLook(look: Look, plus: { active: boolean; known: boolean }): Look {
+/** The look to draw: the Plus half only with Plus, once the App Store has answered, but for a style kept for good with coins (`kept`). */
+export function shownLook(look: Look, plus: { active: boolean; known: boolean }, kept: readonly string[] = []): Look {
   if (!plus.known || plus.active) return look
-  return { ...look, ...Object.fromEntries(PLUS_PARTS.map((part) => [part, DEFAULT_LOOK[part]])) }
+  return { ...look, ...Object.fromEntries(PLUS_PARTS.map((part) => [part, DEFAULT_LOOK[part]])), ...(kept.includes(look.style) && { style: look.style }) }
 }
 
 let chosen = read()
 let plus = { active: false, known: false }
-let shown = shownLook(chosen, plus)
+let kept: readonly string[] = []
+let shown = shownLook(chosen, plus, kept)
 const listeners = new Set<() => void>()
 
 function update() {
-  shown = shownLook(chosen, plus)
+  shown = shownLook(chosen, plus, kept)
   listeners.forEach((listener) => listener())
 }
 
@@ -365,10 +388,11 @@ export function saveLook(name: string, theme: string) {
 /** Deleted here, and so on the writer's other devices. */
 export const deleteSavedLook = (name: string) => keepSaved({ ...savedLooks, [name]: { at: Date.now(), gone: true } }, true)
 
-/** lib/useTheme tells the look whether Plus is on, as it tells the theme. */
-export function setLookPlus(next: { active: boolean; known: boolean }) {
-  if (next.active === plus.active && next.known === plus.known) return
+/** lib/useTheme tells the look whether Plus is on, as it tells the theme, and which styles are kept with coins (lib/market). */
+export function setLookPlus(next: { active: boolean; known: boolean }, styles: readonly string[] = []) {
+  if (next.active === plus.active && next.known === plus.known && styles.join() === kept.join()) return
   plus = next
+  kept = styles
   update()
 }
 
@@ -391,6 +415,7 @@ export function applyLook(look: Look, root = document.documentElement) {
   set('align', look.align, DEFAULT_LOOK.align)
   set('accent', look.accent, DEFAULT_LOOK.accent)
   set('highlight', look.highlight, DEFAULT_LOOK.highlight)
+  set('style', look.style, DEFAULT_LOOK.style)
   shades(root, 'accent', look.accent === 'theme' ? null : ACCENTS[look.accent])
   shades(root, 'highlight', look.highlight === 'theme' ? null : HIGHLIGHTS[look.highlight])
 }

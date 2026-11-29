@@ -57,6 +57,8 @@ type LibraryProps = {
   notice: string | null
   /** The notice's one thing to do, beside Dismiss, if it has one. */
   noticeAction?: NoticeAction
+  /** The notice's sign, for good news (lib/notices `coins`), in place of the warning's. */
+  noticeSign?: ReactNode
   onDismissNotice: () => void
   plus: boolean
   sync: Sync
@@ -399,6 +401,7 @@ function LibraryScreen(props: LibraryProps) {
               <Banner
                 foot
                 text={props.notice}
+                sign={props.noticeSign}
                 actions={[
                   ...(props.noticeAction ? [{ label: props.noticeAction.label, run: () => (props.noticeAction!.run(), props.onDismissNotice()) }] : []),
                   { label: 'Dismiss', run: props.onDismissNotice },
@@ -961,7 +964,7 @@ const Card = memo(function Card({
             <span aria-hidden data-stamps className={`${categories?.length ? '' : 'ml-auto'} flex shrink-0 items-center gap-1.5`}>
               {item.stamps.map((placed) => (
                 <span key={placed.no ?? placed.day} className="nib-stamp">
-                  <StampArt stamp={drawn(placed)} width={13} />
+                  <StampArt stamp={drawn(placed)} width={13} still />
                 </span>
               ))}
             </span>

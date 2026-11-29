@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
+import { Fragment, type Node } from '@tiptap/pm/model'
 import { type Editor, useEditorState } from '@tiptap/react'
 import type { Goal, Item } from '../db/db'
 import { describeGoal, MAX_GOAL_WORDS } from '../lib/documentGoal'
@@ -7,7 +8,7 @@ import { MAX_SPRINT_MINUTES, SPRINT_LENGTHS, type Sprint, type SprintDone } from
 import { useLook } from '../lib/look'
 import { touchApp } from '../lib/platform'
 import { pageCount } from '../lib/fountain'
-import { countCharacters, countWords, describeLength } from '../lib/stats'
+import { countCharacters, countWords, describeCount } from '../lib/stats'
 import { screenplayKey } from './Screenplay'
 import { relativeTime } from '../lib/time'
 import { reasonAt, styleChecking, styleUnderlined, suggestions } from './styleCheck/plugin'
@@ -58,7 +59,7 @@ export function EditorStatus({
   const watched = useEditorState({
     editor,
     selector: ({ editor }) => ({
-      text: editor.state.doc.textBetween(0, editor.state.doc.content.size, '\n', ' '),
+      ...countedIn(editor.state.doc, open),
       styleOn: styleChecking(editor.state),
       // Without Nib Plus the check only counts: the count is all it shows.
       count: styleChecking(editor.state) && !styleUnderlined(editor.state) ? suggestions(editor.state) : null,
@@ -69,7 +70,7 @@ export function EditorStatus({
     }),
   })
   const pages = watched?.pages ?? null
-  const text = watched?.text
+  const words = watched?.words ?? 0
 
   // A palette request is new each time, even for the same form. App keeps the
   // last for good and this remounts with every document, so the one it mounted
@@ -91,7 +92,6 @@ export function EditorStatus({
     return () => clearInterval(timer)
   }, [running])
 
-  const body = text ?? ''
   const now = Date.now()
   const target = goals?.plus ? item?.goal : null
   const sprint = goals?.plus ? goals.sprint : null
@@ -108,12 +108,12 @@ export function EditorStatus({
   } else if (done) {
     line = `Sprint done · ${describeWords(done.written)} in ${done.minutes} min`
   } else {
-    line = target ? describeGoal(target, countWords(body), now) : pages !== null ? describePages(pages, countWords(body)) : describeLength(body)
+    line = target ? describeGoal(target, words, now) : pages !== null ? describePages(pages, words) : describeCount(words)
     if (typeof watched?.count === 'number') line += ` · ${describeSuggestions(watched.count)}`
     if (goal) line += met ? ` · Goal met${days ? ` · ${days}` : ''}` : ` · ${goal.written.toLocaleString()} of ${goal.goal.toLocaleString()} today`
   }
 
-  // Hidden in Customize, the line still comes when asked for (the palette's
+  // Hidden in Settings → Writing, the line still comes when asked for (the palette's
   // goal and sprint commands open its panel), and while a sprint's time runs.
   if (typeof item?.archivedAt === 'number') line = `Archived · ${line}`
   if (item?.template === true) line = `Template · ${line}`
@@ -133,9 +133,9 @@ export function EditorStatus({
         <div className="nib-float mb-2 min-w-[180px] origin-bottom-right rounded-md border border-line bg-paper p-3 text-[11px]">
           <dl>
             {pages !== null && <Row label="Pages" value={pages.toLocaleString()} />}
-            <Row label="Words" value={countWords(body).toLocaleString()} />
-            <Row label="Characters" value={countCharacters(body).toLocaleString()} />
-            {target && <Row label="Goal" value={describeGoal(target, countWords(body), now)} />}
+            <Row label="Words" value={words.toLocaleString()} />
+            <Row label="Characters" value={(watched?.characters ?? 0).toLocaleString()} />
+            {target && <Row label="Goal" value={describeGoal(target, words, now)} />}
             {watched?.styleOn && (
               <Row label="Style" value={typeof watched.count === 'number' ? describeSuggestions(watched.count) : 'Checked on this device'} />
             )}
@@ -215,6 +215,42 @@ export function EditorStatus({
       </button>
     </div>
   )
+}
+
+/** What a block adds to the document's count: its words and characters, as the document's whole text has them, and whether it starts a line of that text. */
+type Counted = { words: number; characters: number; line: boolean }
+const counted = new WeakMap<Node, Counted>()
+
+/**
+ * The document's words, and its characters while they're shown: counted a
+ * block at a time, each block once, as reading and counting the whole text
+ * again on every key cost a long page 3 ms a key. Its whole text is as
+ * `textBetween` reads it, with a line break between lines, which counts as a
+ * character, and a space for a picture or a rule.
+ */
+function countedIn(doc: Node, characters: boolean): { words: number; characters: number | null } {
+  let words = 0
+  let letters = 0
+  let lines = 0
+  doc.forEach((block) => {
+    let count = counted.get(block)
+    if (!count) {
+      const text = Fragment.from(block).textBetween(0, block.nodeSize, '\n', ' ')
+      // A line is a textblock, or a block that is a picture or a rule: one with none in it, the text has no line for.
+      let line = block.isTextblock || block.isLeaf
+      if (!line)
+        block.descendants((node) => {
+          line ||= node.isTextblock || (node.isBlock && node.isLeaf)
+          return !line
+        })
+      counted.set(block, (count = { words: countWords(text), characters: countCharacters(text), line }))
+    }
+    words += count.words
+    letters += count.characters
+    if (count.line) lines++
+  })
+  // Shown only in the panel: while it's shut, a letter typed into a word changes nothing to draw.
+  return { words, characters: characters ? letters + Math.max(0, lines - 1) : null }
 }
 
 const describeWords = (n: number) => `${n.toLocaleString()} word${n === 1 ? '' : 's'}`

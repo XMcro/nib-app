@@ -1,8 +1,11 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { Item, Placed } from '../db/db'
+import { readBook, readTrades } from '../lib/collection'
+import { starsOf } from '../lib/market'
 import { whatIs } from '../lib/placed'
 import { drawn } from '../lib/rewards'
+import { Stars } from '../lib/stars'
 import { StampArt } from './StampArt'
 
 /** Stamps across the cover, at most, before the next row. */
@@ -44,13 +47,14 @@ async function picture(stamps: Placed[]): Promise<string> {
   // Drawn off the page, in a palette of their own, then each read back as an SVG file.
   const host = document.createElement('div')
   const root = createRoot(host)
+  // Off the app's page too, so with the stars the writer has put on them (lib/stars) read here.
   flushSync(() =>
     root.render(
-      <>
+      <Stars value={starsOf(readBook(), readTrades())}>
         {stamps.map((placed) => (
           <StampArt key={placed.no ?? placed.day} stamp={drawn(placed)} width={WIDTH} print />
         ))}
-      </>,
+      </Stars>,
     ),
   )
   // Each stamp's own svg, not the one within it that holds a sunburst.

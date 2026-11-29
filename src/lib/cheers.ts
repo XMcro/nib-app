@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { keepDelivered, readFinishing } from './buddy'
 import { readCalendar, type DailyGoal } from './goal'
 import type { SprintDone } from './sprint'
 import { localDay, startOfDay } from './time'
@@ -19,7 +20,7 @@ export const AWAY_DAYS = 3
 /** A piece's word counts worth a word. */
 export const MILESTONES = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000]
 
-export type Moment = { kind: 'back'; title?: string } | { kind: 'goal' } | { kind: 'milestone'; words: number } | { kind: 'sprint'; minutes: number; written: number }
+export type Moment = { kind: 'back'; title?: string } | { kind: 'goal' } | { kind: 'milestone'; words: number } | { kind: 'sprint'; minutes: number; written: number } | { kind: 'delivered' }
 
 const count = (n: number) => n.toLocaleString('en-GB')
 /** A title short enough for the bubble. */
@@ -48,6 +49,8 @@ export function lineFor(moment: Moment, pick: () => number = Math.random): strin
       return `${count(moment.words)} words in this one. ${MILESTONE_LINES[moment.words] ?? ''}`.trim()
     case 'sprint':
       return one([`${count(moment.written)} ${moment.written === 1 ? 'word' : 'words'} in ${moment.minutes} minutes. Good sprint.`, `Sprint done: ${count(moment.written)} ${moment.written === 1 ? 'word' : 'words'}. Have a stretch.`])
+    case 'delivered':
+      return 'Delivered, at last. Nell would be glad: there’s a stamp for it with your keepsakes.'
   }
 }
 
@@ -89,9 +92,9 @@ const subscribe = (listener: () => void) => {
 }
 const tell = () => listeners.forEach((listener) => listener())
 
-/** A moment to cheer: kept for the corner, unless it has spoken today or has a line waiting already. */
+/** A moment to cheer: kept for the corner, unless it has spoken today or has a line waiting already. Nell's sentence finished is said whatever else has been: it comes once. */
 export function cheer(moment: Moment, now = Date.now()) {
-  if (waiting || spokeOn() === localDay(now)) return
+  if (moment.kind !== 'delivered' && (waiting || spokeOn() === localDay(now))) return
   waiting = lineFor(moment)
   tell()
 }
@@ -158,6 +161,13 @@ export function useCheers({ on, ready, last, goal, sprint, open }: { on: boolean
     if (!on || !open || !was || was.id !== open.id) return
     const words = passed(was.words, open.words)
     if (words) cheer({ kind: 'milestone', words })
+  }, [on, open])
+
+  // Nell's sentence (lib/buddy keepFinishing), written on past: Inkwell's second keepsake, kept as it happens, and said if it's in its corner.
+  useEffect(() => {
+    const finishing = readFinishing()
+    if (!open || finishing?.id !== open.id || open.words <= finishing.words) return
+    if (keepDelivered(localDay(Date.now())) && on) cheer({ kind: 'delivered' })
   }, [on, open])
 
   useEffect(() => {

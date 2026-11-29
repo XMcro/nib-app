@@ -16,7 +16,14 @@ export type NoticeAction = { label: string; run: () => void }
  * its document, so another notice in its place, or another document, shows
  * without it.
  */
-export type Notice = { text: string; action?: NoticeAction; /** Whose action it is, if it's only for one document. */ docKey?: string }
+export type Notice = {
+  text: string
+  action?: NoticeAction
+  /** Whose action it is, if it's only for one document. */
+  docKey?: string
+  /** Coins earned (lib/useWritingCoins): good news, with a coin for its sign rather than a warning's. */
+  coins?: boolean
+}
 
 /** The one notice up, if any. Most of Nib has only words to say, so `setNotice` takes those as they are. It's steady, as a state setter is: effects depend on it (lib/plus). */
 export function useNotice() {

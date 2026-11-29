@@ -197,6 +197,45 @@ describe('startMirror', () => {
     expect(calls.filter((call) => call.startsWith('write') && !call.includes('index'))).toHaveLength(1)
   })
 
+  // Seen in the audit of 25 November: each pause read every version the document had, with its text, to write
+  // the one file of the newest again: a third of a second at 120 versions of a long page.
+  it('reads only the versions in the file it writes again', async () => {
+    const id = await items.create('page', doc('A long page'))
+    for (let i = 1; i <= 120; i++) await db.revisions.add({ id: `r${i}`, itemId: id, body: doc(`Version ${i}`), createdAt: i })
+    stop = startMirror(vi.fn(), 20)
+    await vi.waitFor(() => expect(mirrored()).toEqual(['A long page']))
+    await settle()
+    let read = 0
+    const reading = (version: unknown) => ((read += 1), version)
+    db.revisions.hook('reading', reading)
+    try {
+      await items.update(id, doc('A long page, longer'), { record: false })
+      await vi.waitFor(() => expect(mirrored()).toEqual(['A long page, longer']))
+      await settle()
+    } finally {
+      db.revisions.hook('reading').unsubscribe(reading)
+    }
+    expect(read).toBeLessThanOrEqual(2 * 16)
+  })
+
+  // Written a while after the first change, not after the last: as each change put it off, steady writing with
+  // short pauses kept the copy from being made at all, and it was made at every pause once the wait was short.
+  it('writes a while after the first change, however many come after it', async () => {
+    const id = await items.create('note', doc('Typing'))
+    stop = startMirror(vi.fn(), 150)
+    await vi.waitFor(() => expect(mirrored()).toEqual(['Typing']))
+    await settle()
+    const began = Date.now()
+    let written = 0
+    for (let i = 1; i <= 12; i++) {
+      await items.update(id, doc(`Typing ${i}`), { record: false })
+      if (!written && mirrored()[0] !== 'Typing') written = Date.now() - began
+      await new Promise((resolve) => setTimeout(resolve, 40))
+    }
+    expect(written).toBeGreaterThan(0)
+    expect(written).toBeLessThan(12 * 40)
+  })
+
   // A synced device polls for hours with nothing written: every poll moved the
   // sync cursor, and each one rewrote the whole library file.
   it('takes no notice of sync’s own bookkeeping', async () => {
