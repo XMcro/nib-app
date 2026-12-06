@@ -85,6 +85,7 @@ export function Settings({
   sync,
   openTo = null,
   onFeedback,
+  onReportBug,
 }: {
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -127,6 +128,8 @@ export function Settings({
   openTo?: { view: 'main' | 'billing' | 'sync' | 'blog'; at: number; changeCode?: boolean } | null
   /** Send feedback, in the app (components/TellUs). */
   onFeedback?: () => void
+  /** Report a bug, the same form for a bug (components/TellUs). */
+  onReportBug?: () => void
 }) {
   const [open, setOpen] = useState(false)
   // Billing gets the whole panel rather than a section of it: it is the one
@@ -231,7 +234,7 @@ export function Settings({
     { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : 'Sync off', note: 'Sync, backups, restoring' },
     { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog' : 'Export and import' },
     ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Locked' : 'Lock off', note: 'Lock, privacy mode, usage counts' }] : []),
-    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}` },
+    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, bugs, acknowledgements, Nib ${__APP_VERSION__}` },
   ]
 
   const place = PLACES[view]
@@ -557,6 +560,7 @@ export function Settings({
         <Group>
           <BuddyRow />
           {onFeedback && <LinkRow label="Send feedback" onClick={onFeedback} />}
+          {onReportBug && <LinkRow label="Report a bug" onClick={onReportBug} />}
         </Group>
         <Group>
           <LinkRow label="Acknowledgements" onClick={() => go('acknowledgements')} />

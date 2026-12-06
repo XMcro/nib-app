@@ -96,6 +96,12 @@ class MainViewController: CAPBridgeViewController {
                 WKUserScript(source: "window.nibPlatform = 'mac'", injectionTime: .atDocumentStart, forMainFrameOnly: true)
             )
         }
+        // The system's version, for a bug report whose writer chooses to add it
+        // (`systemVersion` in src/lib/platform.ts). On the Mac, the macOS one.
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: "window.nibOS = '\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)'", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
         // A cold launch with Lock Nib on always locks (NibLock), so the page's
         // loading screen holds its line till the cover is down (index.html).
         if NibLock.shared.enabled {

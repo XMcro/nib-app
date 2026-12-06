@@ -43,6 +43,7 @@ import { askForNote } from './editor/NoteToSelf'
 import { ReadingBar } from './components/ReadingBar'
 import { checking, setChecking, useStyleSettings } from './editor/styleCheck/settings'
 import type { Item, Kind, Placed } from './db/db'
+import type { Kind as MessageKind } from './lib/reported'
 import * as items from './db/items'
 import { FORMAT_NAMES, RICH_FORMATS } from './lib/documentExport'
 import { setLinkable } from './lib/links'
@@ -180,7 +181,7 @@ export function App() {
   // waiting on it.
   const [upselling, setUpselling] = useState<{ reason?: string; then?: () => void } | null>(null)
   // The feedback form.
-  const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [feedbackOpen, setFeedbackOpen] = useState<MessageKind | null>(null)
   // The writing buddy (lib/buddy), in its corner once it's been said yes to, and opened from there.
   const buddy = useBuddy()
   const [buddyOpen, setBuddyOpen] = useState(false)
@@ -801,7 +802,12 @@ export function App() {
       // Attaching is Plus's; without it the list is still reached from Settings, for what was attached before.
       ...(entitled.features ? [{ id: 'attachments', label: 'Attachments…', run: panels.openAttachments }] : []),
       { id: 'trash', label: `Open trash${trash.length ? ` (${trash.length})` : ''}`, run: panels.openTrash },
-      ...(nativeApp ? [{ id: 'feedback', label: 'Send feedback…', run: () => setFeedbackOpen(true) }] : []),
+      ...(nativeApp
+        ? [
+            { id: 'feedback', label: 'Send feedback…', run: () => setFeedbackOpen('idea') },
+            { id: 'bug', label: 'Report a bug…', run: () => setFeedbackOpen('bug') },
+          ]
+        : []),
       ...themeCommands(rewards.winter, askPlus),
     )
     const editor = editorRef.current
@@ -920,7 +926,7 @@ export function App() {
             onLater={endAsking}
             onSend={() => {
               endAsking()
-              setFeedbackOpen(true)
+              setFeedbackOpen('idea')
             }}
           />
         )}
@@ -950,7 +956,7 @@ export function App() {
         {buddy && !focusMode && <BuddyCorner onOpen={() => setBuddyOpen(true)} plus={entitled.features} />}
         {/* Its story's next chapter waits for a day written; outside the app, where the day's words aren't counted (lib/goal), for a new day only. */}
         {buddyOpen && <BuddyPanel onClose={() => setBuddyOpen(false)} plus={entitled.features} wrote={writtenToday > 0 || !nativeApp} onFinish={() => void finishHerSentence()} />}
-        {feedbackOpen && <FeedbackDialog subscribed={entitled.subscribed} onGift={rewards.market.giftPlus} onClose={() => setFeedbackOpen(false)} />}
+        {feedbackOpen && <FeedbackDialog kind={feedbackOpen} subscribed={entitled.subscribed} synced={sync.code !== null} onGift={rewards.market.giftPlus} onClose={() => setFeedbackOpen(null)} />}
         {upselling && <UpgradeDialog reason={upselling.reason} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
         {welcoming && (
           <PlusWelcome
@@ -1006,7 +1012,8 @@ export function App() {
           onPlusChange={changePlus}
           sync={sync}
           openTo={settingsTo}
-          onFeedback={nativeApp ? () => setFeedbackOpen(true) : undefined}
+          onFeedback={nativeApp ? () => setFeedbackOpen('idea') : undefined}
+          onReportBug={nativeApp ? () => setFeedbackOpen('bug') : undefined}
           />
         {/* The two a sheet covers (components/Sheet holds them out of reach). No box of its own. */}
         <div className="contents" data-under-sheets>

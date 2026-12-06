@@ -35,6 +35,12 @@ export const macApp = nativeApp && (window as { nibPlatform?: string }).nibPlatf
 /** Which kind of device, as lib/counts and lib/feedback say it. An iPad's web view calls itself a Mac, with touch. */
 export const deviceKind = (): Device => (macApp ? 'mac' : /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'ipad' : 'iphone')
 
+/** The system's version, as the app sets it (MainViewController): 18.2. Only ever sent in a bug report whose writer ticked the box. */
+export const systemVersion = (): string | null => {
+  const os = (window as { nibOS?: unknown }).nibOS
+  return typeof os === 'string' && /^\d{1,3}(\.\d{1,3}){0,2}$/.test(os) ? os.replace(/\.0$/, '') : null
+}
+
 /** The app on an iPhone or iPad, where focusing text raises the on-screen keyboard. */
 export const touchApp = nativeApp && !macApp
 

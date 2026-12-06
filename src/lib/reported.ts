@@ -41,6 +41,8 @@ export const COUNTED = [
   'plus_bought',
   'feedback_opened',
   'feedback_sent',
+  'bug_opened',
+  'bug_sent',
 ] as const
 
 export type Counted = (typeof COUNTED)[number]
@@ -53,6 +55,26 @@ export type Device = (typeof DEVICES)[number]
 /** How long a message can be, in characters, trimmed. */
 export const FEEDBACK_MIN = 200
 export const FEEDBACK_MAX = 4000
+
+/**
+ * What a message is: an idea (Send feedback) or a bug (Report a bug). A Nib
+ * from before bugs sends no kind, and its message is an idea.
+ */
+export const KINDS = ['idea', 'bug'] as const
+export type Kind = (typeof KINDS)[number]
+
+/** A bug can be told in a sentence. Ideas keep FEEDBACK_MIN, which also guards the gift: bugs earn none. */
+export const BUG_MIN = 30
+
+/** How short a message of this kind may be. */
+export const shortest = (kind: Kind) => (kind === 'bug' ? BUG_MIN : FEEDBACK_MIN)
+
+/**
+ * What a bug report may add, only when its writer ticks the box: the
+ * system's version (18.2, as VERSION has it) and whether sync is on. Never a
+ * note, a title or anything that says who sent it.
+ */
+export type BugDetails = { os: string; sync: boolean }
 
 /**
  * The Nib this is built with, as package.json has it (worker/counts.test.ts checks they agree), and the first that

@@ -110,7 +110,7 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     ),
 
     help('Inkwell', { words: 'buddy assistant help ask' }),
-    ...when(has.feedback, help('Send feedback', { words: 'contact bug tell' })),
+    ...when(has.feedback, help('Send feedback', { words: 'contact tell idea' }), help('Report a bug', { words: 'bug crash broken problem issue' })),
     help('Acknowledgements', { words: 'licences licenses open source' }),
     help('Version', { words: 'about version' }),
   ]

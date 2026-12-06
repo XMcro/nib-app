@@ -5,7 +5,7 @@ import { cardToOffer } from './yearCard'
 import { keychain } from './keychain'
 import { CANT_REACH } from './notices'
 import { deviceKind, nativeApp } from './platform'
-import { FEEDBACK_MAX, FEEDBACK_MIN } from './reported'
+import { FEEDBACK_MAX, shortest, type BugDetails, type Kind } from './reported'
 import { SERVER } from './server'
 
 /**
@@ -68,16 +68,16 @@ export async function askDue(): Promise<'counts' | 'card' | 'feedback' | 'buddy'
 }
 
 export const feedbackLength = (text: string) => [...text.trim()].length
-export const feedbackFits = (text: string) => feedbackLength(text) >= FEEDBACK_MIN && feedbackLength(text) <= FEEDBACK_MAX
+export const feedbackFits = (text: string, kind: Kind = 'idea') => feedbackLength(text) >= shortest(kind) && feedbackLength(text) <= FEEDBACK_MAX
 
 export class FeedbackError extends Error {}
 
 /** Resolves once the server has kept it; throws a FeedbackError saying what to tell the writer. */
-export async function sendFeedback(text: string) {
+export async function sendFeedback(text: string, kind: Kind = 'idea', details: BugDetails | null = null) {
   const response = await fetch(`${SERVER}/v1/feedback`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: text.trim(), device: deviceKind(), version: __APP_VERSION__ }),
+    body: JSON.stringify({ text: text.trim(), device: deviceKind(), version: __APP_VERSION__, kind, ...(kind === 'bug' && details ? { details } : {}) }),
   }).catch(() => null)
   if (!response) throw new FeedbackError(CANT_REACH)
   if (response.status === 429) throw new FeedbackError('Too many messages from here today. Please try again tomorrow.')

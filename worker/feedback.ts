@@ -1,4 +1,4 @@
-import { DEVICES, FEEDBACK_MAX, FEEDBACK_MIN, VERSION, type Device } from '../src/lib/reported'
+import { DEVICES, FEEDBACK_MAX, KINDS, shortest, VERSION, type BugDetails, type Device, type Kind } from '../src/lib/reported'
 import { ok, type Call } from './answer'
 import { base64, base64url } from './base64'
 import { INBOX_PAGE } from './feedback-page'
@@ -8,8 +8,8 @@ import { EVERYONE, spendEach, type QuotaRequests } from './quota'
 import { utcDay } from './wire.mjs'
 
 /**
- * A message from Settings → Send feedback, kept here until its reader deletes
- * it, with which kind of device, which version and the day, and nothing about
+ * A message from Settings → Send feedback or Report a bug, kept here until its
+ * reader deletes it, with which it is, which kind of device, which version and the day, and nothing about
  * who sent it. The owner's phone is told that one has come, in words that are
  * always the same (`alertPhone`), and they're read on a private page
  * (feedback-page), which holds nothing until it's given FEEDBACK_KEY.
@@ -37,6 +37,11 @@ export class Feedback {
     this.sql = sql
     sql.run('CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, device TEXT NOT NULL, version TEXT NOT NULL, text TEXT NOT NULL)')
     sql.run('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v)')
+    // Bugs came after the table: what was kept before them is an idea, with nothing more about it.
+    const columns = sql.all('PRAGMA table_info(messages)').map((column) => column.name)
+    if (!columns.includes('kind')) sql.run("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'idea'")
+    if (!columns.includes('os')) sql.run('ALTER TABLE messages ADD COLUMN os TEXT')
+    if (!columns.includes('sync')) sql.run('ALTER TABLE messages ADD COLUMN sync INTEGER')
   }
 
   /**
@@ -52,14 +57,23 @@ export class Feedback {
   }
 
   /** False, and nothing kept, once MOST_KEPT are waiting. */
-  add(text: string, device: Device, version: string, day: string): boolean {
+  add(text: string, device: Device, version: string, day: string, kind: Kind = 'idea', details: BugDetails | null = null): boolean {
     if (Number(this.sql.all('SELECT COUNT(*) AS n FROM messages')[0].n) >= MOST_KEPT) return false
-    this.sql.run('INSERT INTO messages (day, device, version, text) VALUES (?, ?, ?, ?)', day, device, version, text)
+    this.sql.run(
+      'INSERT INTO messages (day, device, version, text, kind, os, sync) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      day,
+      device,
+      version,
+      text,
+      kind,
+      details?.os ?? null,
+      details ? Number(details.sync) : null,
+    )
     return true
   }
 
   list() {
-    return this.sql.all('SELECT id, day, device, version, text FROM messages ORDER BY id DESC')
+    return this.sql.all('SELECT id, day, device, version, text, kind, os, sync FROM messages ORDER BY id DESC')
   }
 
   remove(id: number) {
@@ -75,7 +89,7 @@ export class Feedback {
 /** The messages' requests, for their Durable Object. */
 export function feedbackRequests(feedback: Feedback) {
   return {
-    add: async (text: string, device: Device, version: string, day: string, now = Date.now()): Promise<Call> => (feedback.add(text, device, version, day) ? ok({ alert: feedback.alertDue(now) }) : { status: 503, body: { error: 'Not taking messages just now.' } }),
+    add: async (text: string, device: Device, version: string, day: string, now = Date.now(), kind: Kind = 'idea', details: BugDetails | null = null): Promise<Call> => (feedback.add(text, device, version, day, kind, details) ? ok({ alert: feedback.alertDue(now) }) : { status: 503, body: { error: 'Not taking messages just now.' } }),
     list: async (): Promise<Call> => ok({ messages: feedback.list() }),
     remove: async (id: number): Promise<Call> => {
       feedback.remove(id)
@@ -165,11 +179,16 @@ export async function handleFeedback(request: Request, deps: Deps): Promise<Resp
   if (path !== '/v1/feedback' || request.method !== 'POST') return json(request, 404, { error: 'Not found.' })
   if (!isJson(request)) return json(request, 415, { error: 'JSON, please.' })
   const body = await readJson(request, FEEDBACK_MAX * 4 + 500)
-  const { text, device, version } = body ?? {}
+  const { text, device, version, kind = 'idea', details = null } = body ?? {}
   const message = typeof text === 'string' ? text.trim() : ''
-  if ([...message].length < FEEDBACK_MIN || [...message].length > FEEDBACK_MAX || !DEVICES.includes(device as Device) || typeof version !== 'string' || !VERSION.test(version)) {
+  if (!KINDS.includes(kind as Kind)) return json(request, 400, { error: 'A message, a device and a version, please.' })
+  if ([...message].length < shortest(kind as Kind) || [...message].length > FEEDBACK_MAX || !DEVICES.includes(device as Device) || typeof version !== 'string' || !VERSION.test(version)) {
     return json(request, 400, { error: 'A message, a device and a version, please.' })
   }
+  // Only a bug brings details, and only these two, so nothing else its sender is asked to say can arrive with it.
+  const added = details as { os?: unknown; sync?: unknown } | null
+  const fits = added === null || (kind === 'bug' && typeof added === 'object' && Object.keys(added).length === 2 && typeof added.os === 'string' && VERSION.test(added.os) && typeof added.sync === 'boolean')
+  if (!fits) return json(request, 400, { error: 'Those details aren’t ones Nib sends.' })
   const [here, around] = await networksOf(request, deps.secret, 'nib-quota', (network) => `feedback ${network}`)
   const tooMany = 'Too many messages today. Please try again tomorrow.'
   const spent = await spendEach([
@@ -180,7 +199,7 @@ export async function handleFeedback(request: Request, deps: Deps): Promise<Resp
   if ('refused' in spent) return json(request, spent.refused.status, spent.refused.body)
   let kept: Call
   try {
-    kept = await deps.inbox.add(message, device as Device, version, utcDay(deps.now()), deps.now())
+    kept = await deps.inbox.add(message, device as Device, version, utcDay(deps.now()), deps.now(), kind as Kind, added as BugDetails | null)
   } catch (error) {
     console.error('Nib: a feedback message could not be kept', error instanceof Error ? error.name : 'unknown')
     kept = { status: 502, body: { error: 'Could not keep it.' } }

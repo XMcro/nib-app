@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FEEDBACK_MAX, FEEDBACK_MIN } from '../src/lib/reported'
+import { BUG_MIN, FEEDBACK_MAX, FEEDBACK_MIN } from '../src/lib/reported'
 import { ALERT_EVERY_MS, alertPhone, Feedback, feedbackRequests, handleFeedback, INBOX_URL, MOST_KEPT, PER_NETWORK } from './feedback'
 import type { QuotaRequests } from './quota'
 import { sqlite } from './testing'
@@ -11,7 +11,7 @@ const KEY = 'the-owner-s-key'
 const NOW = Date.UTC(2026, 10, 9, 15, 30)
 const ORIGIN = 'https://sync.nibprivacy.com'
 
-type Row = { id: number; day: string; device: string; version: string; text: string }
+type Row = { id: number; day: string; device: string; version: string; text: string; kind: string; os: string | null; sync: number | null }
 
 function server({ fails = false, key = KEY as string | undefined } = {}) {
   const feedback = new Feedback(sqlite())
@@ -49,7 +49,7 @@ describe('a feedback message', () => {
     const { post, read, names } = server()
     expect((await post(BODY)).status).toBe(200)
     const messages = await read()
-    expect(messages).toEqual([{ id: 1, day: '2026-11-09', device: 'ipad', version: '1.10.10', text: WORDS }])
+    expect(messages).toEqual([{ id: 1, day: '2026-11-09', device: 'ipad', version: '1.10.10', text: WORDS, kind: 'idea', os: null, sync: null }])
     expect(JSON.stringify(messages) + names.join()).not.toContain('198.51.100.7')
   })
 
@@ -288,5 +288,49 @@ describe('the private page', () => {
     expect((await owner('POST', '/v1/feedback/inbox')).status).toBe(404)
     expect((await owner('GET', '/v1/feedback/other')).status).toBe(404)
     expect((await owner('GET', '/v1/feedback')).status).toBe(404)
+  })
+})
+
+describe('a bug report', () => {
+  const BUG = { text: 'Export to PDF stops halfway on a long note.', device: 'iphone', version: '1.10.17', kind: 'bug' }
+
+  it('can be a sentence, and is kept as a bug', async () => {
+    const { post, read } = server()
+    expect(BUG.text.length).toBeGreaterThanOrEqual(BUG_MIN)
+    expect((await post(BUG)).status).toBe(200)
+    expect(await read()).toEqual([{ id: 1, day: '2026-11-09', device: 'iphone', version: '1.10.17', text: BUG.text, kind: 'bug', os: null, sync: null }])
+  })
+
+  it('keeps the system details its writer chose to add, and nothing else', async () => {
+    const { post, read } = server()
+    expect((await post({ ...BUG, details: { os: '18.2', sync: true } })).status).toBe(200)
+    expect((await post({ ...BUG, details: { os: '18.2', sync: true, model: 'iPhone16,2' } })).status).toBe(400)
+    expect((await post({ ...BUG, details: { os: 'iOS <b>', sync: true } })).status).toBe(400)
+    expect((await post({ ...BUG, details: { os: '18.2', sync: 'yes' } })).status).toBe(400)
+    const [kept] = await read()
+    expect(kept).toMatchObject({ kind: 'bug', os: '18.2', sync: 1 })
+  })
+
+  it('still needs a few words, and an idea still needs FEEDBACK_MIN', async () => {
+    const { post, read } = server()
+    expect((await post({ ...BUG, text: 'x'.repeat(BUG_MIN - 1) })).status).toBe(400)
+    expect((await post({ ...BODY, text: BUG.text })).status).toBe(400)
+    expect(await read()).toEqual([])
+  })
+
+  it('is the only kind that brings details, and the only kinds are ideas and bugs', async () => {
+    const { post, read } = server()
+    expect((await post({ ...BODY, details: { os: '18.2', sync: false } })).status).toBe(400)
+    expect((await post({ ...BUG, kind: 'love-letter' })).status).toBe(400)
+    expect(await read()).toEqual([])
+  })
+})
+
+describe('messages kept before bugs', () => {
+  it('read as ideas once the table gains its new columns', () => {
+    const sql = sqlite()
+    sql.run('CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, device TEXT NOT NULL, version TEXT NOT NULL, text TEXT NOT NULL)')
+    sql.run("INSERT INTO messages (day, device, version, text) VALUES ('2026-11-01', 'mac', '1.10.10', 'older')")
+    expect(new Feedback(sql).list()).toEqual([{ id: 1, day: '2026-11-01', device: 'mac', version: '1.10.10', text: 'older', kind: 'idea', os: null, sync: null }])
   })
 })

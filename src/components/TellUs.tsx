@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { count } from '../lib/counts'
 import { FeedbackError, feedbackFits, feedbackLength, giftStillOpen, rememberGifted, sendFeedback } from '../lib/feedback'
-import { FEEDBACK_MAX, FEEDBACK_MIN } from '../lib/reported'
+import { deviceKind, systemVersion } from '../lib/platform'
+import { FEEDBACK_MAX, shortest, type Kind } from '../lib/reported'
 import { Sheet } from './Sheet'
 
 const quiet = 'nib-tap cursor-pointer text-[12px] text-muted hover:text-ink'
@@ -63,8 +64,19 @@ export function FeedbackOffer({ gift, onSend, onLater }: { gift: boolean; onSend
   )
 }
 
-/** Settings → Help & about → Send feedback, Commands, or the offer. `subscribed`: Plus already, so nothing to give. */
-export function FeedbackDialog({ subscribed, onGift, onClose }: { subscribed: boolean; onGift: () => number | null; onClose: () => void }) {
+const SYSTEM_NAMES = { iphone: 'iOS', ipad: 'iPadOS', mac: 'macOS' } as const
+
+/**
+ * Settings → Help & about → Send feedback or Report a bug, Commands, or the
+ * offer. `subscribed`: Plus already, so nothing to give. A bug earns no gift,
+ * and may add the system's version and whether sync is on, only if its writer
+ * ticks the box, which starts empty.
+ */
+export function FeedbackDialog({ kind = 'idea', subscribed, synced = false, onGift, onClose }: { kind?: Kind; subscribed: boolean; synced?: boolean; onGift: () => number | null; onClose: () => void }) {
+  const bug = kind === 'bug'
+  const os = bug ? systemVersion() : null
+  const [withDetails, setWithDetails] = useState(false)
+  const detailsLine = os && `${SYSTEM_NAMES[deviceKind()]} ${os}, sync ${synced ? 'on' : 'off'}`
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -74,26 +86,26 @@ export function FeedbackDialog({ subscribed, onGift, onClose }: { subscribed: bo
   const counted = useId()
 
   useEffect(() => {
-    count('feedback_opened')
+    count(bug ? 'bug_opened' : 'feedback_opened')
     field.current?.focus()
     let live = true
-    void giftStillOpen().then((open) => live && setGift(open && !subscribed))
+    if (!bug) void giftStillOpen().then((open) => live && setGift(open && !subscribed))
     return () => {
       live = false
     }
-  }, [subscribed])
+  }, [subscribed, bug])
 
   async function send() {
     setBusy(true)
     setMessage('')
     try {
-      await sendFeedback(text)
+      await sendFeedback(text, kind, withDetails && os ? { os, sync: synced } : null)
     } catch (error) {
       setMessage(error instanceof FeedbackError ? error.message : 'That didn’t send. Please try again in a little while.')
       setBusy(false)
       return
     }
-    count('feedback_sent')
+    count(bug ? 'bug_sent' : 'feedback_sent')
     const until = gift ? onGift() : null
     if (gift) void rememberGifted()
     setDone({ until })
@@ -110,7 +122,7 @@ export function FeedbackDialog({ subscribed, onGift, onClose }: { subscribed: bo
     return (
       <Card title="Thank you" onDismiss={onClose}>
         <p className="mt-2 text-[12px] leading-[1.5] text-muted" role="status">
-          {until ? `Your message is on its way. Nib Plus is open until ${until}, everything but sync.` : 'Your message is on its way.'}
+          {until ? `Your message is on its way. Nib Plus is open until ${until}, everything but sync.` : bug ? 'Your report is on its way. Thanks for helping fix it.' : 'Your message is on its way.'}
         </p>
         <div className="mt-3 flex justify-end">
           <button onClick={onClose} className={strong}>
@@ -122,22 +134,35 @@ export function FeedbackDialog({ subscribed, onGift, onClose }: { subscribed: bo
   }
 
   const typed = feedbackLength(text)
+  const least = shortest(kind)
   return (
-    <Card title="Send feedback" onDismiss={leave}>
-      <p className="mt-2 text-[12px] leading-[1.5] text-muted">{gift ? 'What would you like to see in Nib? Your first message earns 2 weeks of Nib Plus, everything but sync.' : 'What would you like to see in Nib?'}</p>
+    <Card title={bug ? 'Report a bug' : 'Send feedback'} onDismiss={leave}>
+      <p className="mt-2 text-[12px] leading-[1.5] text-muted">
+        {bug ? 'What went wrong, and what were you doing just before?' : gift ? 'What would you like to see in Nib? Your first message earns 2 weeks of Nib Plus, everything but sync.' : 'What would you like to see in Nib?'}
+      </p>
       <textarea
         ref={field}
         value={text}
         onChange={(event) => setText(event.target.value)}
         rows={4}
-        aria-label="Your feedback"
+        aria-label={bug ? 'What went wrong' : 'Your feedback'}
         aria-describedby={counted}
         className="mt-2 w-full resize-none rounded-md border border-line bg-transparent px-2 py-1.5 text-[13px] leading-[1.45] text-ink outline-none focus:border-muted pointer-coarse:text-[16px]"
       />
       <p id={counted} className="mt-1 text-right text-[11px] text-muted tabular-nums">
-        {typed < FEEDBACK_MIN ? `${typed} of at least ${FEEDBACK_MIN} characters` : typed > FEEDBACK_MAX ? `${typed.toLocaleString()} characters: that’s over ${FEEDBACK_MAX.toLocaleString()}` : `${typed.toLocaleString()} characters`}
+        {typed < least ? `${typed} of at least ${least} characters` : typed > FEEDBACK_MAX ? `${typed.toLocaleString()} characters: that’s over ${FEEDBACK_MAX.toLocaleString()}` : `${typed.toLocaleString()} characters`}
       </p>
-      <p className="mt-1.5 text-[11px] leading-[1.4] text-muted">Sent to Nib’s server with your kind of device and Nib’s version, and nothing about who you are. To hear back, include a way to reach you.</p>
+      {bug && detailsLine && (
+        <label className="mt-2 flex items-start gap-2 text-[12px] leading-[1.4] text-muted">
+          <input type="checkbox" checked={withDetails} onChange={(event) => setWithDetails(event.target.checked)} className="mt-0.5" />
+          <span>
+            Add system details: <span className="text-ink">{detailsLine}</span>
+          </span>
+        </label>
+      )}
+      <p className="mt-1.5 text-[11px] leading-[1.4] text-muted">
+        Sent to Nib’s server with your kind of device and Nib’s version, and nothing about who you are.{bug ? ' None of your notes go with it unless you paste them in.' : ''} To hear back, include a way to reach you.
+      </p>
       {message && (
         <p role="alert" className="mt-2 text-[12px] text-ink">
           {message}
@@ -147,7 +172,7 @@ export function FeedbackDialog({ subscribed, onGift, onClose }: { subscribed: bo
         <button onClick={onClose} className={quiet}>
           Cancel
         </button>
-        <button disabled={busy || !feedbackFits(text)} onClick={() => void send()} className={strong}>
+        <button disabled={busy || !feedbackFits(text, kind)} onClick={() => void send()} className={strong}>
           {busy ? 'Sending…' : 'Send'}
         </button>
       </div>

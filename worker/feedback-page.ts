@@ -50,6 +50,7 @@ export const INBOX_PAGE = `<!doctype html>
       ;(() => {
         const STORED = 'nib-feedback-key'
         const NAMES = { iphone: 'iPhone', ipad: 'iPad', mac: 'Mac' }
+        const SYSTEMS = { iphone: 'iOS', ipad: 'iPadOS', mac: 'macOS' }
         const byId = (id) => document.getElementById(id)
         const remembered = () => { try { return localStorage.getItem(STORED) } catch { return null } }
         const remember = (value) => { try { localStorage.setItem(STORED, value) } catch {} }
@@ -86,7 +87,10 @@ export const INBOX_PAGE = `<!doctype html>
           const about = document.createElement('div')
           about.className = 'about'
           const from = document.createElement('span')
-          from.textContent = NAMES[message.device] + ', Nib ' + message.version + ', ' + message.day
+          const told = [message.kind === 'bug' ? 'Bug' : 'Idea', NAMES[message.device], 'Nib ' + message.version]
+          if (message.os) told.push(SYSTEMS[message.device] + ' ' + message.os)
+          if (message.sync === 0 || message.sync === 1) told.push(message.sync ? 'sync on' : 'sync off')
+          from.textContent = told.concat(message.day).join(', ')
           const remove = document.createElement('button')
           remove.type = 'button'
           remove.textContent = 'Delete'
