@@ -38,6 +38,8 @@ describe('Read aloud with the app’s voice', () => {
     said.length = 0
     const onEnd = vi.fn()
     readAloud(sentences, { rate: 1.5, onSentence: () => {}, onEnd })
+    // The voice is found first (lib/voices).
+    await settle()
     said[0].answer(true)
     await settle()
     said[1].answer(true)
@@ -50,6 +52,7 @@ describe('Read aloud with the app’s voice', () => {
     said.length = 0
     plugin.stop.mockClear()
     const reader = readAloud(sentences, { onSentence: () => {}, onEnd: () => {} })
+    await settle()
     reader.stop()
     expect(plugin.stop).toHaveBeenCalled()
     said[0].answer(false)
@@ -60,6 +63,7 @@ describe('Read aloud with the app’s voice', () => {
   it('lets a new reading take over, the one it cut short going no further', async () => {
     said.length = 0
     readAloud(sentences, { onSentence: () => {}, onEnd: () => {} })
+    await settle()
     readAloud([{ text: 'Three goes.', from: 1, to: 12 }], { onSentence: () => {}, onEnd: () => {} })
     said[0].answer(false)
     await settle()
@@ -70,6 +74,7 @@ describe('Read aloud with the app’s voice', () => {
     said.length = 0
     const onEnd = vi.fn()
     readAloud(sentences, { onSentence: () => {}, onEnd })
+    await settle()
     said[0].fail()
     await settle()
     expect(onEnd).toHaveBeenCalledWith(false)

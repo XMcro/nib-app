@@ -4,6 +4,8 @@ import { page, userEvent } from 'vitest/browser'
 import '../index.css'
 import type { StampMarket } from '../lib/marketActions'
 import { BOOK } from '../lib/stampbook'
+import { RARITY_PACKS } from '../lib/market'
+import { applyTheme, NAMED } from '../lib/theme'
 import { Market } from './Market'
 
 // How many times the market's tiles are worked out from the whole log (lib/market forgeOf).
@@ -122,6 +124,60 @@ describe('The Forge’s and Sell’s tiles', () => {
       }
     } finally {
       delete document.documentElement.dataset.motion
+    }
+  })
+})
+
+// The audit of 2026-11-29.
+describe('The market, read', () => {
+  const rgb = (color: string) => (color.startsWith('#') ? [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)) : color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number))
+  const luminance = (color: string) => {
+    const [r, g, b] = rgb(color).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  afterEach(() => applyTheme('light'))
+
+  it('is headed by its name', () => {
+    render(<Market market={market} onClose={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Market' })).toBeTruthy()
+  })
+
+  it('draws the Forge’s star at 3:1 on its tile in every theme', () => {
+    render(<Market market={market} onClose={vi.fn()} />)
+    const star = within(screen.getByRole('button', { name: /^Forge/ })).getByText('★')
+    const tile = star.closest('.nib-bento-in')!
+    for (const theme of ['light', 'dark', ...NAMED.map((one) => one.id)] as const) {
+      applyTheme(theme)
+      expect(contrast(getComputedStyle(star).color, getComputedStyle(tile).backgroundColor), theme).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('says Today’s pick in white that reads on every pack’s colours', () => {
+    render(<Market market={market} onClose={vi.fn()} />)
+    const label = screen.getByText('Today’s pick')
+    // And the lines under its name: what it is, and its odds.
+    const words = [label, ...label.parentElement!.querySelectorAll('p')]
+    expect(words).toHaveLength(3)
+    for (const said of words) {
+      expect(getComputedStyle(said).color).toBe('rgb(255, 255, 255)')
+      for (const { wrapper } of RARITY_PACKS) for (const ground of [wrapper.from, wrapper.to]) expect(contrast('rgb(255, 255, 255)', ground)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  // The close of 2026-11-30: rung in the theme's ink, it was 1.8 to 2.9:1 on the pack's colours in the light themes.
+  it('rings Buy on Today’s pick where the keyboard is, at 3:1 on every pack’s colours, in every theme', () => {
+    render(<Market market={{ ...market, points: 5000 }} onClose={vi.fn()} />)
+    const buy = screen.getByRole('button', { name: /^Buy today’s pick/ })
+    for (const theme of ['light', 'dark', ...NAMED.map((one) => one.id)] as const) {
+      applyTheme(theme)
+      buy.focus({ focusVisible: true } as FocusOptions)
+      const ring = getComputedStyle(buy)
+      expect(ring.outlineStyle, theme).toBe('solid')
+      for (const { wrapper } of RARITY_PACKS) for (const ground of [wrapper.from, wrapper.to]) expect(contrast(ring.outlineColor, ground), `${theme} on ${ground}`).toBeGreaterThanOrEqual(3)
     }
   })
 })

@@ -111,6 +111,22 @@
           fill: #e6e6e6;
         }
       }
+      /* In the browser, which has no launch screen to match, as dark as the
+         theme the script above chose rather than as the system is: a dark
+         theme on a light system showed light for 400 ms (the audit of
+         2026-11-29). */
+      #nib-opening[data-shade='light'] {
+        background: #fafaf8;
+      }
+      #nib-opening[data-shade='light'] .nib-mark {
+        fill: #1a1a1a;
+      }
+      #nib-opening[data-shade='dark'] {
+        background: #0e0f11;
+      }
+      #nib-opening[data-shade='dark'] .nib-mark {
+        fill: #e6e6e6;
+      }
       /* Launched locked: behind Lock Nib's cover, in the theme's colours as
          that is, so the one gives way to the other unseen. */
       #nib-opening.locked {
@@ -147,6 +163,7 @@
       var cover = document.getElementById('nib-opening')
       var locked = window.nibLaunchedLocked === true
       if (locked) cover.classList.add('locked')
+      else if (!window.Capacitor) cover.dataset.shade = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
       // Painted: the line starts drawing, and in the app the launch screen's
       // frame laid over the page till now (MainViewController) can go,
       // uncovering this same frame. Two frames on, so this one has reached

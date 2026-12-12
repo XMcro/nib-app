@@ -3,6 +3,7 @@ import { localDay } from './time'
 import { readJson, writeJson } from './jsonStorage'
 import { DAILY, reminderPlugin, remindersAvailable, setReminder } from './reminders'
 import { ahead, declineInvitations, invitationsOn, inviteTime, keepSent, onInvitationChange, setInvitationsOn, usualHours, type Invitation } from './invitations'
+import { calendarEverywhere } from './dayWords'
 import { readCalendar, readGoal, streakRecord } from './goal'
 import { readHours } from './writingStats'
 import { lock } from './lock'
@@ -78,12 +79,15 @@ export function slots(time: string | null, openedToday: boolean, now: number, in
   return out
 }
 
-/** The week's invitations, as they stand now; none while they're off. Lock Nib's asked of the device: no book named while it's on. */
+/**
+ * The week's invitations, as they stand now; none while they're off. Lock Nib's asked of the device: no book named
+ * while it's on. By each day's words on every device (lib/dayWords), and the goal's run as they've carried it.
+ */
 async function invitationsNow(now: number) {
   if (!invitationsOn()) return []
   // Not known is as on: a line that names a book is only for a device known to show it to its writer alone.
   const locked = nativeApp ? await lock.status().then((status) => status.enabled, () => true) : false
-  return ahead({ now, calendar: readCalendar(), streak: streakRecord(), goal: readGoal(), locked })
+  return ahead({ now, calendar: calendarEverywhere(readCalendar()), streak: streakRecord(), goal: readGoal(), locked })
 }
 
 /** Today's slot while it holds an invitation: its id and when it rings (`reschedule`). */
@@ -110,8 +114,8 @@ export function reschedule(time: string | null, openedToday: boolean): Promise<v
     const today = DAILY + localDay(now)
     const set = readJson<{ id: string; at: number } | null>(INVITED_KEY, null)
     const rung = set?.id === today && set.at <= now
-    // And none once the writer has written, as invitations promise when they're offered: not the pack's line in its place.
-    const written = invitationsOn() && (readCalendar()[localDay(now)] ?? 0) > 0
+    // And none once the writer has written, on any device, as invitations promise when they're offered: not the pack's line in its place.
+    const written = invitationsOn() && (calendarEverywhere(readCalendar())[localDay(now)] ?? 0) > 0
     const wanted = slots(time, openedToday, now, invitations, inviteTime(usualHours(readHours(), now))).filter(({ id }) => !((rung || written) && id === today))
     // The device says its times to the second. A day's line changes as the days ahead do.
     const there = new Set(wanted.filter(({ id, at, title }) => { const has = waiting.get(id); return has !== undefined && Math.abs(has.at - at) < 1000 && has.title === title }).map(({ id }) => id))

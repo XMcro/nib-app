@@ -41,6 +41,8 @@ export const COUNTED = [
   'plus_bought',
   'feedback_opened',
   'feedback_sent',
+  'bug_opened',
+  'bug_sent',
 ] as const
 
 export type Counted = (typeof COUNTED)[number]
@@ -50,16 +52,35 @@ export const DEVICES = ['iphone', 'ipad', 'mac'] as const
 
 export type Device = (typeof DEVICES)[number]
 
-/** How long a message can be, in characters, trimmed. */
-export const FEEDBACK_MIN = 200
+/**
+ * How long a message can be, in characters, trimmed. At least past a word ("Crashes!", "Thanks"), and the shortest
+ * report there is ("Sync fails") goes. It was 200, which kept a short bug report out: 200 is now only what earns the
+ * first message's two weeks of Plus, which the app gives (lib/feedback `FEEDBACK_GIFT_MIN`; the owner's decision on
+ * the audit of 2026-11-29, Medium 5). A Nib from before sends 200 or more, which this takes as it did.
+ */
+export const FEEDBACK_MIN = 10
 export const FEEDBACK_MAX = 4000
+
+/**
+ * What a message is: an idea (Send feedback) or a bug (Report a bug). A Nib
+ * from before bugs sends no kind, and its message is an idea.
+ */
+export const KINDS = ['idea', 'bug'] as const
+export type Kind = (typeof KINDS)[number]
+
+/**
+ * What a bug report may add, only when its writer ticks the box: the
+ * system's version (18.2, as VERSION has it) and whether sync is on. Never a
+ * note, a title or anything that says who sent it.
+ */
+export type BugDetails = { os: string; sync: boolean }
 
 /**
  * The Nib this is built with, as package.json has it (worker/counts.test.ts checks they agree), and the first that
  * sent counts: the server takes counts from the one to a few past the other (worker/counts), and from no version
  * anyone cares to make up.
  */
-export const LATEST = '1.10.16'
+export const LATEST = '1.10.17'
 export const FIRST_COUNTED = '1.10.10'
 
 /** A version as Nib writes it, 1.10.09 for one. */

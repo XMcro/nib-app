@@ -20,7 +20,8 @@ public class NibRemindersPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "schedule", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "list", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pushToken", returnType: CAPPluginReturnPromise)
     ]
 
     /// What of a time a repeating reminder matches, by how it repeats. A month with no such date has none.
@@ -83,6 +84,42 @@ public class NibRemindersPlugin: CAPPlugin, CAPBridgedPlugin {
                 plugin.notifyListeners("open", data: ["id": itemId], retainUntilConsumed: true)
             } else {
                 waiting = itemId
+            }
+        }
+    }
+
+    /// Asked for this device's token for Apple's notifications (`pushToken`), until Apple answers (AppDelegate).
+    private static var askingToken: [CAPPluginCall] = []
+
+    /// Apple's answer to `registerForRemoteNotifications`: the token, in hex, or why there's none.
+    static func pushRegistered(_ token: Data?, _ error: Error?) {
+        DispatchQueue.main.async {
+            let calls = askingToken
+            askingToken = []
+            for call in calls {
+                if let token {
+                    // A development build's token is Apple's sandbox's (worker/apns).
+                    #if DEBUG
+                    let sandbox = true
+                    #else
+                    let sandbox = false
+                    #endif
+                    call.resolve(["token": token.map { String(format: "%02x", $0) }.joined(), "sandbox": sandbox])
+                } else {
+                    call.reject("Couldn’t turn on notifications for this device.", nil, error)
+                }
+            }
+        }
+    }
+
+    /// Writing groups' notifications (src/groups/push.ts): Nib's notifications allowed, asked if never asked, and then
+    /// this device's token for Apple's push service, which the group's server sends to. Refused as `denied` if they're off.
+    @objc func pushToken(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return call.reject("Notifications are off for Nib.", "denied") }
+            DispatchQueue.main.async {
+                Self.askingToken.append(call)
+                UIApplication.shared.registerForRemoteNotifications()
             }
         }
     }

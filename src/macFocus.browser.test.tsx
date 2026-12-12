@@ -507,4 +507,25 @@ describe('a sheet in the Mac app', () => {
     await userEvent.keyboard('{Meta>}k{/Meta}')
     expect(screen.queryByPlaceholderText(/Type a command/)).toBeNull()
   })
+
+  // Send feedback open, then Commands → Report a bug…, would have been one form become the other (the review of the
+  // pull request that brought bug reports): Commands wait for it to go, and each is opened as itself.
+  it('reports a bug from Commands, in a form of its own that feedback’s can’t become', async () => {
+    await writing()
+    await menu('palette')
+    await userEvent.click(await screen.findByRole('button', { name: /Send feedback…/ }))
+    const feedback = await screen.findByRole('dialog', { name: 'Send feedback' })
+    await userEvent.fill(within(feedback).getByLabelText('Your feedback'), 'A word count for each chapter, please.')
+    await userEvent.keyboard('{Meta>}k{/Meta}')
+    await menu('palette')
+    expect(screen.queryByPlaceholderText(/Type a command/)).toBeNull()
+    await userEvent.click(within(feedback).getByRole('button', { name: 'Cancel' }))
+    await menu('palette')
+    await userEvent.click(await screen.findByRole('button', { name: /Report a bug…/ }))
+    const bug = await screen.findByRole('dialog', { name: 'Report a bug' })
+    expect((within(bug).getByLabelText('What went wrong') as HTMLTextAreaElement).value).toBe('')
+    expect(bug.textContent).not.toMatch(/2 weeks|Plus/)
+    expect(screen.queryByRole('dialog', { name: 'Send feedback' })).toBeNull()
+    localStorage.removeItem('nib-feedback-draft')
+  })
 })

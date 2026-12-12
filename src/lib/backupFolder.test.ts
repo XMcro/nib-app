@@ -31,7 +31,7 @@ vi.mock('@capacitor/core', async (actual) => ({
 const stored = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value), removeItem: (key: string) => void stored.delete(key) })
 
-const { backUp, backUpIfDue, lastBackup, setWhichFolders, BACKUP, LIST } = await import('./backupFolder')
+const { backUp, backUpIfDue, backupsStopped, dueBackupFailed, lastBackup, setWhichFolders, BACKUP, LIST } = await import('./backupFolder')
 
 const DAY = Date.UTC(2026, 10, 21, 12)
 const page = (title: string, ...lines: string[]) => ({
@@ -197,5 +197,29 @@ describe('when it can’t be done', () => {
     folder.state.lost = true
     await expect(backUpIfDue(DAY + 86_400_000)).resolves.toMatchObject({ failed: 'lost' })
     expect(lastBackup()).toMatchObject({ failed: 'lost' })
+  })
+
+  // Its answer went unread (App), so a backup that failed, or stopped with Plus, said nothing (the audit of 2026-11-29).
+  it('says a due backup didn’t happen the first day it doesn’t for its reason, not each day after', async () => {
+    await items.create('note', page('Ideas', 'A lighthouse.'))
+    await expect(dueBackupFailed(DAY)).resolves.toBe(false)
+    folder.state.lost = true
+    await expect(dueBackupFailed(DAY + 86_400_000)).resolves.toBe(true)
+    await expect(dueBackupFailed(DAY + 86_400_000 + 3600_000)).resolves.toBe(false)
+    await expect(dueBackupFailed(DAY + 2 * 86_400_000)).resolves.toBe(false)
+    folder.state.lost = false
+    await expect(dueBackupFailed(DAY + 3 * 86_400_000)).resolves.toBe(false)
+    folder.state.lost = true
+    await expect(dueBackupFailed(DAY + 4 * 86_400_000)).resolves.toBe(true)
+  })
+
+  it('says backups have stopped once, without Plus and with a folder chosen, and again only after Plus has backed up', async () => {
+    folder.state.chosen = false
+    await expect(backupsStopped()).resolves.toBe(false)
+    folder.state.chosen = true
+    await expect(backupsStopped()).resolves.toBe(true)
+    await expect(backupsStopped()).resolves.toBe(false)
+    await backUpIfDue(DAY)
+    await expect(backupsStopped()).resolves.toBe(true)
   })
 })

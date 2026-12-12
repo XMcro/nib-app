@@ -38,7 +38,7 @@ export function ForgeArea({ all, today, behind, onForge }: { all: ReturnType<typ
           <span className="block truncate text-[13px]">
             {entry.name}
             {had > 0 && (
-              <span className="ml-1 text-[11px] text-[#c99a1e]">
+              <span className="ml-1 text-[11px] text-[#a77e08] dark:text-[#c99a1e]">
                 <span className="sr-only">, </span>
                 <Stars n={had} />
               </span>

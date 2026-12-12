@@ -14,6 +14,9 @@ vi.mock('./lib/platform', async (importOriginal) => {
   return { ...real, nativeApp: true, macApp: true, touchApp: false }
 })
 
+// In the app Read aloud speaks in the app's voice: here, the stand-in voice below (speech.test.helper).
+vi.mock('@capacitor/core', async (original) => (await import('./speech.test.helper')).withAppVoice(await original()))
+
 // Nib Plus, which this has needed since Phase 10 (without it, Commands offers Plus: App.test).
 vi.mock('./lib/plus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/plus')>()),
@@ -77,8 +80,8 @@ describe('Read aloud', () => {
     expect((await commands()).getByText('Stop reading')).toBeTruthy()
     await userEvent.keyboard('{Escape}')
 
-    act(() => spoken[0].onend!())
-    act(() => spoken[1].onend!())
+    await act(async () => void spoken[0].onend!())
+    await act(async () => void spoken[1].onend!())
     expect(spoken.map((utterance) => utterance.text)).toEqual(['One goes.', 'Two goes.'])
     expect((await commands()).getByText('Read aloud')).toBeTruthy()
   })
@@ -136,9 +139,9 @@ describe('Read aloud', () => {
     expect(within(bar).getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Pause', 'Slower', 'Faster', 'Stop'])
     const highlighted = () => [...document.querySelectorAll('.nib-reading')].map((part) => part.textContent).join('')
     expect(highlighted()).toBe('One goes.')
-    act(() => spoken[0].onend!())
+    await act(async () => void spoken[0].onend!())
     expect(highlighted()).toBe('Two goes.')
-    act(() => spoken[1].onend!())
+    await act(async () => void spoken[1].onend!())
     expect(highlighted()).toBe('')
     expect(screen.queryByRole('toolbar', { name: 'Reading aloud' })).toBeNull()
   })

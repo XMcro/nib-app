@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { keepStamps, readTrades } from './collection'
 import { addDays, writingOf } from './earning'
-import { PLUS_DAYS, pointsOf, starsOf, STYLE_PRICE, type Trade } from './market'
+import { FEEDBACK_GIFT, PLUS_DAYS, pointsOf, SHARE_GIFT, starsOf, STYLE_PRICE, type Trade } from './market'
 import { BOOK } from './stampbook'
 import { COINS_FROM_KEY, marketOf } from './marketActions'
 import { readJson, writeJson } from './jsonStorage'
@@ -58,6 +58,34 @@ describe('putting a star on a stamp', () => {
     expect(market(book(1), []).addStar(191)).toBeNull()
     expect(market(book(2), [], true).addStar(191)).toBeNull()
     expect(readTrades().some((trade) => trade.kind === 'star')).toBe(false)
+  })
+})
+
+describe('the two free weeks of Plus', () => {
+  const DAY = 86_400_000
+  afterEach(() => vi.useRealTimers())
+
+  it('for a first share of Nib are given once, and say until when', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 1, 12) })
+    expect(market([], []).giftPlus(SHARE_GIFT)).toBe(Date.now() + 14 * DAY)
+    expect(readTrades()).toMatchObject([{ id: SHARE_GIFT.id, kind: 'plus', days: 14, at: Date.now(), day: today }])
+    expect(market([], readTrades()).giftPlus(SHARE_GIFT)).toBeNull()
+    expect(readTrades()).toHaveLength(1)
+  })
+
+  it('run on from the feedback gift’s, either way round, and each is given once', () => {
+    const at = Date.UTC(2026, 11, 1, 12)
+    vi.useFakeTimers({ now: at })
+    expect(market([], []).giftPlus(FEEDBACK_GIFT)).toBe(at + 14 * DAY)
+    vi.setSystemTime(at + 3 * DAY)
+    expect(market([], readTrades()).giftPlus(SHARE_GIFT)).toBe(at + 28 * DAY)
+    expect(market([], readTrades()).plusUntil).toBe(at + 28 * DAY)
+    expect(market([], readTrades()).giftPlus(FEEDBACK_GIFT)).toBeNull()
+    localStorage.clear()
+    vi.setSystemTime(at)
+    market([], []).giftPlus(SHARE_GIFT)
+    vi.setSystemTime(at + 3 * DAY)
+    expect(market([], readTrades()).giftPlus(FEEDBACK_GIFT)).toBe(at + 28 * DAY)
   })
 })
 

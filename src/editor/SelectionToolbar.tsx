@@ -201,7 +201,7 @@ export function SelectionToolbar({
                 onChange={(event) => setFootnoteDraft(event.target.value)}
                 onKeyDown={(event) => event.key === 'Escape' && editor.commands.focus()}
                 placeholder="Empty to remove this footnote"
-                className="h-7 w-[250px] bg-transparent px-2 pointer-coarse:h-11 text-[12px] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+                className="h-7 w-[250px] bg-transparent px-2 pointer-coarse:h-11 text-[12px] outline-none placeholder:text-muted pointer-coarse:text-[16px]"
               />
             </form>
           ) : active.picture ? (
@@ -260,7 +260,7 @@ export function SelectionToolbar({
                 onChange={(event) => setPrompt({ ...prompt, value: event.target.value })}
                 onKeyDown={(event) => event.key === 'Escape' && setPrompt(null)}
                 placeholder={PLACEHOLDER[prompt.field]}
-                className="h-7 w-[250px] bg-transparent px-2 pointer-coarse:h-11 text-[12px] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+                className="h-7 w-[250px] bg-transparent px-2 pointer-coarse:h-11 text-[12px] outline-none placeholder:text-muted pointer-coarse:text-[16px]"
               />
             </form>
           )}
@@ -268,8 +268,9 @@ export function SelectionToolbar({
           {hint && (prompt === null || active.picture) && (
             <div className="inline-flex items-baseline gap-2 rounded-md border border-line bg-paper px-[9px] py-[5px]">
               <span className="text-[11.5px] whitespace-nowrap">{hint.label}</span>
+              {/* On an iPad, once a key has shown there's a keyboard (lib/useShortcuts). */}
               {hint.keys && showsShortcuts && (
-                <span className="font-mono text-[11px] whitespace-nowrap text-[#8E8E8A] dark:text-[#7C7C82]">
+                <span className="font-mono text-[11px] whitespace-nowrap text-[#8E8E8A] touch-only:hidden dark:text-[#7C7C82]">
                   {hint.keys}
                 </span>
               )}

@@ -15,7 +15,7 @@ export function NotesToSelfPanel({ doc, onBack, onShow }: { doc: PMNode; onBack:
         <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
           ← Back
         </button>
-        <span className="text-[11px] text-faint">Notes to self and TKs</span>
+        <span className="text-[11px] text-muted">Notes to self and TKs</span>
       </div>
 
       {entries.length === 0 ? (

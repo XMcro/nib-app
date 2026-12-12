@@ -8,7 +8,8 @@ import { localDay, startOfDay } from './time'
  * is also kept as, on this device only, as the calendar is. Counted from the
  * update that brought them, and not before: the words each day went into
  * each book or folder, and the words in each hour of the day, by year. The sums at the end read them with
- * the calendar for the stats (Nib Plus) and the year's card (free).
+ * the calendar for the stats (Nib Plus) and the year's card (free): every device's days (lib/dayWords),
+ * and this device's books, folders and hours, as no other device's are known here.
  */
 
 const HOURS_KEY = 'nib-goal-hours'
@@ -127,13 +128,13 @@ export type Summary = {
 }
 
 /** Monday of the week `ms` falls in, as `YYYY-MM-DD`. */
-function mondayOf(ms: number): string {
+export function mondayOf(ms: number): string {
   const date = new Date(startOfDay(ms))
   date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
   return localDay(date.getTime())
 }
 
-/** The stats and the year's card, from the calendar (lib/goal readCalendar) and what's kept here, as of `now`. */
+/** The stats and the year's card, from the calendar (every device's: lib/dayWords calendarEverywhere) and what's kept here, as of `now`. */
 export function summarize(calendar: Record<string, number>, folders: Folders, hours: Record<string, number[]>, now: number): Summary {
   const today = localDay(now)
   const year = today.slice(0, 4)

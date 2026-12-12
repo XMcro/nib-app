@@ -6,12 +6,13 @@ const quiet = 'nib-tap cursor-pointer text-[13px] text-muted hover:text-ink disa
 const primary = 'nib-tap w-full cursor-pointer rounded-md bg-ink py-2 text-[14px] font-medium text-paper disabled:cursor-default disabled:opacity-50'
 const secondary = 'nib-tap w-full cursor-pointer rounded-md border border-line py-2 text-[14px] hover:bg-item-hover disabled:cursor-default disabled:opacity-50'
 
+// Each says what happened and what to do: "refused" and "error" said neither (the audit of 2026-11-29).
 const FAILED: Record<Extract<Last, { failed: unknown }>['failed'], string> = {
   lost: 'Nib couldn’t find the folder. Choose it again.',
-  refused: 'The folder wouldn’t take the files.',
+  refused: 'The folder wouldn’t take the files: it may be full, or not let Nib write there. Make room, or choose another folder.',
   doubt: 'Nib waited, as your library wasn’t all here yet.',
   other: 'That folder holds another Nib library’s backup, so Nib left it as it is. Choose another folder for this one.',
-  error: 'Something went wrong. Nib will try again tomorrow.',
+  error: 'Nib couldn’t finish the backup. Back up now to try again, or Nib will tomorrow.',
 }
 
 /** How the last backup went, in words. */
@@ -118,11 +119,11 @@ export function BackupFolderPanel({ folders }: { folders: string[]; /** Not used
               {saidAs(folder)}
             </label>
           ))}
-          <p className="text-[12.5px] leading-[1.5] text-faint">A folder takes the folders inside it. The full backup is written only for all your writing.</p>
+          <p className="text-[12.5px] leading-[1.5] text-muted">A folder takes the folders inside it. The full backup is written only for all your writing.</p>
         </div>
       )}
 
-      <p className="mt-3 text-[12.5px] leading-[1.5] text-faint">
+      <p className="mt-3 text-[12.5px] leading-[1.5] text-muted">
         Nib writes there from this device and touches only what it wrote. In a folder on iCloud Drive or Dropbox, your writing is kept by them, not encrypted by Nib. Locked notes go only into the full backup, sealed; notes kept on this device only never go.
       </p>
     </div>

@@ -99,10 +99,13 @@ describe('importing an Obsidian vault', () => {
     })
   })
 
-  it('leaves them unfiled without it, and says so', async () => {
+  // Until the audit of 2026-11-29 they were left out without Nib Plus, for good, and the writer was told only afterwards.
+  it('files them the same without Nib Plus, and leaves nothing out', async () => {
     await actions(false).importFiles([new File([filed() as BlobPart], 'Vault.zip')])
-    expect(await kept()).toEqual({ Log: ['note', undefined, undefined], 'Chapter 1': ['page', undefined, undefined], Deep: ['note', undefined, undefined] })
-    expect(setImportReport).toHaveBeenCalledWith({ imported: ['note', 'page', 'note'], skipped: ['The vault’s folders and tags, which come in with Nib Plus'] })
+    const names = Object.fromEntries(Object.entries(await kept()).map(([title, [kind, folder, categories]]) => [title, [kind, folder, (categories as Item['categories'])?.map((one) => one.name)]]))
+    expect(names).toEqual({ Log: ['note', undefined, ['sailing', 'Log', 'boats']], 'Chapter 1': ['page', 'Novel', ['log']], Deep: ['note', undefined, undefined] })
+    expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes and pages.')
+    expect(setImportReport).not.toHaveBeenCalled()
   })
 
   it('says nothing of Nib Plus for a vault with neither', async () => {

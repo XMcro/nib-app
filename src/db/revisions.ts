@@ -2,12 +2,6 @@ import Dexie from 'dexie'
 import type { JSONContent } from '@tiptap/react'
 import { db, type Revision } from './db'
 
-/**
- * How far back History reaches without Nib Plus. Older versions are kept, not
- * deleted, and show again with Plus: nothing here is ever trimmed.
- */
-export const FREE_DAYS = 30
-
 /** Edits within this window fold into the revision that opened it. */
 export const COALESCE_MS = 5 * 60_000
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useCounted } from '../lib/counts'
 import { nextFill, nextSaid, writingOf } from '../lib/earning'
 import { wordsEverywhere } from '../lib/dayWords'
@@ -45,7 +45,7 @@ function OddsBar({ odds, className = '' }: { odds: Odds; className?: string }) {
 /** A tile of the market's grid, coming in after the one before it. */
 function Tile({ i, wide = false, className = '', style, children }: { i: number; wide?: boolean; className?: string; style?: CSSProperties; children: ReactNode }) {
   return (
-    <div className={`nib-bento-in relative overflow-hidden rounded-[16px] border border-line bg-paper p-3 ${wide ? 'col-span-2' : ''} ${className}`} style={{ '--i': i, ...style } as CSSProperties}>
+    <div className={`nib-bento-in relative overflow-hidden rounded-[16px] border border-line bg-paper p-3 wrap-break-word ${wide ? 'col-span-2' : ''} ${className}`} style={{ '--i': i, ...style } as CSSProperties}>
       {children}
     </div>
   )
@@ -151,6 +151,9 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
   // A code being typed, and what came of the last one.
   const [code, setCode] = useState('')
   const [redeemed, setRedeemed] = useState<string | null>(null)
+  // A code that won't do, said so from the field, with why; not one the server couldn't be asked about (the audit of 2026-11-29).
+  const [wrongCode, setWrongCode] = useState(false)
+  const redeemSaid = useId()
   const [asking, setAsking] = useState(false)
   // The week's coins, a day at a time, and where the week of the day's coins for coming back has got to.
   const week = useMemo(() => coinsByDay(received, trades, today), [received, trades, today])
@@ -211,7 +214,8 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
       >
         <div ref={sheet} className="pointer-events-none absolute inset-0" />
         <div className="flex items-center gap-3 px-4 pt-4 pb-2">
-          <div className="flex-1 text-[17px] font-semibold">Market</div>
+          {/* A heading, to find the market by (the audit of 2026-11-29). */}
+          <h2 className="flex-1 text-[17px] font-semibold">Market</h2>
           <button ref={doneButton} onClick={onClose} className="nib-tap cursor-pointer text-[13px] text-muted hover:text-ink">
             Done
           </button>
@@ -289,14 +293,16 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
               </button>
             </Tile>
 
-            {/* The day's pick: a pack with better odds, in its own colours. */}
-            <Tile i={2} wide className="border-transparent text-white" style={{ background: `linear-gradient(135deg, ${pick.wrapper.from}, ${pick.wrapper.to})` }}>
+            {/* The day's pick: a pack with better odds, in its own colours. The keyboard's ring on it in white, as its words
+                are: the theme's ink was 1.8 to 2.9:1 on them in the light themes (the close of the audit of 2026-11-29). */}
+            <Tile i={2} wide className="border-transparent text-white [--nib-ring:#fff]" style={{ background: `linear-gradient(135deg, ${pick.wrapper.from}, ${pick.wrapper.to})` }}>
               <div className="relative z-10 max-w-[64%]">
-                <div className="text-[10.5px] font-semibold tracking-[0.08em] text-white/75 uppercase">Today’s pick</div>
+                {/* Its small words in white at full: at 75% they read under 4.5:1 on the packs' greens, blues and golds (the audit of 2026-11-29). */}
+                <div className="text-[10.5px] font-semibold tracking-[0.08em] text-white uppercase">Today’s pick</div>
                 <div className="mt-0.5 text-[19px] leading-tight font-extrabold">{pick.name}</div>
-                <p className="mt-1 text-[11.5px] leading-[1.4] text-white/85">{pick.about}</p>
+                <p className="mt-1 text-[11.5px] leading-[1.4] text-white">{pick.about}</p>
                 <OddsBar odds={pick.odds} className="mt-2" />
-                <p className="mt-1 text-[10.5px] leading-[1.35] text-white/75">{oddsSaid(pick.odds)}</p>
+                <p className="mt-1 text-[10.5px] leading-[1.35] text-white">{oddsSaid(pick.odds)}</p>
                 <button
                   aria-label={`Buy today’s pick, a ${pick.name} pack, a stamp at better odds, for ${pick.price.toLocaleString()} coins`}
                   disabled={!!behind || short(pick.price) > 0 || packsLeft <= 0}
@@ -416,7 +422,8 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
               <button aria-label={ready.length ? `Forge, ${ready.length} ready` : 'Forge, none ready'} onClick={(event) => open('forge', event.currentTarget)} className={`${tap} block h-full w-full p-3`}>
                 <span className="flex justify-between text-[11.5px] font-semibold text-muted">
                   <span>Forge</span>
-                  <span className="text-[#c99a1e]">★</span>
+                  {/* A darker gold on light paper, where #c99a1e was 2.1 to 2.6:1 (the audit of 2026-11-29). */}
+                  <span className="text-[#a77e08] dark:text-[#c99a1e]">★</span>
                 </span>
                 <span className="mt-1 block text-[19px] leading-tight font-bold">{ready.length ? `${ready.length} ready` : 'None ready'}</span>
                 {fan((ready.length ? ready : forge).map(({ no }) => no), ready.length > 0)}
@@ -578,6 +585,7 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
                     const result = await onRedeem(code)
                     setAsking(false)
                     if (typeof result === 'number') setCode('')
+                    setWrongCode(typeof result !== 'number' && result !== 'too many' && result !== 'offline')
                     setRedeemed(
                       typeof result === 'number'
                         ? `${result.toLocaleString()} ${result === 1 ? 'coin' : 'coins'}, yours.`
@@ -605,7 +613,10 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
                       onChange={(event) => {
                         setCode(event.target.value)
                         setRedeemed(null)
+                        setWrongCode(false)
                       }}
+                      aria-invalid={wrongCode || undefined}
+                      aria-describedby={redeemed ? redeemSaid : undefined}
                       // On iPhone and iPad the keyboard shortens the market and leaves the field below it: up it comes, once the keyboard has.
                       onFocus={(event) => {
                         const field = event.currentTarget
@@ -617,14 +628,14 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
                       autoCorrect="off"
                       spellCheck={false}
                       // 16 points: any smaller and iOS zooms the page in to type.
-                      className="min-w-0 flex-1 rounded-md border border-line bg-paper px-2.5 py-1 text-[16px] tracking-wide uppercase outline-none placeholder:text-faint focus:border-muted"
+                      className="min-w-0 flex-1 rounded-md border border-line bg-paper px-2.5 py-1 text-[16px] tracking-wide uppercase outline-none placeholder:text-muted focus:border-muted"
                     />
                     <button type="submit" disabled={!code.trim() || asking} className="nib-tap shrink-0 cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12.5px] font-medium text-paper disabled:cursor-default disabled:opacity-45">
                       {asking ? 'Redeeming…' : 'Redeem'}
                     </button>
                   </div>
                   {redeemed && (
-                    <p role="status" className="mt-1.5 text-[11.5px] text-muted">
+                    <p id={redeemSaid} role="status" className="mt-1.5 text-[11.5px] text-muted">
                       {redeemed}
                     </p>
                   )}

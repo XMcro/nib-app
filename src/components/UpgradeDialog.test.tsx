@@ -48,6 +48,14 @@ describe('UpgradeDialog', () => {
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeTruthy()
   })
 
+  // A sheet's grab bar says it can be pulled down; this one couldn't, and Close is there (the audit of 2026-11-29).
+  it('draws no grab bar it can’t be pulled down by', async () => {
+    setup()
+    await screen.findByRole('radio', { name: /Yearly/ })
+    expect(document.querySelector('[class~="w-9"][class~="h-[5px]"]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+  })
+
   it('offers the free trial only when Apple says this account can have it', async () => {
     store.products.mockResolvedValue({ products: [{ ...MONTHLY, trialDays: 14 }, { ...YEARLY, trialDays: 14 }] })
     setup()
@@ -79,7 +87,7 @@ describe('UpgradeDialog', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Get Nib Plus' }))
     expect(screen.getByRole('status').textContent).toMatch(/Waiting for approval/)
     await userEvent.click(screen.getByRole('button', { name: 'Get Nib Plus' }))
-    expect(screen.getByRole('status').textContent).toBe('The purchase didn’t go through.')
+    expect(screen.getByRole('status').textContent).toBe('The purchase didn’t go through. If you were charged, try Restore purchases.')
     expect(onEntitlement).not.toHaveBeenCalled()
   })
 

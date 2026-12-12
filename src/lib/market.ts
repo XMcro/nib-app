@@ -54,8 +54,14 @@ const PLUS_DAYS_BEFORE = [
   { days: 30, price: 5000 },
 ]
 const DAY_MS = 86_400_000
-/** A first message of feedback's two weeks of Plus's features (lib/feedback). One id, so two devices' logs hold it once. */
+/**
+ * A first message of feedback's two weeks of Plus's features (lib/feedback),
+ * and a first share of Nib with a friend's. One id each, so two devices' logs
+ * hold each once; both can be had, and they run on one after the other
+ * (plusUntil), as days bought do.
+ */
 export const FEEDBACK_GIFT = { id: 'gift:feedback', days: 14 } as const
+export const SHARE_GIFT = { id: 'gift:share', days: 14 } as const
 
 /**
  * The day's coins for coming back: 10 the first day, twice the day before's
@@ -155,8 +161,9 @@ export const asTrades = (trades: unknown): Trade[] =>
           if (Array.isArray(trade.gave)) one.gave = stamps(trade.gave)
           // Days of Plus only as they're sold, a length for its price: written in by hand, they open nothing.
           const sold = [...PLUS_DAYS, ...(one.day < CHECKED_FROM ? PLUS_DAYS_BEFORE : [])]
-          const gift = one.id === FEEDBACK_GIFT.id && trade.days === FEEDBACK_GIFT.days && one.spent === undefined
-          if (one.kind === 'plus' && (gift || sold.some(({ days, price }) => days === trade.days && price === one.spent))) one.days = trade.days
+          // A gift's by its id, at its length: one with none is a Nib's from before the gift, written back without the days it didn't know.
+          const gift = one.spent === undefined ? [FEEDBACK_GIFT, SHARE_GIFT].find(({ id, days }) => one.id === id && (trade.days === days || trade.days === undefined)) : undefined
+          if (one.kind === 'plus' && (gift || sold.some(({ days, price }) => days === trade.days && price === one.spent))) one.days = gift ? gift.days : trade.days
           // A style only as it's sold, for its price under its own id: written in by hand, it keeps nothing.
           if (one.kind === 'style' && one.spent === STYLE_PRICE && typeof trade.style === 'string' && one.id === `style:${trade.style}`) one.style = trade.style
           if (isTime(trade.at)) one.at = trade.at

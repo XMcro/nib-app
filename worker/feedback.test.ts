@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FEEDBACK_MAX, FEEDBACK_MIN } from '../src/lib/reported'
-import { ALERT_EVERY_MS, alertPhone, Feedback, feedbackRequests, handleFeedback, INBOX_URL, MOST_KEPT, PER_NETWORK } from './feedback'
+import { ALERT_EVERY_MS, alertPhone, BUGS_PATH, Feedback, feedbackRequests, handleFeedback, IDEAS_PATH, INBOX_URL, MOST_KEPT, PER_NETWORK, PER_WIDE } from './feedback'
 import type { QuotaRequests } from './quota'
 import { sqlite } from './testing'
 
@@ -12,6 +12,7 @@ const NOW = Date.UTC(2026, 10, 9, 15, 30)
 const ORIGIN = 'https://sync.nibprivacy.com'
 
 type Row = { id: number; day: string; device: string; version: string; text: string }
+type BugRow = Row & { os: string | null; sync: number | null }
 
 function server({ fails = false, key = KEY as string | undefined } = {}) {
   const feedback = new Feedback(sqlite())
@@ -37,11 +38,14 @@ function server({ fails = false, key = KEY as string | undefined } = {}) {
     },
   })
   const deps = { inbox, alert: () => void alerts++, quota, secret: 'the-secret', key, now: () => at }
-  const post = (body: unknown, ip = '198.51.100.7') =>
-    handleFeedback(new Request(`${ORIGIN}/v1/feedback`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify(body) }), deps)
+  const postTo = (path: string, body: unknown, ip = '198.51.100.7') =>
+    handleFeedback(new Request(`${ORIGIN}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip }, body: JSON.stringify(body) }), deps)
+  const post = (body: unknown, ip?: string) => postTo(IDEAS_PATH, body, ip)
+  const postBug = (body: unknown, ip?: string) => postTo(BUGS_PATH, body, ip)
   const owner = (method: string, path: string, given: string | null = KEY) => handleFeedback(new Request(`${ORIGIN}${path}`, { method, headers: given === null ? {} : { Authorization: `Bearer ${given}` } }), deps)
   const read = async () => ((await (await owner('GET', '/v1/feedback/messages')).json()) as { messages: Row[] }).messages
-  return { post, owner, read, feedback, deps, used, names, alerts: () => alerts, later: (ms: number) => void (at += ms) }
+  const readBugs = async () => ((await (await owner('GET', '/v1/feedback/bug-reports')).json()) as { messages: BugRow[] }).messages
+  return { post, postBug, postTo, owner, read, readBugs, feedback, deps, used, names, alerts: () => alerts, later: (ms: number) => void (at += ms) }
 }
 
 describe('a feedback message', () => {
@@ -75,12 +79,49 @@ describe('a feedback message', () => {
     expect(await read()).toEqual([])
   })
 
+  // It had to be 200 characters, which kept out a short bug report; now only the first message's two weeks of Plus
+  // wait for 200, and the app gives them (the owner's decision on the audit of 2026-11-29, Medium 5). A Nib from
+  // before, which sends 200 or more, is taken as it was; and short ones meet the same limits for the day.
+  it('takes a short one, past a word, and one of 200 or more from a Nib from before, under the same limits', async () => {
+    const { post, read } = server()
+    expect(FEEDBACK_MIN).toBe(10)
+    expect((await post({ ...BODY, text: 'Crashes!' })).status).toBe(400)
+    expect((await post({ ...BODY, text: '  Sync fails  ' })).status).toBe(200)
+    expect((await post({ ...BODY, text: 'x'.repeat(200), version: '1.10.16' })).status).toBe(200)
+    expect((await read()).map(({ text, version }) => [text, version])).toEqual([
+      ['x'.repeat(200), '1.10.16'],
+      ['Sync fails', '1.10.10'],
+    ])
+    for (let i = 2; i < PER_NETWORK; i++) expect((await post({ ...BODY, text: 'Sync fails' })).status).toBe(200)
+    expect((await post({ ...BODY, text: 'Sync fails' })).status).toBe(429)
+  })
+
   it('is refused past a network’s limit for the day, with no alert', async () => {
     const { post, read, alerts } = server()
     for (let i = 0; i < PER_NETWORK; i++) expect((await post(BODY)).status).toBe(200)
-    expect((await post(BODY)).status).toBe(429)
+    const refused = await post(BODY)
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: 'Too many messages from here today. Please try again tomorrow.' })
     expect(await read()).toHaveLength(PER_NETWORK)
     expect(alerts()).toBe(1)
+  })
+
+  it('is refused past the wider network’s limit in the same words, from here', async () => {
+    const { post } = server()
+    for (let i = 0; i < PER_WIDE; i++) expect((await post(BODY, `198.51.100.${i}`)).status).toBe(200)
+    const refused = await post(BODY, '198.51.100.250')
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: 'Too many messages from here today. Please try again tomorrow.' })
+  })
+
+  it('is taken from 500 people a day, all told, as a newsletter brings them, and past that says the inbox is full, not that they sent too many', async () => {
+    const { post, read } = server()
+    const someone = (i: number) => `203.${Math.floor(i / 256)}.${i % 256}.7`
+    for (let i = 0; i < 500; i++) expect((await post(BODY, someone(i))).status).toBe(200)
+    const refused = await post(BODY, someone(500))
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual({ error: 'So many people have written today that Nib’s inbox is full. Please try again tomorrow.' })
+    expect(await read()).toHaveLength(500)
   })
 
   it('sets off no more than one alert an hour, however many are kept', async () => {
@@ -104,13 +145,37 @@ describe('a feedback message', () => {
 
   // Kept until deleted, so a flood can't grow without end.
   it('is refused once as many as the inbox holds are waiting, and goes in again when one is deleted', async () => {
-    const { post, owner, feedback, used, alerts } = server()
+    const { post, owner, feedback, alerts } = server()
     for (let i = 0; i < MOST_KEPT; i++) feedback.add('a message', 'mac', '1.10.10', '2026-11-09')
-    expect((await post(BODY)).status).toBe(503)
+    const refused = await post(BODY)
+    expect(refused.status).toBe(503)
+    expect(await refused.json()).toEqual({ error: 'Nib’s inbox is full until its messages have been read. Please try again in a day or two.' })
     expect(alerts()).toBe(0)
-    expect([...used.values()].every((n) => n === 0)).toBe(true)
     await owner('DELETE', '/v1/feedback/messages/1')
     expect((await post(BODY)).status).toBe(200)
+  })
+
+  // Full, it's refused again until its messages are read: a place given back each time let one network's tries
+  // never run out, each reaching four objects (the audit of 2026-11-29, Low 19). Given back only when the inbox
+  // couldn't be reached, as above.
+  it('counts a try against the day’s limit when the inbox is full, so one network’s tries end', async () => {
+    const { post, feedback } = server()
+    for (let i = 0; i < MOST_KEPT; i++) feedback.add('a message', 'mac', '1.10.10', '2026-11-09')
+    const statuses = []
+    for (let i = 0; i < PER_NETWORK + 2; i++) statuses.push((await post(BODY)).status)
+    expect(statuses).toEqual([...Array(PER_NETWORK).fill(503), 429, 429])
+  })
+
+  // The check of the 30 November fixes: each try at a full inbox also took one of everyone's 500 a day, so tries
+  // from a hundred networks left everyone refused till midnight, the inbox read and emptied or not.
+  it('counts a try at a full inbox against where it came from, and not against everyone’s day', async () => {
+    const { post, feedback, used, owner } = server()
+    for (let i = 0; i < MOST_KEPT; i++) feedback.add('a message', 'mac', '1.10.10', '2026-11-09')
+    for (let i = 0; i < 40; i++) expect((await post(BODY, `198.51.${i}.7`)).status).toBe(503)
+    expect(used.get('feedback everyone') ?? 0).toBe(0)
+    await owner('DELETE', '/v1/feedback/messages/1')
+    expect((await post(BODY, '203.0.113.9')).status).toBe(200)
+    expect(used.get('feedback everyone')).toBe(1)
   })
 
   it('cannot be sent from a page on another site, which can only post text/plain unasked', async () => {
@@ -288,5 +353,94 @@ describe('the private page', () => {
     expect((await owner('POST', '/v1/feedback/inbox')).status).toBe(404)
     expect((await owner('GET', '/v1/feedback/other')).status).toBe(404)
     expect((await owner('GET', '/v1/feedback')).status).toBe(404)
+  })
+})
+
+describe('a bug report', () => {
+  const BUG = { text: 'Export to PDF stops halfway on a long note.', device: 'iphone', version: '1.10.17' }
+
+  it('can be a sentence, and is kept apart from the ideas', async () => {
+    const { postBug, read, readBugs } = server()
+    expect((await postBug(BUG)).status).toBe(200)
+    expect(await readBugs()).toEqual([{ id: 1, day: '2026-11-09', device: 'iphone', version: '1.10.17', text: BUG.text, os: null, sync: null }])
+    expect(await read()).toEqual([])
+  })
+
+  it('keeps the system details its writer chose to add, and nothing else', async () => {
+    const { postBug, readBugs } = server()
+    expect((await postBug({ ...BUG, details: { os: '18.2', sync: true } })).status).toBe(200)
+    expect((await postBug({ ...BUG, details: { os: '18.2', sync: true, model: 'iPhone16,2' } })).status).toBe(400)
+    expect((await postBug({ ...BUG, details: { os: 'iOS <b>', sync: true } })).status).toBe(400)
+    expect((await postBug({ ...BUG, details: { os: '18.2', sync: 'yes' } })).status).toBe(400)
+    expect(await readBugs()).toMatchObject([{ os: '18.2', sync: 1 }])
+  })
+
+  it('needs as many characters as an idea does, and no more', async () => {
+    const { postBug, readBugs } = server()
+    expect((await postBug({ ...BUG, text: 'x'.repeat(FEEDBACK_MIN - 1) })).status).toBe(400)
+    expect(await readBugs()).toEqual([])
+    expect((await postBug({ ...BUG, text: 'x'.repeat(FEEDBACK_MIN) })).status).toBe(200)
+    expect(await readBugs()).toHaveLength(1)
+  })
+
+  it('is the only kind that brings details, and only at its own address', async () => {
+    const { post, postTo, read } = server()
+    expect((await post({ ...BODY, details: { os: '18.2', sync: false } })).status).toBe(400)
+    expect((await postTo('/v1/feedback/love-letters', BUG)).status).toBe(404)
+    expect(await read()).toEqual([])
+  })
+
+  it('is an idea when sent to the ideas address, whatever its body says', async () => {
+    const { post, read, readBugs } = server()
+    expect((await post({ ...BODY, kind: 'bug' })).status).toBe(200)
+    expect(await read()).toHaveLength(1)
+    expect(await readBugs()).toEqual([])
+  })
+
+  // So a Worker or an open inbox page from before bugs, which only knows the ideas' address, can never delete one unseen.
+  it('is deleted only at its own address, and deleting ideas leaves it', async () => {
+    const { post, postBug, owner, read, readBugs } = server()
+    await post(BODY)
+    await postBug(BUG)
+    await postBug({ ...BUG, text: `${BUG.text} Again.` })
+    expect((await owner('DELETE', '/v1/feedback/messages/1')).status).toBe(204)
+    expect((await owner('DELETE', '/v1/feedback/messages?through=9')).status).toBe(204)
+    expect(await read()).toEqual([])
+    expect((await readBugs()).map((bug) => bug.id)).toEqual([2, 1])
+    expect((await owner('DELETE', '/v1/feedback/bug-reports/1')).status).toBe(204)
+    expect((await readBugs()).map((bug) => bug.id)).toEqual([2])
+    expect((await owner('DELETE', '/v1/feedback/bug-reports?through=2')).status).toBe(204)
+    expect(await readBugs()).toEqual([])
+  })
+
+  it('is read and deleted by no one without the key', async () => {
+    const { postBug, owner, readBugs } = server()
+    await postBug(BUG)
+    expect((await owner('GET', '/v1/feedback/bug-reports', 'not-the-key')).status).toBe(404)
+    expect((await owner('DELETE', '/v1/feedback/bug-reports/1', 'not-the-key')).status).toBe(404)
+    expect((await owner('DELETE', '/v1/feedback/bug-reports?through=1', null)).status).toBe(404)
+    expect(await readBugs()).toHaveLength(1)
+  })
+
+  // As a Worker from before bugs counts only its ideas, so it and this one agree on whether there's room.
+  it('is counted toward MOST_KEPT apart from the ideas', async () => {
+    const { post, postBug, feedback } = server()
+    for (let i = 0; i < MOST_KEPT; i++) feedback.add('a message', 'mac', '1.10.10', '2026-11-09')
+    expect((await post(BODY)).status).toBe(503)
+    expect((await postBug(BUG)).status).toBe(200)
+    for (let i = 1; i < MOST_KEPT; i++) feedback.add('a bug', 'mac', '1.10.10', '2026-11-09', 'bug')
+    expect((await postBug(BUG, '198.51.100.8')).status).toBe(503)
+  })
+})
+
+describe('the ideas table', () => {
+  it('stays just as a Worker from before bugs reads it', () => {
+    const sql = sqlite()
+    sql.run('CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, device TEXT NOT NULL, version TEXT NOT NULL, text TEXT NOT NULL)')
+    sql.run("INSERT INTO messages (day, device, version, text) VALUES ('2026-11-01', 'mac', '1.10.10', 'older')")
+    const feedback = new Feedback(sql)
+    feedback.add('A bug, kept elsewhere.', 'iphone', '1.10.17', '2026-11-09', 'bug', { os: '18.2', sync: true })
+    expect(sql.all('PRAGMA table_info(messages)').map((column) => column.name)).toEqual(['id', 'day', 'device', 'version', 'text'])
+    expect(feedback.list()).toEqual([{ id: 1, day: '2026-11-01', device: 'mac', version: '1.10.10', text: 'older' }])
   })
 })

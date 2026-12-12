@@ -154,7 +154,7 @@ export interface Revision {
 /** What sync last sent or received for one record, under its hashed key. */
 export interface SyncRecord {
   k: string
-  type: 'item' | 'revision' | 'stamps' | 'folders' | 'looks' | 'submissions'
+  type: 'item' | 'revision' | 'stamps' | 'folders' | 'looks' | 'submissions' | 'groups'
   id: string
   /** The server's sequence number for this record's latest version. */
   seq: number

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { asCollection, merge, type Collection } from './collection'
-import { asTrades, CHECKED_FROM, counted, FEEDBACK_GIFT, copiesOf, dailyOf, forgeOf, gotOf, lastOne, LEDGER_FROM, loginFor, PLUS_DAYS, plusCoinsOf, plusUntil, pointsOf, repeatsOf, STAR_COST, starCoins, starsOf, STYLE_PRICE, stylesOf, thisDay, VALUE, DAILY, DAILY_PLUS, RARITY_PACKS, coinsByDay, pickOf, type Trade } from './market'
+import { asTrades, CHECKED_FROM, counted, FEEDBACK_GIFT, SHARE_GIFT, copiesOf, dailyOf, forgeOf, gotOf, lastOne, LEDGER_FROM, loginFor, PLUS_DAYS, plusCoinsOf, plusUntil, pointsOf, repeatsOf, STAR_COST, starCoins, starsOf, STYLE_PRICE, stylesOf, thisDay, VALUE, DAILY, DAILY_PLUS, RARITY_PACKS, coinsByDay, pickOf, type Trade } from './market'
 import { BOOK } from './stampbook'
 
 const received: [string, number][] = [
@@ -272,6 +272,52 @@ describe('the two weeks of Plus a first message of feedback earns', () => {
 
   it('open nothing under another id, for another length, or with coins spent', () => {
     for (const forged of [{ ...gift, id: 'someone' }, { ...gift, days: 30 }, { ...gift, spent: 1 }]) {
+      expect(plusUntil(asTrades([forged]), at + DAY)).toBe(0)
+    }
+  })
+})
+
+describe('the two weeks of Plus a first share of Nib with a friend earns', () => {
+  const at = Date.UTC(2026, 11, 1, 12)
+  const DAY = 86_400_000
+  const share: Trade = { id: SHARE_GIFT.id, day: '2026-12-01', sold: [], kind: 'plus', days: SHARE_GIFT.days, at }
+  const feedback: Trade = { id: FEEDBACK_GIFT.id, day: '2026-12-01', sold: [], kind: 'plus', days: FEEDBACK_GIFT.days, at }
+  const empty: Collection = { stamps: [], book: [], late: {}, christmas: [], birthday: [], trades: [], words: {} }
+
+  it('are read back as fourteen days from the moment they were given, and cost no coins', () => {
+    expect(SHARE_GIFT.days).toBe(14)
+    expect(SHARE_GIFT.id).not.toBe(FEEDBACK_GIFT.id)
+    expect(plusUntil(asTrades([share]), at + DAY)).toBe(at + 14 * DAY)
+    expect(pointsOf(received, asTrades([share]))).toBe(pointsOf(received, []))
+  })
+
+  it('add up with the feedback gift’s, whichever came first, rather than overlap', () => {
+    const later = { ...share, at: at + 3 * DAY }
+    expect(plusUntil(asTrades([feedback, later]), at + 4 * DAY)).toBe(at + 28 * DAY)
+    expect(plusUntil(asTrades([{ ...feedback, at: at + 3 * DAY }, share]), at + 4 * DAY)).toBe(at + 28 * DAY)
+    // Given after the feedback gift's ended, they run from then.
+    expect(plusUntil(asTrades([feedback, { ...share, at: at + 20 * DAY }]), at + 21 * DAY)).toBe(at + 34 * DAY)
+  })
+
+  it('add up with days bought with coins too', () => {
+    const week: Trade = { id: 'bought', day: '2026-12-02', sold: [], kind: 'plus', spent: 3000, days: 7, at: at + DAY }
+    expect(plusUntil(asTrades([feedback, week, { ...share, at: at + 2 * DAY }]), at + 3 * DAY)).toBe(at + 35 * DAY)
+  })
+
+  it('are held once however many devices’ logs bring them', () => {
+    const device = (trades: Trade[]): Collection => ({ ...empty, trades })
+    const all = merge(merge(device([share, feedback]), device([{ ...share, at: at + DAY }])), device([share])).trades
+    expect(all.filter(({ id }) => id === SHARE_GIFT.id)).toHaveLength(1)
+    expect(plusUntil(all, at + DAY)).toBe(at + 28 * DAY)
+    // An older Nib on another device, which doesn't know this gift, writes it back without its days: they aren't lost here.
+    const { days: _, ...older } = share
+    for (const both of [merge(device([share]), device([older])), merge(device([older]), device([share]))]) expect(plusUntil(both.trades, at + DAY)).toBe(at + 14 * DAY)
+    // Nor on a device that has only that copy: Nib downloaded again, or a new phone.
+    expect(plusUntil(merge(empty, device([older])).trades, at + DAY)).toBe(at + 14 * DAY)
+  })
+
+  it('open nothing under another id, for another length, or with coins spent', () => {
+    for (const forged of [{ ...share, id: 'gift:shared' }, { ...share, days: 30 }, { ...share, spent: 1 }]) {
       expect(plusUntil(asTrades([forged]), at + DAY)).toBe(0)
     }
   })
@@ -638,6 +684,13 @@ describe('trades from LEDGER_FROM on', () => {
     const gift: Trade = { id: FEEDBACK_GIFT.id, day: DAY, sold: [], kind: 'plus', days: FEEDBACK_GIFT.days, at: AT }
     const read = asTrades([gift, { ...gift, at: AT + 1 }])
     expect(plusUntil(counted([], read), NOW)).toBe(AT + 14 * 86_400_000)
+    expect(pointsOf([], read)).toBe(0)
+  })
+
+  it('gives a first share of Nib its two weeks on top, with no coins at all, and once', () => {
+    const gift = (id: string): Trade => ({ id, day: DAY, sold: [], kind: 'plus', days: 14, at: AT })
+    const read = asTrades([gift(FEEDBACK_GIFT.id), gift(SHARE_GIFT.id), { ...gift(SHARE_GIFT.id), at: AT + 1 }])
+    expect(plusUntil(counted([], read), NOW)).toBe(AT + 28 * 86_400_000)
     expect(pointsOf([], read)).toBe(0)
   })
 

@@ -36,8 +36,18 @@ export const blogPlugin = registerPlugin<{
   }): Promise<Answer>
 }>('NibBlog')
 
-/** Something the blog said no to, or couldn't be reached for, in words for the writer. */
-export class BlogError extends Error {}
+/**
+ * Something the blog said no to, or couldn't be reached for, in words for the writer. And `typed`, where it was what
+ * was typed: the address, or the key and the name with it, for those fields to be marked so (components/BlogPanel); not
+ * a blog that couldn't be reached, nor the Keychain (the close of the audit of 2026-11-29).
+ */
+export class BlogError extends Error {
+  typed?: 'site' | 'key'
+  constructor(message: string, typed?: 'site' | 'key') {
+    super(message)
+    this.typed = typed
+  }
+}
 
 /** Where a document went on the blog (lib/posted), but for the blog's address. */
 export type Sent = Omit<Posted, 'site'>
@@ -111,10 +121,10 @@ const MICROPUB = '/micropub'
 const MICROBLOG = 'https://micro.blog'
 
 /** What a refusal says: the blog's own words for it where it gave any. */
-function refused(answer: Answer, otherwise: string): BlogError {
+function refused(answer: Answer, otherwise: string, typed?: BlogError['typed']): BlogError {
   const body = parsed<{ message?: unknown; errors?: { message?: unknown }[]; error_description?: unknown }>(answer)
   const said = body?.message ?? body?.errors?.[0]?.message ?? body?.error_description
-  return new BlogError(typeof said === 'string' && said ? `${otherwise} It said: ${said.replace(/<[^>]*>/g, '')}` : otherwise)
+  return new BlogError(typeof said === 'string' && said ? `${otherwise} It said: ${said.replace(/<[^>]*>/g, '')}` : otherwise, typed)
 }
 
 /**
@@ -134,6 +144,7 @@ async function keep(blog: { service: Service; site: string; user?: string; key: 
         : code === 'key'
           ? 'That isn’t an Admin API key. Copy it whole from your integration in Ghost.'
           : 'Couldn’t keep your blog’s key on this device.',
+      code === 'address' ? 'site' : code === 'key' ? 'key' : undefined,
     )
   })
   return kept.site
@@ -145,8 +156,9 @@ async function check(path: string, notTaken: string, nobody: string): Promise<An
   if (answer.status === 200 && parsed(answer)) return answer
   await blogPlugin.forget()
   if (answer.status === 0) throw new BlogError('Couldn’t reach a blog at that address.')
-  if (answer.status === 401 || answer.status === 403) throw refused(answer, notTaken)
-  throw refused(answer, nobody)
+  if (answer.status === 401 || answer.status === 403) throw refused(answer, notTaken, 'key')
+  // Micro.blog's address isn't typed: nothing is marked for it.
+  throw refused(answer, nobody, 'site')
 }
 
 /** A self-hosted WordPress, by a username and an application password. Answers the name it gave the key's owner. */

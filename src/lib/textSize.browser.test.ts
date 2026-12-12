@@ -38,9 +38,14 @@ describe('Larger Text', () => {
     expect(set()).toBe('112%')
   })
 
-  it('stops at the largest of the ordinary sizes', () => {
+  it('follows the Larger Accessibility Sizes as far as twice the default', () => {
+    start('28px')
+    expect(set()).toBe('165%')
+  })
+
+  it('stops at twice the default', () => {
     start('53px')
-    expect(set()).toBe('135%')
+    expect(set()).toBe('200%')
   })
 
   it('reads iOS’s size each time Nib comes back, not its own scale', () => {

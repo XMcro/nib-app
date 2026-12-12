@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { plainText, searchable, searchText, setInVault, titleOf } from './text'
+import { passageOf, plainText, searchable, searchText, setInVault, titleOf } from './text'
 
 const doc = (...content: unknown[]) => ({ type: 'doc', content }) as never
 const para = (...children: unknown[]) => ({ type: 'paragraph', content: children })
@@ -129,6 +129,30 @@ describe('searchText', () => {
 
   it('ignores a footnote with no text yet', () => {
     expect(searchText(doc(para(text('a'), footnote('   '))))).toBe('a')
+  })
+})
+
+describe('passageOf', () => {
+  const shown = (passage: ReturnType<typeof passageOf>) => passage?.map((piece) => (piece.marked ? `[${piece.text}]` : piece.text)).join('')
+
+  it('is the line the first match is on, after the title, with every word searched marked there', () => {
+    expect(shown(passageOf(doc(para(text('Lamps')), para(text('Nothing here.')), para(text('The lamp was lit, the LAMP was out.')), para(text('A lamp.'))), 'lamp'))).toBe('The [lamp] was lit, the [LAMP] was out.')
+    expect(shown(passageOf(doc(para(text('Title')), para(text('Out at dusk.')), para(text('The lamp was lit at dusk.'))), 'lamp dusk'))).toBe('Out at [dusk].')
+  })
+
+  it('marks the words as they’re written, found without their accents or curly quotes', () => {
+    expect(shown(passageOf(doc(para(text('Title')), para(text('“Café,” she said, “don’t.”'))), 'cafe DON\'T'))).toBe('“[Café],” she said, “[don’t].”')
+    expect(shown(passageOf(doc(para(text('Title')), para(text('Said “so”'))), '"so"'))).toBe('Said [“so”]')
+  })
+
+  it('starts a little before a match far into its line, at a word', () => {
+    const long = 'The boats came in late that year, low in the water and quiet, and Mara counted them from the harbour wall.'
+    expect(shown(passageOf(doc(para(text('Boats')), para(text(long))), 'mara'))).toBe('…year, low in the water and quiet, and [Mara] counted them from the harbour wall.')
+  })
+
+  it('is none for a match only in the title, or for nothing searched', () => {
+    expect(passageOf(doc(para(text('The lamp')), para(text('Lit at dusk.'))), 'lamp')).toBeNull()
+    expect(passageOf(doc(para(text('The lamp')), para(text('Lit at dusk.'))), '   ')).toBeNull()
   })
 })
 

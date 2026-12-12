@@ -134,6 +134,62 @@ describe('the Nib Plus options', () => {
   })
 })
 
+describe('a wallpaper', () => {
+  const library = () => document.querySelector<HTMLElement>('.nib-library')!
+  const wallpaper = () => library().querySelector<HTMLElement>('.nib-wallpaper')
+  const showLibrary = async () => {
+    await act(async () => void render(<App />))
+    await expect.poll(() => screen.queryByRole('button', { name: /New note/ })).not.toBeNull()
+  }
+
+  it('is not there with nothing chosen', async () => {
+    await showLibrary()
+    expect(wallpaper()).toBeNull()
+  })
+
+  it('fills the library, under all that’s in it, and stays still as it scrolls', async () => {
+    await showLibrary()
+    await act(async () => setLook({ wallpaper: 'ridgeline' }))
+    await expect.poll(() => wallpaper()?.querySelector('svg')).toBeTruthy()
+    expect(wallpaper()!.parentElement).toBe(library())
+    expect(wallpaper()!.getBoundingClientRect().toJSON()).toEqual(library().getBoundingClientRect().toJSON())
+    // Under the header, the list and the footer: below them in the library's own stacking, and never in the way of a tap.
+    expect(style(library()).zIndex).toBe('30')
+    expect(style(wallpaper()!)).toMatchObject({ position: 'absolute', zIndex: '-1', pointerEvents: 'none' })
+    // Not in the list that scrolls.
+    expect(wallpaper()!.closest('.overflow-y-auto, [data-scroll]')).toBeNull()
+  })
+
+  // Seen on an iPhone simulator on 2026-12-11: the footer was veiled and the strip the library keeps clear under it,
+  // for the home indicator, wasn't, so the picture's last ridge stood there as a hard band.
+  it('veils the footer, and the strip kept clear under it for the home indicator', async () => {
+    await showLibrary()
+    const footer = () => library().querySelector('footer')!
+    expect(style(footer()).boxShadow).toBe('none')
+    await act(async () => setLook({ wallpaper: 'ridgeline' }))
+    await expect.poll(() => wallpaper()).toBeTruthy()
+    const veil = style(footer()).backgroundColor
+    expect(veil).not.toBe('rgba(0, 0, 0, 0)')
+    // The same veil straight down, sharp: as tall as the safe area, which this browser has none of.
+    expect(style(footer()).boxShadow).toBe(`${veil} 0px 0px 0px 0px`)
+  })
+
+  it('is drawn without Plus only if free: Ridgeline, not Waves', async () => {
+    await showLibrary()
+    await act(async () => setLook({ wallpaper: 'waves' }))
+    expect(wallpaper()).toBeNull()
+    await act(async () => setLook({ wallpaper: 'ridgeline' }))
+    await expect.poll(() => wallpaper()?.dataset.wallpaper).toBe('ridgeline')
+  })
+
+  it('is any of them with Plus', async () => {
+    subscriber.active = true
+    await showLibrary()
+    await act(async () => setLook({ wallpaper: 'waves' }))
+    await expect.poll(() => wallpaper()?.querySelector('pattern')).toBeTruthy()
+  })
+})
+
 // Links are drawn in the accent, so each shade has to read as text; and
 // highlighted text keeps the theme's ink, so the ink has to read on each
 // highlight.

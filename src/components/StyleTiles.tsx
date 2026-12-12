@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { setLook, STYLE_NAMES, STYLES, useLook, type Style } from '../lib/look'
+import { FREE_WALLPAPERS, setLook, STYLE_NAMES, STYLES, useLook, WALLPAPER_NAMES, WALLPAPERS, type Style } from '../lib/look'
 import { styleCoinsOf, STYLE_PRICE } from '../lib/market'
 import type { StampMarket } from '../lib/marketActions'
+import { Wallpaper } from './Wallpaper'
 
 const CUT = 'polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px)'
 const PIXEL = '0 -1.5px 0 var(--color-ink), 0 1.5px 0 var(--color-ink), -1.5px 0 0 var(--color-ink), 1.5px 0 0 var(--color-ink)'
@@ -44,7 +45,8 @@ const HINTS: Record<Style, { card: CSSProperties; name?: CSSProperties }> = {
       backgroundImage: 'linear-gradient(color-mix(in srgb, var(--color-accent) 22%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 22%, transparent) 1px, transparent 1px)',
       backgroundSize: '4px 4px',
     },
-    name: { ...typed, color: 'var(--color-accent)' },
+    // The accent as words: its shade that reads, where the theme has one (index.css, the audit of 2026-11-29).
+    name: { ...typed, color: 'var(--nib-accent-text, var(--color-accent))' },
   },
   deco: {
     card: { border: '1px solid var(--color-accent)', borderTop: '3px double var(--color-accent)', clipPath: CUT },
@@ -92,7 +94,7 @@ export function StyleTiles({ plus, market, onPlus }: { plus: boolean; market?: S
   return (
     <>
       <h3 className="mt-6 mb-2 ml-1 text-[13px] font-semibold text-muted">Style</h3>
-      <div role="radiogroup" aria-label="Styles" className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
+      <div role="radiogroup" aria-label="Styles" className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,9.375rem),1fr))] gap-2">
         {STYLES.map((style) => {
           const locked = style !== 'plain' && !plus && !kept.includes(style)
           return (
@@ -154,6 +156,49 @@ export function StyleTiles({ plus, market, onPlus }: { plus: boolean; market?: S
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+/**
+ * Settings' wallpapers (lib/look), under the styles: each tile the picture
+ * itself, small, in the theme in use. None and Ridgeline are free; the rest
+ * are Nib Plus. What shows chosen is what is drawn.
+ */
+export function WallpaperTiles({ plus, onPlus }: { plus: boolean; onPlus: () => void }) {
+  const shown = useLook().wallpaper
+  return (
+    <>
+      <h3 className="mt-6 mb-2 ml-1 text-[13px] font-semibold text-muted">Wallpaper</h3>
+      <div role="radiogroup" aria-label="Wallpapers" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.375rem),1fr))] gap-2">
+        {WALLPAPERS.map((wallpaper) => {
+          const locked = !plus && !FREE_WALLPAPERS.includes(wallpaper)
+          return (
+            <button
+              key={wallpaper}
+              role="radio"
+              aria-checked={wallpaper === shown}
+              aria-label={`${WALLPAPER_NAMES[wallpaper]}${locked ? ', Nib Plus' : ''}`}
+              onClick={() => (locked ? onPlus() : setLook({ wallpaper }))}
+              className={`nib-tap flex cursor-pointer flex-col gap-1.5 rounded-lg border bg-paper p-1.5 text-left ${wallpaper === shown ? 'border-accent' : 'border-line'}`}
+            >
+              {/* Drawn three times the tile's size and shrunk, so it looks as on a small window: its moons and stamps have a smallest size, too big for a tile. */}
+              <span aria-hidden className="relative isolate block aspect-[16/10] w-full overflow-hidden rounded-[5px] border border-line bg-shell">
+                {wallpaper !== 'none' && (
+                  <span className="absolute top-0 left-0 isolate block h-[300%] w-[300%] origin-top-left scale-[33.333%]">
+                    <Wallpaper id={wallpaper} />
+                  </span>
+                )}
+              </span>
+              <span className="flex w-full items-center gap-2 px-1.5 pb-0.5 text-[13px] leading-tight text-ink">
+                <span className="flex-1">{WALLPAPER_NAMES[wallpaper]}</span>
+                {locked && <Lock />}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-1.5 ml-1 text-[12.5px] leading-[1.5] text-muted">Behind the library, in the theme’s colours.</p>
     </>
   )
 }

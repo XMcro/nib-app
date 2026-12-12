@@ -15,10 +15,12 @@ import { nibWindow, type LoginItem } from '../lib/keyboard'
 import { motion } from '../lib/motion'
 import { macApp, nativeApp, touchApp } from '../lib/platform'
 import { searchSettings, settingsIndex, type SettingsPage } from '../lib/settingsSearch'
+import { CONSENT, ON_DEVICE } from '../lib/voiceNotes'
 import { setSpelling, useSpelling } from '../lib/spelling'
 import type { StampMarket } from '../lib/marketActions'
 import type { Entitlement } from '../lib/plus'
 import { NAMED, THEMES, THEME_LABEL, WINTER, type Mode, type Theme } from '../lib/theme'
+import { useChosenVoiceName } from '../lib/voices'
 import type { Sync } from '../sync'
 import { describeSync } from '../sync/status'
 import { Billing } from './Billing'
@@ -29,14 +31,16 @@ import { Customize } from './Customize'
 import { Goals } from './Goals'
 import { Sheet } from './Sheet'
 import { ActionRow, FileRow, Group, LinkRow, PagePreview, PlaceIcon, PlaceIntro, Ring, SwitchRow, type Place } from './SettingsParts'
-import { StyleTiles } from './StyleTiles'
+import { StyleTiles, WallpaperTiles } from './StyleTiles'
 import { SyncPanel } from './SyncPanel'
+import { VoicesPanel } from './VoicesPanel'
 import { db } from '../db/db'
+import { markFrames } from './settingsMark'
 
 /** Settings' pages: its home of tiles, the places of its own, and the panels some of them open. */
 type View = SettingsPage
 /** The pages a place opens, and the place each goes back to. */
-const PARENT: Partial<Record<View, View>> = { sync: 'backup', backupFolder: 'backup', blog: 'data', acknowledgements: 'help' }
+const PARENT: Partial<Record<View, View>> = { sync: 'backup', backupFolder: 'backup', blog: 'data', acknowledgements: 'help', voices: 'writing' }
 /** The places drawn here, with their names and what they're for. */
 const PLACES: Partial<Record<View, { name: string; intro: string }>> = {
   look: { name: 'Look', intro: 'Colours, shape and the app icon. Nothing here changes your writing, only how Nib looks around it.' },
@@ -44,13 +48,14 @@ const PLACES: Partial<Record<View, { name: string; intro: string }>> = {
   backup: { name: 'Sync & backup', intro: 'Your library on your other devices, and copies of it kept somewhere safe.' },
   data: { name: 'Import & export', intro: 'Bring writing in from other apps, and take it out in the format you need.' },
   privacy: { name: 'Privacy', intro: 'Who can open Nib on this device, and what leaves it.' },
-  help: { name: 'Help & about', intro: 'Inkwell, a way to tell us something, and the small print.' },
+  help: { name: 'Help & about', intro: 'Inkwell, a way to tell us something, share Nib or rate it, and the small print.' },
   acknowledgements: { name: 'Acknowledgements', intro: 'The open-source software Nib is built with, and their notices.' },
   billing: { name: 'Nib Plus', intro: 'More themes and styles, sync between your devices, your blog, backups to a folder, and more.' },
   goals: { name: 'Goals', intro: 'A number of words a day, a reminder to write them, and the year they add up to.' },
   sync: { name: 'Sync', intro: 'Your library, the same on your other devices.' },
   blog: { name: 'Your blog', intro: 'WordPress, Ghost or Micro.blog: a note or page sent as a draft, to publish there.' },
   backupFolder: { name: 'Backup to a folder', intro: 'A copy of everything, kept up to date in a folder you choose.' },
+  voices: { name: 'Read aloud', intro: 'The voice your writing is read in, and Listen to your book’s audio made in. Chosen on this device.' },
 }
 /** The panels of their own (components/Billing, SyncPanel, Goals, BlogPanel, BackupFolderPanel): at a reading width, in a place's frame. */
 // Billing lays itself out across the sheet (its plan beside its tiles).
@@ -85,6 +90,11 @@ export function Settings({
   sync,
   openTo = null,
   onFeedback,
+  onReportBug,
+  onShareNib,
+  onRateNib,
+  onGroups,
+  voiceNotes = false,
 }: {
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -124,14 +134,26 @@ export function Settings({
    * a code, or the palette's "Change sync code…" at Sync, asking. `at` makes
    * a repeat a new request.
    */
-  openTo?: { view: 'main' | 'billing' | 'sync' | 'blog'; at: number; changeCode?: boolean } | null
+  openTo?: { view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder'; at: number; changeCode?: boolean } | null
   /** Send feedback, in the app (components/TellUs). */
   onFeedback?: () => void
+  /** Report a bug, the same form for a bug (components/TellUs). */
+  onReportBug?: () => void
+  /** Share Nib with a friend, in the app (components/TellUs). */
+  onShareNib?: () => void
+  /** Rate Nib on the App Store, in the app (lib/review `rateNib`). */
+  onRateNib?: () => void
+  /** Writing groups (components/GroupsPanel), in the app, in the library. */
+  onGroups?: () => void
+  /** Voice notes can be made on this device (lib/useVoiceNote): the reminder before one, on Privacy. */
+  voiceNotes?: boolean
 }) {
   const [open, setOpen] = useState(false)
   // Billing gets the whole panel rather than a section of it: it is the one
   // place in Nib that takes money, and should read that way.
   const [view, setView] = useState<View>('home')
+  // Read aloud's voice, for its row in Writing (lib/voices).
+  const voiceName = useChosenVoiceName()
   // Through Billing too: subscribing there must not lead a new device to
   // "Turn on sync", which would start a second library instead of joining.
   const [joinFirst, setJoinFirst] = useState(false)
@@ -152,7 +174,7 @@ export function Settings({
   const [query, setQuery] = useState('')
   const seek = useRef<string | null>(null)
   const syncOn = !!sync.code
-  const index = useMemo(() => settingsIndex({ app: nativeApp, mac: macApp, touch: touchApp, feedback: !!onFeedback, winter, sync: syncOn }), [onFeedback, winter, syncOn])
+  const index = useMemo(() => settingsIndex({ app: nativeApp, mac: macApp, touch: touchApp, feedback: !!onFeedback, share: !!onShareNib, rate: !!onRateNib, winter, sync: syncOn, voice: voiceNotes }), [onFeedback, onShareNib, onRateNib, winter, syncOn, voiceNotes])
   const found = searchSettings(index, query)
   useStyleSettings()
   useCounted(open, 'settings_opened')
@@ -218,7 +240,8 @@ export function Settings({
   const themeName = theme === 'custom' ? 'Your own' : (NAMED.find((named) => named.id === theme)?.label ?? THEME_LABEL[theme as Mode])
   const tiles: { view: View; place: Place; name: string; state: string; note: string; wide?: boolean }[] = [
     { view: 'look', place: 'look', name: 'Look', state: `${themeName}, ${STYLE_NAMES[look.style]}`, note: 'Themes, styles, accent and highlight', wide: true },
-    { view: 'writing', place: 'writing', name: 'Writing', state: `${SIZE[look.size] ?? 'Standard'} text`, note: 'Text, motion, what shows, toolbars' },
+    // In the browser, without Goals and Privacy, Writing and Help are two wide: six tiles left two cells empty (the audit of 2026-11-29).
+    { view: 'writing', place: 'writing', name: 'Writing', state: `${SIZE[look.size] ?? 'Standard'} text`, note: 'Text, motion, what shows, toolbars', wide: !nativeApp },
     ...(nativeApp ? [{ view: 'goals' as View, place: 'goals' as Place, name: 'Goals', state: goal > 0 ? `${goal.toLocaleString()} a day` : 'No daily goal', note: 'Words each day, reminders, your year' }] : []),
     {
       view: 'billing',
@@ -229,9 +252,10 @@ export function Settings({
       wide: true,
     },
     { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : 'Sync off', note: 'Sync, backups, restoring' },
-    { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog' : 'Export and import' },
-    ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Locked' : 'Lock off', note: 'Lock, privacy mode, usage counts' }] : []),
-    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}` },
+    { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog, writing groups' : 'Export and import' },
+    // Lock Nib by its name: "Locked" is what a locked note says, the vault's (the audit of 2026-11-29).
+    ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Lock Nib on' : 'Lock Nib off', note: 'Lock Nib, privacy mode, usage counts' }] : []),
+    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}`, wide: !nativeApp },
   ]
 
   const place = PLACES[view]
@@ -304,7 +328,7 @@ export function Settings({
                   opening.current = event.currentTarget.getBoundingClientRect()
                   go(tile.view)
                 }}
-                className={`nib-tap flex min-h-[124px] cursor-pointer flex-col items-start gap-1 rounded-2xl border border-line p-4 text-left transition-colors hover:bg-item-hover ${tile.wide ? 'col-span-2' : ''} ${tile.place === 'look' ? '@2xl:row-span-2' : ''} ${tile.place === 'plus' ? 'bg-plus-wash' : 'bg-paper'}`}
+                className={`nib-tap flex min-h-[124px] cursor-pointer flex-col items-start gap-1 rounded-2xl border border-line p-4 text-left wrap-anywhere transition-colors hover:bg-item-hover ${tile.wide ? 'col-span-2' : ''} ${tile.place === 'look' ? '@2xl:row-span-2' : ''} ${tile.place === 'plus' ? 'bg-plus-wash' : 'bg-paper'}`}
               >
                 <span className="flex items-center gap-2 text-[13.5px] font-semibold text-muted">
                   {tile.place === 'plus' ? (
@@ -344,8 +368,8 @@ export function Settings({
         {/* The export promise never changes, and Settings.test.tsx treats it as a contract. */}
         <p className="mx-1 mt-5 max-w-[62ch] text-[12.5px] leading-[1.55] text-muted">
           Your writing never leaves this device unless you share a draft, turn
-          on sync, send it to your blog or back it up to a folder elsewhere,
-          and Markdown export is free forever.
+          on sync, post it to a writing group, send it to your blog or back it
+          up to a folder elsewhere, and Markdown export is free forever.
         </p>
         </>
         )}
@@ -424,6 +448,7 @@ export function Settings({
         </div>
 
         <StyleTiles plus={plus} market={market} onPlus={() => go('billing')} />
+        <WallpaperTiles plus={plus} onPlus={() => go('billing')} />
         <Customize part="look" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => go('billing')} />
       </>
     ),
@@ -434,10 +459,16 @@ export function Settings({
         {/* On the Mac: macOS keeps the list, so it's asked each time. */}
         {macApp && <LoginRow />}
         <SpellingRow />
+        {/* Only in the app, whose voices they are (lib/voices). Read aloud is Nib Plus, and its voice with it. */}
+        {nativeApp && (
+          <Group title="Read aloud">
+            <LinkRow label="Voice" sub="The voice Nib reads in, and makes audio in" value={voiceName ?? 'Automatic'} locked={!plus} onClick={() => go(plus ? 'voices' : 'billing')} />
+          </Group>
+        )}
         {/* Only in the app. Which documents are checked is chosen in the
             palette; which rules run is chosen here. Without Plus it counts. */}
         {nativeApp && (
-          <Group title="Style check" foot={`Checked on this device. Turn it on for a document from the palette.${plus ? '' : ' It counts what it finds; Nib Plus underlines each one.'}`}>
+          <Group title="Style check" foot={`Checked on this device. Turn it on for a document with Check style in Commands.${plus ? '' : ' It counts what it finds; Nib Plus underlines each one.'}`}>
             {RULES.map((rule) => (
               <label key={rule.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-[14.5px]">
                 <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={rulesOn().has(rule.id)} onChange={(event) => setRule(rule.id, event.target.checked)} />
@@ -539,6 +570,17 @@ export function Settings({
               // Without Plus, still the way to disconnect a blog connected with it; with none connected, to Nib Plus.
               onClick={() => (plus ? go('blog') : void blogPlugin.blog().then(({ site }) => go(site ? 'blog' : 'billing'), () => go('billing')))}
             />
+            {/* Beside the blog, the other way writing goes to readers: they were reached only from Commands, which an iPhone's library doesn't have (the audit of 2026-11-29). */}
+            {onGroups && (
+              <LinkRow
+                label="Writing groups"
+                sub="Share pieces with a few writers you know"
+                onClick={() => {
+                  setOpen(false)
+                  onGroups()
+                }}
+              />
+            )}
           </Group>
         )}
       </>
@@ -549,6 +591,14 @@ export function Settings({
         {/* Free, and only in the app: the lock is native. */}
         <LockRows />
         <CountsRow />
+        {voiceNotes && (
+          <Group title="Voice notes" foot={ON_DEVICE}>
+            <div className="px-4 py-2.5 text-[14.5px] leading-[1.35]">
+              Before you record
+              <span className="mt-0.5 block text-[12.5px] leading-[1.45] text-muted">{CONSENT}</span>
+            </div>
+          </Group>
+        )}
       </>
     ),
 
@@ -557,6 +607,9 @@ export function Settings({
         <Group>
           <BuddyRow />
           {onFeedback && <LinkRow label="Send feedback" onClick={onFeedback} />}
+          {onReportBug && <LinkRow label="Report a bug" onClick={onReportBug} />}
+          {onShareNib && <LinkRow label="Share Nib with a friend" onClick={onShareNib} />}
+          {onRateNib && <LinkRow label="Rate Nib on the App Store" onClick={onRateNib} />}
         </Group>
         <Group>
           <LinkRow label="Acknowledgements" onClick={() => go('acknowledgements')} />
@@ -586,6 +639,7 @@ export function Settings({
     sync: <SyncPanel sync={sync} subscribed={subscription.active} startJoining={joinFirst} startChanging={changeFirst} onBack={back} onOpenBilling={() => go('billing')} countHere={() => db.items.count()} />,
     blog: <BlogPanel plus={plus} onBack={back} />,
     backupFolder: <BackupFolderPanel folders={folders} onBack={back} />,
+    voices: <VoicesPanel />,
     goals: <Goals goal={goal} onGoalChange={onGoalChange} daily={daily} plus={plus} onOpenBilling={() => go('billing')} onBack={back} />,
   }
 
@@ -597,7 +651,7 @@ export function Settings({
       ) : place ? (
         <div key={view} ref={page} className="px-5 pt-3 pb-8">
           {/* Nib Plus says its own name, in its tile of Plus's colours: the heading is there to be read out and focused. */}
-          <h2 ref={heading} tabIndex={-1} className={view === 'billing' ? 'sr-only' : 'flex items-center gap-2.5 text-[24px] leading-tight font-semibold tracking-[-0.02em] outline-none'}>
+          <h2 ref={heading} tabIndex={-1} className={view === 'billing' ? 'sr-only' : 'flex items-center gap-2.5 text-[24px] leading-tight font-semibold tracking-[-0.02em] wrap-anywhere outline-none'}>
             {place.name}
           </h2>
           {view !== 'billing' && <PlaceIntro>{place.intro}</PlaceIntro>}
@@ -642,7 +696,7 @@ function reveal(root: HTMLElement, text: string): boolean {
     holder.focus({ preventScroll: true })
   }
   const scale = motion()
-  if (scale && typeof row.animate === 'function') row.animate([{ backgroundColor: 'var(--color-item-active)', boxShadow: 'inset 0 0 0 2px var(--color-accent)' }, { backgroundColor: 'transparent', boxShadow: 'inset 0 0 0 2px transparent' }], { duration: 1600 * scale, easing: 'ease-out' })
+  if (scale && typeof row.animate === 'function') row.animate(markFrames(row), { duration: 1600 * scale, easing: 'ease-out' })
   return true
 }
 

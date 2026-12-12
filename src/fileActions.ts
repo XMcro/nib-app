@@ -105,9 +105,10 @@ export function fileActions({
       // Locked documents stay locked: their text isn't in the file. A backup carries them, sealed.
       const unlocked = (list: Item[]) => list.filter((item) => !vault.isLocked(item))
       handOver(buildExport(unlocked(savedNotes), unlocked(savedPages), at), exportFilename(at))
-      if ([...savedNotes, ...savedPages].some(vault.isLocked)) {
-        setNotice('Locked notes aren’t in the export. Remove a lock to export that note.')
-      }
+      // How many, as exportMany says it: one notice said "that note" of any number (the audit of 2026-11-29).
+      const left = [...savedNotes, ...savedPages].filter(vault.isLocked).length
+      if (left === 1) setNotice('One locked note isn’t in the export. Remove its lock to export it.')
+      else if (left > 1) setNotice(`${left} locked notes aren’t in the export. Remove their locks to export them.`)
     })
   }
 
@@ -426,8 +427,10 @@ export function fileActions({
       const byTitle = new Map<string, string>()
       for (const item of everything) byTitle.set(titleOf(item.body).toLowerCase(), item.id)
       imported.forEach((document, i) => byTitle.set(titleOf(document.body).toLowerCase(), ids[i]))
-      // An Obsidian vault's folders and tags, and Keep's labels, come in with Nib Plus: a folder as one, and a
-      // tag or a label as a category, in the colour one of its name has here already, or the next of Customize's.
+      // An Obsidian vault's folders and tags, and Keep's labels, come in with Nib Plus or without: a folder as one,
+      // and a tag or a label as a category, in the colour one of its name has here already, or the next of
+      // Customize's. Left out without Plus, they were gone for good, and a writer moving in was told only afterwards
+      // (the audit of 2026-11-29). Making more than the free three by hand is still Plus's (lib/folders `canMake`).
       const colors = new Map<string, Accent>()
       for (const item of everything) for (const category of item.categories ?? []) colors.set(category.name.toLocaleLowerCase(), category.color)
       const accents = Object.keys(ACCENTS) as Accent[]
@@ -449,14 +452,13 @@ export function fileActions({
           updatedAt: document.updatedAt ?? document.createdAt,
           pinnedAt: document.pinned ? Date.now() : undefined,
           archivedAt: document.archived ? Date.now() : undefined,
-          folder: features ? (asFolder(document.folder) ?? undefined) : undefined,
-          categories: features ? asCategories(document.tags?.map(colored)) : undefined,
+          folder: asFolder(document.folder) ?? undefined,
+          categories: asCategories(document.tags?.map(colored)),
           // A screenplay is laid out as one with Nib Plus, as New screenplay is; without it, its lines come in as a page.
           screenplay: features && document.screenplay === true,
         })),
       )
       // Said once for each place they came from, in its own words for them.
-      if (!features) for (const what of new Set(imported.filter((document) => document.folder || document.tags?.length).map((document) => document.filing ?? 'Folders and tags'))) skipped.push(`${what}, which come in with Nib Plus`)
       if (!features && imported.some((document) => document.screenplay)) skipped.push('The screenplay layout, which comes with Nib Plus: the script’s lines are in as a page')
       if (skipped.length) setImportReport({ imported: imported.map((document) => document.kind), skipped })
       else setNotice(`Imported ${importedWords(imported.map((document) => document.kind))}.`)

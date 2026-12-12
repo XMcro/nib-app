@@ -6,10 +6,10 @@ const apple = /Mac|iP(hone|ad|od)/.test(navigator.userAgent)
 /** "⌘⇧S" on Apple keyboards, "Ctrl+Shift+S" everywhere else. */
 export function shortcut(
   key: string,
-  { alt = false, shift = false }: { alt?: boolean; shift?: boolean } = {},
+  { alt = false, shift = false, control = false }: { alt?: boolean; shift?: boolean; control?: boolean } = {},
 ): string {
   return apple
-    ? `⌘${alt ? '⌥' : ''}${shift ? '⇧' : ''}${key}`
+    ? `${control ? '⌃' : ''}⌘${alt ? '⌥' : ''}${shift ? '⇧' : ''}${key}`
     : `Ctrl+${alt ? 'Alt+' : ''}${shift ? 'Shift+' : ''}${key}`
 }
 
@@ -35,15 +35,23 @@ export const macApp = nativeApp && (window as { nibPlatform?: string }).nibPlatf
 /** Which kind of device, as lib/counts and lib/feedback say it. An iPad's web view calls itself a Mac, with touch. */
 export const deviceKind = (): Device => (macApp ? 'mac' : /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ? 'ipad' : 'iphone')
 
+/** The system's version, as the app sets it (MainViewController): 18.2. Only ever sent in a bug report whose writer ticked the box. */
+export const systemVersion = (): string | null => {
+  const os = (window as { nibOS?: unknown }).nibOS
+  return typeof os === 'string' && /^\d{1,3}(\.\d{1,3}){0,2}$/.test(os) ? os.replace(/\.0$/, '') : null
+}
+
 /** The app on an iPhone or iPad, where focusing text raises the on-screen keyboard. */
 export const touchApp = nativeApp && !macApp
 
 /**
- * Whether to name keyboard shortcuts anywhere. Never in the iPhone and iPad
- * app, even with a keyboard attached: Nib doesn't support a keyboard there,
- * and ignores any key pressed with ⌘ or ⌃ (lib/useShortcuts).
+ * Whether to name keyboard shortcuts anywhere. Never in the iPhone app, even
+ * with a keyboard attached: Nib doesn't support a keyboard there, and ignores
+ * any key pressed with ⌘ or ⌃ (lib/useShortcuts). On an iPad Nib's own
+ * shortcuts work with one (the owner's decision of 30 November), and what
+ * names them shows once a key has shown there is one (`touch-only` in index.css).
  */
-export const showsShortcuts = !touchApp
+export const showsShortcuts = !touchApp || deviceKind() === 'ipad'
 
 /** New note: ⌘N in the Mac app, whose menu owns it; ⌘⌥N in a browser, where ⌘N opens a window. */
 export const NEW_NOTE_SHORTCUT = macApp ? shortcut('N') : shortcut('N', { alt: true })

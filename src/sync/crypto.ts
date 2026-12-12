@@ -106,8 +106,8 @@ export async function deriveKeys(code: string): Promise<SyncKeys> {
 /** PKCS #8's wrapping of an Ed25519 private key: these 16 bytes, then its 32-byte seed. */
 const ED25519_PKCS8 = [0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20]
 
-/** The same key pair on every device with the code; undefined where there's no Ed25519. */
-async function signer(seed: Uint8Array): Promise<SyncKeys['sign']> {
+/** The same key pair from the same seed, on every device; undefined where there's no Ed25519. A writing group's member keys are made so too (groups/crypto). */
+export async function signer(seed: Uint8Array): Promise<SyncKeys['sign']> {
   try {
     const pkcs8 = new Uint8Array([...ED25519_PKCS8, ...seed])
     // Its public half, read once from a copy that can be read out; the key kept can't be.
@@ -124,7 +124,7 @@ function fromBase64(text: string): Uint8Array<ArrayBuffer> {
 }
 
 /** The server-side name of a record: an HMAC it cannot reverse. */
-export async function recordKey(keys: SyncKeys, type: 'item' | 'revision' | 'stamps' | 'folders' | 'looks' | 'submissions' | 'file', id: string): Promise<string> {
+export async function recordKey(keys: SyncKeys, type: 'item' | 'revision' | 'stamps' | 'folders' | 'looks' | 'submissions' | 'groups' | 'file', id: string): Promise<string> {
   return base64url(new Uint8Array(await crypto.subtle.sign('HMAC', keys.names, encoder.encode(`${type}:${id}`))))
 }
 

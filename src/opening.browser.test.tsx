@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, render } from '@testing-library/react'
 import './index.css'
+import html from '../index.html?raw'
 import { App } from './App'
 import { db } from './db/db'
 import * as items from './db/items'
@@ -62,4 +63,37 @@ it('waits for its line of ink, but not past the moment it should have been drawn
   await act(async () => void vi.advanceTimersByTime(1000))
   expect(opening.classList.contains('opened')).toBe(true)
   expect(drawing.playState).toBe('running')
+})
+
+// The audit of 2026-11-29: a dark theme on a light system showed the light cover for 400 ms before it.
+it('is as dark as the theme index.html’s first script chose, in the browser; in the app, as the launch screen is', () => {
+  const style = document.head.appendChild(document.createElement('style'))
+  style.textContent = html.match(/<style>([\s\S]*?)<\/style>/)![1]
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((found) => found[1]).find((one) => one.includes("getElementById('nib-opening')"))!
+  // Before Nib's own scripts, which bring Capacitor's web stand-in: in the app its bridge is there already.
+  const app = window as { Capacitor?: object }
+  const capacitor = app.Capacitor
+  delete app.Capacitor
+  onTestFinished(() => {
+    style.remove()
+    document.documentElement.classList.remove('dark')
+    app.Capacitor = capacitor
+  })
+  const shown = () => {
+    document.getElementById('nib-opening')?.remove()
+    const opening = cover()
+    opening.innerHTML = '<svg class="nib-mark"></svg>'
+    new Function(script)()
+    return [getComputedStyle(opening).backgroundColor, getComputedStyle(opening.querySelector('.nib-mark')!).fill]
+  }
+  // As the first script leaves it for a dark theme, on a system that's light.
+  expect(matchMedia('(prefers-color-scheme: dark)').matches).toBe(false)
+  document.documentElement.classList.add('dark')
+  expect(shown()).toEqual(['rgb(14, 15, 17)', 'rgb(230, 230, 230)'])
+  document.documentElement.classList.remove('dark')
+  expect(shown()).toEqual(['rgb(250, 250, 248)', 'rgb(26, 26, 26)'])
+  // In the app the launch screen, which is the system's, comes first: the cover is as that is.
+  app.Capacitor = {}
+  document.documentElement.classList.add('dark')
+  expect(shown()).toEqual(['rgb(250, 250, 248)', 'rgb(26, 26, 26)'])
 })

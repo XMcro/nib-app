@@ -39,7 +39,7 @@ export function useFocusSounds({ features, focusMode }: { features: boolean; foc
         aria-label={on ? 'Pause focus sounds' : 'Play focus sounds'}
         aria-pressed={on}
         onClick={() => (any ? setPlaying(!on) : setOpen(true))}
-        className={`nib-tap pointer-events-auto flex size-8 cursor-pointer items-center justify-center rounded-md hover:text-muted ${on ? 'text-muted' : 'text-faint'}`}
+        className={`nib-tap pointer-events-auto flex size-8 cursor-pointer items-center justify-center rounded-md hover:text-ink ${on ? 'text-ink' : 'text-muted'}`}
       >
         <Speaker on={on} />
       </button>

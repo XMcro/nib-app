@@ -1,7 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
+import type { Item } from '../db/db'
 import { keepDelivered, readFinishing } from './buddy'
+import { calendarEverywhere } from './dayWords'
 import { readCalendar, type DailyGoal } from './goal'
-import type { SprintDone } from './sprint'
+import { firstWords, goodMoment, threeWritten } from './review'
+import type { Sprint, SprintDone } from './sprint'
 import { localDay, startOfDay } from './time'
 
 /**
@@ -102,8 +105,20 @@ export function cheer(moment: Moment, now = Date.now()) {
 /** The line waiting to be said, if any. */
 export const useCheer = () => useSyncExternalStore(subscribe, () => waiting)
 
+/** How long a cheer stays by the corner before it fades (components/Buddy). */
+export const SAY_MS = 6000
+/** When the last line was said, this session. */
+let saidAt = -Infinity
+
+/** A line waiting to be said, or by the corner still, fading or not: nothing else comes up over it (lib/useUnprompted). Not one said "later", with the clock set back. */
+export function saying(now = Date.now()) {
+  const since = now - saidAt
+  return waiting !== null || (since >= 0 && since < SAY_MS + 500)
+}
+
 /** Said: none other today. */
 export function spoke(now = Date.now()) {
+  saidAt = now
   spokeUnstored = localDay(now)
   try {
     localStorage.setItem(SPOKE_KEY, spokeUnstored)
@@ -127,41 +142,87 @@ export type Open = { id: string; words: number }
  * Watches for the moments to cheer, while the buddy is on: a welcome back
  * once the library is in (with the title of the piece last written in, if it
  * has one and isn't locked), and the goal, a milestone or a sprint as each
- * happens, never one found already done.
+ * happens, never one found already done: the goal and a milestone as this
+ * device's words make them, and a sprint seen under way. Those three, and a
+ * new document's first words with three written in `documents`, are good
+ * moments for a review (lib/review), the buddy on or not.
  */
-export function useCheers({ on, ready, last, goal, sprint, open }: { on: boolean; ready: boolean; last: () => string | undefined; goal: DailyGoal | null; sprint: SprintDone | null; open: Open | null }) {
+export function useCheers({
+  on,
+  ready,
+  last,
+  goal,
+  sprint,
+  running,
+  open,
+  here,
+  documents,
+}: {
+  on: boolean
+  ready: boolean
+  last: () => string | undefined
+  goal: DailyGoal | null
+  sprint: SprintDone | null
+  /** The sprint under way, if one is (lib/sprint). */
+  running: Pick<Sprint, 'endsAt'> | null
+  open: Open | null
+  /** This device's words today (lib/goal): the goal or a milestone is the writer's when these grew with it, not when another device's words came, a version was restored or the goal lowered. */
+  here: number
+  /** The library's documents, read only at a new document's first words. */
+  documents: () => readonly Item[]
+}) {
+  const moment = useEffectEvent((seen: Moment) => {
+    goodMoment()
+    if (on) cheer(seen)
+  })
+  const third = useEffectEvent(() => threeWritten(documents()))
+
   const welcomed = useRef(false)
   useEffect(() => {
     if (!on || !ready || welcomed.current) return
     welcomed.current = true
-    const away = daysAway(readCalendar(), Date.now())
+    // Away from every device (lib/dayWords), not this one.
+    const away = daysAway(calendarEverywhere(readCalendar()), Date.now())
     if (away !== null && away >= AWAY_DAYS) cheer({ kind: 'back', title: last() })
   }, [on, ready, last])
 
-  const met = goal ? goal.goal > 0 && goal.written >= goal.goal : null
+  // Only once the library is in: before, the day has no words, and a goal met already would look met just now.
+  const met = ready && goal ? goal.goal > 0 && goal.written >= goal.goal : null
   const wasMet = useRef(met)
+  const hereAtGoal = useRef(here)
   useEffect(() => {
-    if (on && wasMet.current === false && met === true) cheer({ kind: 'goal' })
+    if (wasMet.current === false && met === true && here > hereAtGoal.current) moment({ kind: 'goal' })
     wasMet.current = met
-  }, [on, met])
+    hereAtGoal.current = here
+  }, [on, met, here])
 
   // Read from storage each render (lib/sprint), so by what it holds, not which object.
   const minutes = sprint?.minutes ?? null
   const written = sprint?.written ?? null
   const hadEnded = useRef(minutes !== null)
+  // Seen under way, its end still to come: one that ended while Nib was closed is found as it opens, not seen happen.
+  const endsAt = running?.endsAt ?? null
+  const sawRunning = useRef(false)
   useEffect(() => {
-    if (on && !hadEnded.current && minutes !== null && written) cheer({ kind: 'sprint', minutes, written })
+    if (endsAt !== null && endsAt > Date.now()) sawRunning.current = true
+  }, [endsAt])
+  useEffect(() => {
+    if (!hadEnded.current && minutes !== null && written && sawRunning.current) moment({ kind: 'sprint', minutes, written })
     hadEnded.current = minutes !== null
   }, [on, minutes, written])
 
   const before = useRef(open)
+  const hereAtOpen = useRef(here)
   useEffect(() => {
     const was = before.current
+    const wrote = here > hereAtOpen.current
     before.current = open
-    if (!on || !open || !was || was.id !== open.id) return
+    hereAtOpen.current = here
+    if (open && open.words > 0 && firstWords(open.id) && third()) goodMoment()
+    if (!open || !was || was.id !== open.id || !wrote) return
     const words = passed(was.words, open.words)
-    if (words) cheer({ kind: 'milestone', words })
-  }, [on, open])
+    if (words) moment({ kind: 'milestone', words })
+  }, [on, open, here])
 
   // Nell's sentence (lib/buddy keepFinishing), written on past: Inkwell's second keepsake, kept as it happens, and said if it's in its corner.
   useEffect(() => {

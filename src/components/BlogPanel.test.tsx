@@ -42,12 +42,46 @@ describe('Settings → Your blog', () => {
   })
 
   it('says why a blog wasn’t connected, and keeps what was typed', async () => {
-    blog.connect.mockRejectedValue(new BlogError('That blog didn’t take that username and application password.'))
+    blog.connect.mockRejectedValue(new BlogError('That blog didn’t take that username and application password.', 'key'))
     render(<BlogPanel onBack={vi.fn()} />)
     await fill()
     await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
     expect((await screen.findByRole('alert')).textContent).toBe('That blog didn’t take that username and application password.')
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Address' }).value).toBe('blog.example')
+    // The audit of 2026-11-29: what was typed is marked as not taken, with why, from each field. The close of
+    // 2026-11-30: only the fields it was about, here the name and its password, not the address.
+    const said = 'That blog didn’t take that username and application password.'
+    for (const field of [screen.getByRole('textbox', { name: 'Username', description: said }), screen.getByLabelText('Application password')]) {
+      expect(field.getAttribute('aria-invalid')).toBe('true')
+      expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toBe(said)
+    }
+    const address = screen.getByRole('textbox', { name: 'Address' })
+    expect(address.getAttribute('aria-invalid')).toBeNull()
+    expect(address.getAttribute('aria-describedby')).toBeNull()
+  })
+
+  // The close of 2026-11-30: a blog not reached, or a key the Keychain wouldn't keep, said every field was wrong.
+  it('marks no field for what wasn’t about what was typed', async () => {
+    render(<BlogPanel onBack={vi.fn()} />)
+    await fill()
+    for (const failed of [new BlogError('Couldn’t reach a blog at that address.'), new BlogError('Couldn’t keep your blog’s key on this device.'), new Error('Load failed')]) {
+      blog.connect.mockRejectedValueOnce(failed)
+      await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+      await screen.findByRole('alert')
+      for (const field of [screen.getByRole('textbox', { name: 'Address' }), screen.getByRole('textbox', { name: 'Username' }), screen.getByLabelText('Application password')]) expect(field.getAttribute('aria-invalid'), failed.message).toBeNull()
+    }
+  })
+
+  it('marks the address for what was about it, and unmarks a field as it’s changed', async () => {
+    render(<BlogPanel onBack={vi.fn()} />)
+    await fill()
+    blog.connect.mockRejectedValueOnce(new BlogError('No WordPress answered at that address.', 'site'))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    const address = await screen.findByRole('textbox', { name: 'Address', description: 'No WordPress answered at that address.' })
+    expect(address.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('textbox', { name: 'Username' }).getAttribute('aria-invalid')).toBeNull()
+    await userEvent.type(address, '{Backspace}')
+    expect(address.getAttribute('aria-invalid')).toBeNull()
   })
 
   it('connects a Ghost site by its API URL and Admin API key, with no username', async () => {

@@ -144,3 +144,51 @@ export const endOfDay = (/** @type {number} */ now) => Math.floor(now / 86_400_0
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 /** A day as YYYY-MM-DD that the calendar has: not 2026-99-99, nor 31 February. */
 export const realDay = (/** @type {string} */ day) => DAY.test(day) && !Number.isNaN(Date.parse(day)) && utcDay(Date.parse(day)) === day
+
+/** A writing group's id, chosen by the app that makes it (src/groups): 128 bits, as a share's slug. */
+export const GROUP_ID_SHAPE = SLUG_SHAPE
+/** An invite's id, which the app makes from its code (src/groups): 128 bits, in hex. */
+export const INVITE_ID_SHAPE = '[0-9a-f]{32}'
+/** A member of a group, as the server knows one: a hash of its public key (worker/signing `memberOf`), 128 bits in hex. */
+export const MEMBER_ID_SHAPE = '[0-9a-f]{32}'
+/** Writers in one group, its owner among them. */
+export const MAX_MEMBERS = 8
+/** How long an invite to a group lasts. A new one ends it. */
+export const INVITE_DAYS = 7
+/** A member's name, sealed with the group's key: standard base64, at most this long (a name of up to 60 characters, sealed). */
+export const MAX_SEALED_NAME = 400
+/** An invite's envelope, the group's key sealed with one made from its code: standard base64, at most this long. */
+export const MAX_SEALED_ENVELOPE = 800
+/** A piece shared in a group: its id, which the author's devices make from the document's (src/groups/pieces), 128 bits. */
+export const PIECE_ID_SHAPE = SLUG_SHAPE
+/** Pieces one member has shared in one group at a time. */
+export const MAX_PIECES_PER_MEMBER = 20
+/** A piece, sealed and padded: standard base64, at most this long (its text, about 150,000 words at most). */
+export const MAX_SEALED_PIECE = 1_500_000
+/** Comments on one piece. */
+export const MAX_COMMENTS_PER_PIECE = 300
+/**
+ * Comments one member leaves on one piece: an eighth of what a piece takes, so that however many the others leave,
+ * each member of a full group has room for as many. One member could fill a piece for everyone (the audit of 2026-11-29).
+ */
+export const MAX_COMMENTS_PER_MEMBER = Math.floor(MAX_COMMENTS_PER_PIECE / MAX_MEMBERS)
+/** A comment, sealed: the passage it's on and up to 2,000 characters said of it. */
+export const MAX_SEALED_COMMENT = 20_000
+/** Comments one member is told of at a time (worker/groups `comments`): the rest on the next ask. */
+export const COMMENTS_PAGE = 200
+/** A device's token for Apple's notifications, in hex, as the app hands it over (src/groups/push). */
+export const PUSH_TOKEN_SHAPE = '[0-9a-f]{64,200}'
+/**
+ * Why a group refused a signed request, as the `code` on its 401 (worker/group): only `member`, not a member of it (it's
+ * gone, or this writer was removed), is a group to let go of. Every 401 was read as that, and a clock five minutes
+ * off offered to delete the group's keys (the audit of 2026-11-29).
+ */
+export const GROUP_REFUSED = /** @type {const} */ ({ member: 'not a member', clock: 'clock', signature: 'not signed', taken: 'taken already' })
+/** Devices one member has notifications on for in one group: the oldest goes past it. */
+export const MAX_PUSH_DEVICES = 5
+/** A group sprint's length, in minutes: from a short burst to a long session. */
+export const GROUP_SPRINT_MINUTES = [5, 120]
+/** How long after a sprint ends its members' last counts are still taken: a device that was asleep as it ended. */
+export const SPRINT_GRACE_MS = 10 * 60_000
+/** A count of words (a sprint's, or a week's), sealed with the group's key: standard base64, at most this long. */
+export const MAX_SEALED_COUNT = 400

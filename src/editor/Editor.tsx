@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { EditorContent, type Editor as TiptapEditor, type EditorOptions, type JSONContent } from '@tiptap/react'
 import { isHistoryTransaction, redoDepth, undoDepth } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node } from '@tiptap/pm/model'
@@ -14,6 +14,7 @@ import { ATTACH_PROBLEMS, insertAttached, keepAttached, NAME_ONLY, withoutFiles 
 import { useLook } from '../lib/look'
 import type { NoticeAction } from '../lib/notices'
 import { wordsIn } from '../lib/pictureText'
+import { keepPlace, placeOf } from '../lib/places'
 import { countWords } from '../lib/stats'
 import { nodeText } from '../lib/text'
 import { cutHere, draftBegun, leftOut, pastedHere, type Pasted } from '../lib/writtenHere'
@@ -39,7 +40,14 @@ import { styleCheck as styleCheckPlugin, styleCheckKey, withRules } from './styl
 import { rulesOn, subscribe } from './styleCheck/settings'
 import { scrollerOf } from './scroller'
 import { useEditorPlugin } from './useEditorPlugin'
-import { useKeptEditor, type KeptAs } from './useKeptEditor'
+import { placeIn, useKeptEditor, type KeptAs } from './useKeptEditor'
+
+/**
+ * The editor on the page, and whose document it holds: where the writer is in it is newer than what's kept (lib/places)
+ * when the document is opened again in place of itself, changed on another device or a version restored, as the editor
+ * that held it goes only once the next is made.
+ */
+let onPage: { editor: TiptapEditor; id: RefObject<string | null> } | null = null
 
 /** Where the caret sits vertically in focus mode, as a fraction of the pane. */
 const TYPEWRITER_ANCHOR = 0.4
@@ -143,6 +151,7 @@ export function Editor({
   readOnly = false,
   docKey,
   keptAs,
+  placed,
   screenplay = false,
 }: {
   kind: Kind
@@ -168,6 +177,8 @@ export function Editor({
   /** What its document is opened as (lib/useOpenDocument), and, as it's left for another, what its editor is kept as for the tab it stays in (editor/kept). */
   docKey?: string
   keptAs?: KeptAs
+  /** Opened at a place of its own (App's openingAtPlace), and not where it was left on this device (lib/places). Asked once, as it opens. */
+  placed?: () => boolean
   /** A page written as a screenplay (lib/fountain, editor/Screenplay). Read as it's made: a page that becomes one, or stops being one, is opened again. */
   screenplay?: boolean
 }) {
@@ -363,6 +374,8 @@ export function Editor({
       // Asked for each time the view is drawn, so the spelling switch (lib/spelling) reaches an open document.
       attributes: () => ({
         class: textClass(page, screenplay),
+        // A name for the text box a screen reader meets: what it is (the audit of 2026-11-29).
+        'aria-label': page ? 'Page' : 'Note',
         // On the Mac, macOS's inline predictions put provisional text into the
         // page that the editor doesn't know about: typing came out garbled, and
         // text deleted with ⌘A and Delete came back. MainViewController turns
@@ -447,7 +460,16 @@ export function Editor({
       // which a debounced write could still be pending.
       onBlur: () => onBlur?.(),
     },
+    // Where it was left on this device (lib/places), unless it's opened at a place of its own. Not a locked one's, whose place isn't kept:
+    // one kept from before it was locked goes as it's left. Nor a draft's, which has no id to keep it by.
+    place: () => (item && !isLocked(item) && !placed?.() ? (onPage?.id.current === item.id ? placeIn(onPage.editor) : placeOf(item.id)) : null),
+    onLeave: (place) => itemId.current !== null && keepPlace(itemId.current, sealed.current ? null : place),
   })
+  useLayoutEffect(() => {
+    const mine = { editor, id: itemId }
+    onPage = mine
+    return () => void (onPage === mine && (onPage = null))
+  }, [editor])
 
   // "Cursor ready" is the whole point of Notes. The `autofocus` option and
   // `commands.focus()` both defer the DOM focus to requestAnimationFrame, which
@@ -455,8 +477,10 @@ export function Editor({
   // Not in the app on iPhone or iPad: there focus raises the keyboard over the
   // note you just opened. It comes up when the writer taps into the text, and
   // not before. The Mac app has a keyboard, so the cursor is ready there too.
-  // Nor in something that's only to be read, which opens at its start.
-  // One kept for its tab has its cursor where it was, and isn't scrolled to it: it's put back where it was scrolled to, below.
+  // Nor in something that's only to be read, which opens at its start, or where it was left.
+  // One kept for its tab, or opened where it was left (lib/places), has its cursor where it was, and isn't scrolled to it:
+  // it's put back where it was scrolled to, below. Focused through ProseMirror, which puts the browser's caret where its own
+  // is at once: focused bare, the browser put its caret at the start, and ProseMirror, taking that for a slip, scrolled to its own.
   const readingOnly = useRef(readOnly)
   readingOnly.current = readOnly
   // For what puts a picture in from outside (addPicture): the note can be locked while it's open.
@@ -464,9 +488,13 @@ export function Editor({
 
   useEffect(() => {
     if (!editor || (touchApp && !startTyping) || readingOnly.current) return
-    if (leftAt === null) editor.commands.focus('end')
-    else editor.commands.focus(null, { scrollIntoView: false })
-    editor.view.dom.focus({ preventScroll: leftAt !== null })
+    if (leftAt === null) {
+      editor.commands.focus('end')
+      editor.view.dom.focus()
+    } else {
+      editor.commands.focus(null, { scrollIntoView: false })
+      editor.view.focus()
+    }
   }, [editor, startTyping, leftAt])
 
   // Turned on or off with the document open. No update, as the text didn't change.
@@ -498,7 +526,7 @@ export function Editor({
   // The sentence being read aloud, highlighted (lib/readAloud, through lib/useReadAloud).
   useEditorPlugin(editor, reading, readingKey)
 
-  // One kept for its tab, back as far down as it was left. After what was folded is folded again, which moves every line below it,
+  // One kept for its tab, or opened where it was left, back as far down as it was. After what was folded is folded again, which moves every line below it,
   // and before the editor is announced, so a link followed to one of its lines still ends at that line.
   useEffect(() => {
     const scroller = leftAt === null ? null : scrollerOf(editor)

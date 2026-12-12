@@ -38,11 +38,28 @@ public class NibWindowPlugin: CAPPlugin, CAPBridgedPlugin {
     /// extension, as an attachment is kept, is read as HTML), and so could
     /// anything in a frame. Nib's page never goes anywhere and has no frames
     /// (the red-team review of 2026-11-17). A link out, to the browser or
-    /// Mail, is still Capacitor's to hand to the system.
+    /// Mail, is still Capacitor's to hand to the system, if it `goesOut`.
     override public func shouldOverrideLoad(_ navigationAction: WKNavigationAction) -> NSNumber? {
         if let frame = navigationAction.targetFrame, !frame.isMainFrame { return true }
-        guard let url = navigationAction.request.url, let page = bridge?.config.serverURL, url.scheme == page.scheme else { return nil }
+        guard let url = navigationAction.request.url, let page = bridge?.config.serverURL else { return nil }
+        guard url.scheme == page.scheme else { return Self.goesOut(url) ? nil : true }
         return url.host == page.host && ["", "/", "/index.html"].contains(url.path) ? nil : true
+    }
+
+    /// The addresses Nib hands the system, to open in another app: the web,
+    /// mail, a phone number or a text message, as a link in a note may be
+    /// (src/editor/extensions.ts) and the Terms, privacy, help and report
+    /// links are; and on a Mac the App Store's own, for Rate Nib
+    /// (src/lib/review.ts). Capacitor handed the system any address at all
+    /// that the page went to or opened a window on: script that ever got into
+    /// the page could have run a shortcut (`shortcuts://`), driven another
+    /// app by its own address, or on a Mac opened an app with a `file:` link
+    /// (the audit of 2026-11-29). It could still go to a web address, with the
+    /// writer's words in it; that's the browser's to show, not Nib's to stop.
+    static let outward: Set<String> = ["http", "https", "mailto", "tel", "sms", "macappstore"]
+
+    static func goesOut(_ url: URL) -> Bool {
+        url.scheme.map { outward.contains($0.lowercased()) } ?? false
     }
 
     @objc func setTheme(_ call: CAPPluginCall) {
@@ -94,11 +111,16 @@ public class NibWindowPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Lock Nib's cover in the page's shell and ink, as #rrggbb (NibLock).
+    /// Lock Nib's cover in the page's shell and ink, as #rrggbb; with Inkwell
+    /// asleep on it or not, Nib Plus, and Customize's Motion (NibLock).
     @objc func setCover(_ call: CAPPluginCall) {
         guard let shell = call.getString("shell"), let ink = call.getString("ink") else { return call.reject("Expected shell and ink.") }
+        let inkwell = call.getBool("inkwell")
+        let plus = call.getBool("plus")
+        let motion = call.getString("motion")
         DispatchQueue.main.async {
             NibLock.shared.setColors(shell: shell, ink: ink)
+            NibLock.shared.setLook(inkwell: inkwell, plus: plus, motion: motion)
             call.resolve()
         }
     }

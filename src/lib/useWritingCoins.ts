@@ -20,15 +20,17 @@ const PAUSE = 1500
  */
 export function useWritingCoins({ enabled, written, today, market, say }: { enabled: boolean; written: number; today: string; market: StampMarket; say: (notice: Notice) => void }) {
   const look = useEffectEvent(() => {
-    if (!enabled || written === 0) return
+    if (!enabled) return
     const calendar = readCalendar()
+    // Before today's first word too: the days before are the others' goals, streaks and stats as well.
     shareWords(today, written, calendar)
+    if (written === 0) return
     const everywhere = wordsEverywhere(today, written, calendar)
     const { got, trades } = market.earn(everywhere(today), everywhere)
     if (got.length) say({ text: earnedSaid(got, trades, today), coins: true })
   })
   useEffect(() => {
-    if (!enabled || written === 0) return
+    if (!enabled) return
     // Hidden, Nib may not be back before the day is out: the words that came as it went, its last save's, are looked at at once.
     const timer = setTimeout(look, document.visibilityState === 'hidden' ? 0 : PAUSE)
     return () => clearTimeout(timer)

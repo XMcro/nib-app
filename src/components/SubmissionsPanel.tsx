@@ -78,7 +78,7 @@ export function SubmissionsPanel({ piece, titleOf, onBack, onOpen, onPlus }: {
         <button onClick={onBack} className={quiet}>
           ← Back
         </button>
-        <span className="max-w-[60%] truncate text-[11px] text-faint">{piece ? `Submissions of ${titleOf(piece)}` : 'Submissions'}</span>
+        <span className="max-w-[60%] truncate text-[11px] text-muted">{piece ? `Submissions of ${titleOf(piece)}` : 'Submissions'}</span>
       </div>
       {piece && (
         <button onClick={onPlus ?? (() => setEditing('new'))} className="nib-tap mx-4 mb-2 cursor-pointer rounded-md border border-line py-2 text-[12px] hover:bg-item-hover">
@@ -157,7 +157,7 @@ function SubmissionForm({ submission, of, onSave, onDelete, onDone }: { submissi
         <button type="button" onClick={onDone} className={quiet}>
           ← Back
         </button>
-        <span className="max-w-[60%] truncate text-[11px] text-faint">{of}</span>
+        <span className="max-w-[60%] truncate text-[11px] text-muted">{of}</span>
       </div>
       <label className="text-[11px] text-muted">
         Where it went
@@ -187,7 +187,7 @@ function SubmissionForm({ submission, of, onSave, onDelete, onDone }: { submissi
         Follow up
         <input type="date" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className={field} />
       </label>
-      {!heard && followUp && <p className="text-[10.5px] leading-[1.5] text-faint">Nib reminds you that morning, while you’re still waiting.</p>}
+      {!heard && followUp && <p className="text-[10.5px] leading-[1.5] text-muted">Nib reminds you that morning, while you’re still waiting.</p>}
       <label className="text-[11px] text-muted">
         Note
         <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} className={`${field} h-auto py-1.5`} />

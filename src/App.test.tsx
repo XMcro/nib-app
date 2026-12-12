@@ -583,8 +583,8 @@ describe('App opening a vault with a short passcode', () => {
     await user.type(await screen.findByLabelText('Passcode'), '12345678')
     await user.click(screen.getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('editor').value).toBe('MINE'), { timeout: 15_000 })
-    // Said once the vault is open and the note shown, after an old vault is resealed with Argon2id (lib/vault `toArgon2id`).
-    expect(await screen.findByText(/passcode could be guessed from a copy of your library/, undefined, { timeout: 5000 })).toBeTruthy()
+    // Said once the vault is open and the note shown, after an old vault is resealed with Argon2id (lib/vault `toArgon2id`). In Commands, not "the palette" (the audit of 2026-11-29).
+    expect(await screen.findByText('The vault’s passcode could be guessed from a copy of your library. Change it in Commands.', undefined, { timeout: 5000 })).toBeTruthy()
   })
 })
 
@@ -888,6 +888,11 @@ describe('App save failure', () => {
     // is still in the DOM behind `inert`.
     const main = within(screen.getByRole('main'))
     await waitFor(() => expect(main.getByText(/Can’t save to this device/)).toBeTruthy())
+    // The audit of 2026-11-29: it said nothing else, with unsaved words on the screen. It says to keep Nib open, as
+    // an alert a screen reader speaks at once, and offers the words to copy somewhere safe.
+    expect(main.getByRole('alert').textContent).toBe('Can’t save to this device. Keep Nib open: it tries again as you type.')
+    // What Copy text copies is the real editor's words: saveFailed.browser.test.
+    expect(main.getByRole('button', { name: 'Copy text' })).toBeTruthy()
     refused.mockRestore()
   })
 })
@@ -1235,6 +1240,43 @@ describe('App open document moved to trash', () => {
     await user.click(screen.getByLabelText(/^Move .* to trash$/))
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(1))
     expect(screen.queryByText(/This was moved to the trash/)).toBeNull()
+  })
+
+  // One tap of a card's × trashed it, with nothing to take it back by (the audit of 2026-11-29).
+  it('says a card’s × moved it to the trash, with Undo, which puts it back', async () => {
+    const id = await items.create('note', bodyOf('MINE'))
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByLabelText(/^Move MINE to trash$/))
+    await waitFor(async () => expect(await items.listTrash()).toHaveLength(1))
+    expect(await screen.findByText('Moved to the trash.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await items.get(id))?.deletedAt).toBeUndefined())
+    expect(screen.queryByText('Moved to the trash.')).toBeNull()
+  })
+
+  // The close of 2026-11-30: a second × while the first's notice stood, and Undo put back only the second.
+  it('puts back every card trashed while its notice stood, with Undo', async () => {
+    const first = await items.create('note', bodyOf('FIRST'))
+    const second = await items.create('note', bodyOf('SECOND'))
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByLabelText(/^Move FIRST to trash$/))
+    await screen.findByText('Moved to the trash.')
+    await user.click(await screen.findByLabelText(/^Move SECOND to trash$/))
+    await waitFor(async () => expect(await items.listTrash()).toHaveLength(2))
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect(await items.listTrash()).toHaveLength(0))
+    for (const id of [first, second]) expect((await items.get(id))?.deletedAt).toBeUndefined()
+
+    // Once it's gone, a new one starts afresh: Undo puts back only what's trashed after.
+    await user.click(await screen.findByLabelText(/^Move FIRST to trash$/))
+    await screen.findByText('Moved to the trash.')
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await user.click(await screen.findByLabelText(/^Move SECOND to trash$/))
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await items.get(second))?.deletedAt).toBeUndefined())
+    expect((await items.get(first))?.deletedAt).toBeDefined()
   })
 
   it('Restore puts it back in the list', async () => {

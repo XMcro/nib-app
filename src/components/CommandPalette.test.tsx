@@ -50,6 +50,8 @@ describe('CommandPalette', () => {
     expect(active.textContent).toBe('Second')
     expect(active.getAttribute('aria-selected')).toBe('true')
     expect(active.getAttribute('role')).toBe('option')
+    // The field keeps the keyboard: Tab doesn't stop at a button inside each row (the audit of 2026-11-29).
+    for (const option of screen.getAllByRole('option')) expect([...option.querySelectorAll<HTMLElement>('button')].map((one) => one.tabIndex)).toEqual([-1])
   })
 
   it('lists the formats only once something is typed, so an empty palette stays a short menu', async () => {

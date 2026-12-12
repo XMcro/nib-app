@@ -173,10 +173,10 @@ export { declineInvitations, invitationsAsked, invitationsHere, invitationsOn, s
 export const linkFor = (day: string): string | null => readJson<Sent>(SENT_KEY, {})[day]?.link ?? null
 
 /** The latest of the app's own, which the days ahead are worked out from: its documents, Plus and Inkwell (App). */
-let told: { documents: Item[]; plus: boolean; inkwell: boolean; synced?: boolean } = { documents: [], plus: false, inkwell: false }
+let told: { documents: Item[]; plus: boolean; inkwell: boolean } = { documents: [], plus: false, inkwell: false }
 let wrote = false
 const listeners = new Set<() => void>()
-export function tellInvitations(now: { documents: Item[]; plus: boolean; inkwell: boolean; wrote: boolean; synced?: boolean }) {
+export function tellInvitations(now: { documents: Item[]; plus: boolean; inkwell: boolean; wrote: boolean }) {
   told = now
   // The day's first words take its invitation off.
   if (now.wrote !== wrote) {
@@ -217,7 +217,7 @@ export function usualHours(years: Record<string, number[]>, now: number): number
   return Array.from({ length: 24 }, (_, hour) => (years[year]?.[hour] ?? 0) + (years[year - 1]?.[hour] ?? 0))
 }
 
-/** What the days ahead are worked out from. */
+/** What the days ahead are worked out from: each day's words on every device, and the goal's run. */
 export type Known = { now: number; calendar: Record<string, number>; streak: { last: string; count: number }; goal: number; locked: boolean }
 
 /** `day` + `n` days, a local day. */
@@ -246,10 +246,10 @@ export function ahead(known: Known): { day: string; invitation: Invitation }[] {
       day,
       written: i === 0 ? (known.calendar[today] ?? 0) : 0,
       goal: known.goal,
-      // With sync on there are other devices to write on, and this one counts only its own days: it would say
-      // "It's been 6 days" the morning after an evening's writing on the Mac. No line that counts days, then.
-      streak: !told.synced && known.streak.last === after(day, -1) ? known.streak.count : 0,
-      away: !told.synced && lastWritten ? between(lastWritten, day) : 0,
+      // The calendar is every device's (lib/dailyReminder), and so is the run: an evening's writing on the Mac is no
+      // "It's been 6 days" on the iPhone the next morning.
+      streak: known.streak.last === after(day, -1) ? known.streak.count : 0,
+      away: lastWritten ? between(lastWritten, day) : 0,
       ...(book?.goal !== undefined && { book: { folder: book.folder, title: book.title, words: book.words, goal: book.goal, ...(book.deadline && { deadline: book.deadline }) } }),
       plus: told.plus,
       inkwell: told.inkwell,

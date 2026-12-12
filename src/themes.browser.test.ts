@@ -1,4 +1,8 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { cleanup, render } from '@testing-library/react'
+import { Switch } from './components/SettingsParts'
+import { Goals } from './components/Goals'
 import { CALLOUT_KINDS } from './lib/callouts'
 import { applyTheme, NAMED } from './lib/theme'
 import './index.css'
@@ -43,6 +47,7 @@ beforeAll(() => {
 })
 
 afterEach(() => {
+  cleanup()
   document.body.replaceChildren()
   applyTheme('light')
 })
@@ -89,6 +94,47 @@ describe('callouts', () => {
   })
 })
 
+/**
+ * Selected words in the writing (the owner's decision of 30 November): the ink
+ * as the fill, the paper as the words. The tint before was 1.2:1 against the
+ * paper in every theme. Read as the browser has it, the selection's own style.
+ */
+describe('the selection in the writing', () => {
+  const selected = (classes = 'nib-editor') => {
+    const editor = document.body.appendChild(document.createElement('div'))
+    editor.className = classes
+    const words = editor.appendChild(document.createElement('p'))
+    words.textContent = 'The lamp was lit at nine.'
+    return getComputedStyle(words, '::selection')
+  }
+
+  it.each(['light', 'dark', ...NAMED.map((one) => one.id), 'custom'] as const)('reads on %s: its words on its fill, and the fill on the paper', (theme) => {
+    applyTheme(theme)
+    const { paper } = colours()
+    const style = selected()
+    const fill = painted(style.backgroundColor, paper)
+    const words = painted(style.color, fill)
+    // A theme of one's own holds its text to 4.5:1 (lib/ownTheme OWN_MIN); the named ones to 7.
+    expect(contrast(words, fill), 'words').toBeGreaterThanOrEqual(theme === 'custom' ? 4.5 : 7)
+    expect(contrast(fill, paper), 'fill').toBeGreaterThanOrEqual(3)
+  })
+
+  // The check of the picks: WebKit lays the fill over a picture in the selection, and the ink at 99% left a black
+  // box where the picture was (a drag across one, or ⌘A). A picture keeps the tint it had, and shows through.
+  it('leaves a picture in the selection to be seen: the tint over it, not the ink', () => {
+    const editor = document.body.appendChild(document.createElement('div'))
+    editor.className = 'nib-editor'
+    const picture = editor.appendChild(document.createElement('img'))
+    expect(getComputedStyle(picture, '::selection').backgroundColor).toBe('rgba(74, 122, 140, 0.18)')
+  })
+
+  // ProseMirror hides the selection while a picture or a formula is chosen whole: the words stay as they were, not paper on paper.
+  it('leaves the words their colour while the editor hides the selection', () => {
+    const { ink } = colours()
+    expect(painted(selected('nib-editor ProseMirror ProseMirror-hideselection').color, 'white')).toBe(painted(ink, 'white'))
+  })
+})
+
 describe('the named themes', () => {
   it.each(NAMED.map((one) => [one.label, one] as const))('%s has its own colours, and they read', (_, one) => {
     applyTheme('light')
@@ -109,4 +155,68 @@ describe('the named themes', () => {
     expect(document.documentElement.dataset.theme).toBeUndefined()
     expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
+})
+
+/**
+ * Off the paper (the audit of 2026-11-29): the muted words are on the
+ * library's shell and on a chosen or hovered row too, and the accent is
+ * words (a link, Done, ‹ Settings) on the paper and the shell. Each at 4.5:1.
+ * And what shows a control is one, where nothing else does, at 3:1 against
+ * the paper: a field's edge and an off switch's.
+ */
+describe('off the paper', () => {
+  const THEMES = ['light', 'dark', ...NAMED.map((one) => one.id)] as const
+  const probe = (cls: string, tag = 'div') => {
+    const element = document.createElement(tag)
+    element.className = cls
+    document.body.append(element)
+    return getComputedStyle(element)
+  }
+
+  it.each(THEMES)('%s: the muted words read on the shell, a chosen row and a hovered one', (theme) => {
+    applyTheme(theme)
+    const muted = probe('text-muted').color
+    for (const ground of ['bg-paper', 'bg-shell', 'bg-item-active', 'bg-item-hover']) expect(contrast(muted, probe(ground).backgroundColor), ground).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(THEMES)('%s: the accent as words reads on the paper and the shell', (theme) => {
+    applyTheme(theme)
+    const words = probe('text-accent').color
+    for (const ground of ['bg-paper', 'bg-shell']) expect(contrast(words, probe(ground).backgroundColor), ground).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(THEMES)('%s: a field’s edge shows on the paper and the shell', (theme) => {
+    applyTheme(theme)
+    const { paper } = colours()
+    const edge = painted(probe('border border-line', 'input').borderTopColor, paper)
+    for (const ground of ['bg-paper', 'bg-shell']) expect(contrast(edge, probe(ground).backgroundColor), ground).toBeGreaterThanOrEqual(3)
+  })
+
+  it.each(THEMES)('%s: an off switch’s edge shows on the paper', (theme) => {
+    applyTheme(theme)
+    const { paper } = colours()
+    const { container } = render(createElement(Switch, { on: false, label: 'A switch', onClick: () => {} }))
+    const shadow = getComputedStyle(container.querySelector('[role=switch]')!).boxShadow
+    // The ring, of the shadows Tailwind lists: the one that isn't see-through.
+    const ring = [...shadow.matchAll(/(rgba?\([^)]*\)|color\([^)]*\))[^,]*?inset/g)].map((one) => one[1]).find((color) => !/,\s*0\)$|\/\s*0\)$/.test(color))
+    expect(ring, shadow).toBeDefined()
+    expect(contrast(painted(ring!, paper), paper)).toBeGreaterThanOrEqual(3)
+  })
+
+  // Goals' daily reminder and invitations are switches of their own, a line's colour when off, and were left out (the close of 2026-11-30).
+  it.each(THEMES)('%s: Goals’ two off switches’ edges show on the paper', (theme) => {
+    applyTheme(theme)
+    const { paper } = colours()
+    const daily = { time: null, change: async () => {}, invitations: false, changeInvitations: async () => {} }
+    const { container } = render(createElement(Goals, { goal: 0, onGoalChange: () => {}, daily, plus: false, onOpenBilling: () => {} }))
+    const switches = [...container.querySelectorAll('[role=switch]')]
+    expect(switches.map((one) => one.getAttribute('aria-label'))).toEqual(['Daily reminder', 'Invitations to write'])
+    for (const one of switches) {
+      const shadow = getComputedStyle(one).boxShadow
+      const ring = [...shadow.matchAll(/(rgba?\([^)]*\)|color\([^)]*\))[^,]*?inset/g)].map((found) => found[1]).find((color) => !/,\s*0\)$|\/\s*0\)$/.test(color))
+      expect(ring, `${one.getAttribute('aria-label')}: ${shadow}`).toBeDefined()
+      expect(contrast(painted(ring!, paper), paper)).toBeGreaterThanOrEqual(3)
+    }
+  })
+
 })

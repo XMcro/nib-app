@@ -1,4 +1,5 @@
 import { type CSSProperties, useRef, useState } from 'react'
+import { calendarEverywhere } from '../lib/dayWords'
 import { readCalendar } from '../lib/goal'
 import { localDay } from '../lib/time'
 import { motion } from '../lib/motion'
@@ -41,7 +42,7 @@ export function ChristmasCard({
   onClose: () => void
 }) {
   const [today] = useState(() => localDay(Date.now()))
-  const [look] = useState(() => decemberLookBack(readCalendar(), stamps, today))
+  const [look] = useState(() => decemberLookBack(calendarEverywhere(readCalendar()), stamps, today))
   const [snowing] = useState(() => motion() === 1)
   const [flakes] = useState(makeFlakes)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -62,7 +63,7 @@ export function ChristmasCard({
           <p className="mt-1.5 text-[14px] leading-[1.5]">
             {look.days ? `You wrote ${words} on ${days}, and opened ${doors}.` : `You opened ${doors}.`}
           </p>
-          {look.days > 0 && <p className="mt-1 text-[11px] text-muted">Words written on this device.</p>}
+          {look.days > 0 && <p className="mt-1 text-[11px] text-muted">Words written on all your devices.</p>}
         </div>
         <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
           <p className="flex-1 text-[12px] leading-[1.5] text-muted">

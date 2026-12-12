@@ -231,10 +231,13 @@ export class Library {
 
   /**
    * What the App Store says `subscription` has paid to, for a library it pays for, whether or not a device has
-   * opened it since. Only ever extends.
+   * opened it since. Only ever extends. Only for one that pays for it already: a stranger with a subscription of
+   * their own and a library's id (it is in its inbox's address) could keep a claim on it in flight, which listed
+   * it as theirs, and their renewal paid it on past its deletion (the audit of 2026-11-29, Low 18).
    */
   paidTo(expiresAt: number, subscription?: string, id?: string) {
     if (!this.exists()) return
+    if (subscription && !this.payers().includes(subscription)) return
     if (id) this.set('id', id)
     if (subscription) this.pays(subscription, expiresAt)
     if (extendsPaid(this.get('expires'), expiresAt)) this.set('expires', expiresAt)

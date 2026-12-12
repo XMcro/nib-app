@@ -1,14 +1,16 @@
 import { SYNC_ORIGIN } from '../src/lib/hosts'
 import { cors, json, TooLarge } from './http'
 import { NOTIFICATIONS_PATH } from './notifications'
+import { INVITE_HEADERS, INVITE_PAGE, INVITE_PATH } from './groups'
 import { PAGE, READER_HEADERS, READER_PAGE } from './shares'
 
 type Route = (request: Request) => Promise<Response>
-export type Routes = Record<'assets' | 'notifications' | 'shares' | 'coins' | 'counts' | 'feedback' | 'inbox' | 'alarms' | 'sweeps' | 'sync', Route>
+export type Routes = Record<'assets' | 'notifications' | 'shares' | 'groups' | 'coins' | 'counts' | 'feedback' | 'inbox' | 'alarms' | 'sweeps' | 'sync', Route>
 
 /** Whose a path under /v1/ is. Anything else is the sync API's, which says it wants a library's credentials. */
 function routeOf(path: string, routes: Routes): Route {
   if (path === '/v1/shares' || path.startsWith('/v1/shares/')) return routes.shares
+  if (path.startsWith('/v1/groups/') || path.startsWith('/v1/invites/')) return routes.groups
   if (path.startsWith('/v1/coins/')) return routes.coins
   if (path === '/v1/counts') return routes.counts
   if (path === '/v1/alarms') return routes.alarms
@@ -45,7 +47,8 @@ export async function frontDoor(request: Request, routes: Routes): Promise<Respo
 async function routed(request: Request, routes: Routes): Promise<Response> {
   const { pathname: path, hostname } = new URL(request.url)
   if (PAGE.test(path) && request.method === 'GET' && hostname !== SYNC_HOST) return new Response(READER_PAGE, { headers: READER_HEADERS })
-  // Only /v1/* and /d/* reach here (assets.run_worker_first); everything else is the site.
+  if (path === INVITE_PATH && request.method === 'GET' && hostname !== SYNC_HOST) return new Response(INVITE_PAGE, { headers: INVITE_HEADERS })
+  // Only /v1/*, /d/* and /g reach here (assets.run_worker_first); everything else is the site.
   if (!path.startsWith('/v1/')) return routes.assets(request)
   try {
     // From Apple, so before the sync API, which wants a library's credentials; and Apple never asks first.

@@ -34,7 +34,7 @@ export function TabStrip({ tabs, front, hidden, onShow, onClose, onUnpin, onNew 
               </button>
               {tab.pinned ? (
                 // A pinned tab has its pin where the others have their ×, always showing: it says the tab is pinned, and takes the pin out.
-                <button aria-label={`Unpin ${tab.label}`} onClick={() => onUnpin(tab.key)} className="nib-tap mr-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-faint hover:text-ink pointer-coarse:size-9">
+                <button aria-label={`Unpin ${tab.label}`} onClick={() => onUnpin(tab.key)} className="nib-tap mr-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink pointer-coarse:size-9">
                   <PinIcon pinned />
                 </button>
               ) : (
@@ -42,7 +42,7 @@ export function TabStrip({ tabs, front, hidden, onShow, onClose, onUnpin, onNew 
                 <button
                   aria-label={`Close ${tab.label}`}
                   onClick={() => onClose(tab.key)}
-                  className={`nib-tap mr-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-faint hover:text-ink focus-visible:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100 ${selected ? '' : 'opacity-0 group-hover:opacity-100'}`}
+                  className={`nib-tap mr-0.5 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:text-ink focus-visible:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100 ${selected ? '' : 'opacity-0 group-hover:opacity-100'}`}
                 >
                   <svg aria-hidden width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
                     <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" />

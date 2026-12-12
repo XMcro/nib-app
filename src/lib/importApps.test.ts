@@ -1255,7 +1255,6 @@ describe('Google Keep', () => {
     const tides = documents.find((doc) => lines(doc)[0] === 'Tides')!
     expect(tides.archived).toBe(true)
     expect(tides.tags).toEqual(['harbour', 'boats'])
-    expect(tides.filing).toBe('Keep’s labels')
     const plain = documents.find((doc) => lines(doc)[0] === 'Plain')!
     expect(plain.archived).toBeUndefined()
     expect(plain.tags).toEqual([])
@@ -1395,7 +1394,7 @@ describe('Joplin', () => {
 
   it('says which notebook each note is in, the one it’s directly in, and its tags, for whoever keeps them', async () => {
     const { documents } = await read(jex([notebook(BOOK, 'My Notebook'), notebook(NESTED, 'Nested Notebook', BOOK), tag, tagged(50, 1), note(1, 'Tides', 'High.', { parent_id: NESTED }), note(2, 'Ferry', 'At seven.'), note(3, 'Loose', 'In no notebook.', { parent_id: '' })]))
-    expect(called(documents, 'Tides')).toMatchObject({ folder: 'Nested Notebook', tags: ['harbour'], filing: 'Joplin’s notebooks and tags' })
+    expect(called(documents, 'Tides')).toMatchObject({ folder: 'Nested Notebook', tags: ['harbour'] })
     expect(called(documents, 'Ferry')).toMatchObject({ folder: 'My Notebook', tags: [] })
     expect(called(documents, 'Loose').folder).toBeUndefined()
   })
@@ -1481,7 +1480,7 @@ describe('Joplin', () => {
     )
     expect(documents).toHaveLength(2)
     const tides = called(documents, 'Tides of the north harbour: a long title that is cut')
-    expect(tides).toMatchObject({ kind: 'note', folder: 'Harbour', tags: ['harbour', 'two words'], filing: 'Joplin’s notebooks and tags' })
+    expect(tides).toMatchObject({ kind: 'note', folder: 'Harbour', tags: ['harbour', 'two words'] })
     expect(tides.createdAt).toBe(Date.UTC(2024, 3, 13, 16, 23, 0))
     expect(tides.updatedAt).toBe(Date.UTC(2024, 8, 29, 11, 39, 0))
     expect(images(tides)).toEqual([`data:image/png;base64,${RED}`])
@@ -1526,9 +1525,9 @@ describe('Joplin', () => {
 
   it('reads a zip of Markdown with no _resources folder as it always has, and a vault that holds one as a vault', async () => {
     const { documents } = await read(zip({ 'Harbour/Tides.md': 'High at 07:40.\n\nSee [Ferry](Ferry.md).', 'Harbour/Ferry.md': 'Weekdays at seven.' }))
-    expect(documents.map((doc) => [lines(doc)[0], doc.folder, doc.filing])).toEqual([['High at 07:40.', undefined, undefined], ['Weekdays at seven.', undefined, undefined]])
+    expect(documents.map((doc) => [lines(doc)[0], doc.folder])).toEqual([['High at 07:40.', undefined], ['Weekdays at seven.', undefined]])
     const vault = await read(zip({ 'Vault/.obsidian/app.json': '{}', 'Vault/_resources/quay.png': bytesOf(RED), 'Vault/Harbour/Tides.md': 'High at 07:40. #boats' }))
-    expect(vault.documents[0]).toMatchObject({ vault: true, filing: 'The vault’s folders and tags', tags: ['boats'] })
+    expect(vault.documents[0]).toMatchObject({ vault: true, tags: ['boats'] })
   })
 
   it('says a .jex that is no tar couldn’t be opened, and one with no notes that there was nothing', async () => {
@@ -1562,7 +1561,7 @@ describe('UpNote', () => {
     expect(skipped).toEqual([])
     expect(documents).toHaveLength(3)
     const welcome = called(documents, 'Welcome to UpNote!')
-    expect(welcome).toMatchObject({ kind: 'page', folder: 'Get Started', tags: [], filing: 'UpNote’s notebooks and tags' })
+    expect(welcome).toMatchObject({ kind: 'page', folder: 'Get Started', tags: [] })
     expect(headings(welcome)).toEqual(['Welcome to UpNote!', 'Get started'])
     // The notebook a note is directly in; and of two it is in, the first the export lists.
     expect(called(documents, 'Plan')).toMatchObject({ kind: 'note', folder: 'Plans' })
@@ -1688,7 +1687,7 @@ describe('Zoho Notebook', () => {
     expect(skipped).toEqual([])
     expect(documents).toHaveLength(2)
     const tides = called(documents, 'Tides')
-    expect(tides).toMatchObject({ kind: 'note', folder: 'My Notebook', tags: ['harbour', 'boats'], filing: 'Zoho Notebook’s notebooks and tags' })
+    expect(tides).toMatchObject({ kind: 'note', folder: 'My Notebook', tags: ['harbour', 'boats'] })
     expect(lines(tides)).toEqual(['Tides', 'High at 07:40.', '', 'Spring', 'Neap'])
     expect(tides.createdAt).toBe(Date.UTC(2024, 3, 13, 16, 21, 59))
     expect(tides.updatedAt).toBe(Date.UTC(2024, 3, 14, 15, 59, 58))
@@ -1770,7 +1769,7 @@ describe('Zoho Notebook', () => {
     expect(skipped).toEqual([])
     expect(documents).toHaveLength(2)
     const tides = called(documents, 'Tides')
-    expect(tides).toMatchObject({ kind: 'note', folder: 'My Notebook', tags: ['harbour'], filing: 'Zoho Notebook’s notebooks and tags' })
+    expect(tides).toMatchObject({ kind: 'note', folder: 'My Notebook', tags: ['harbour'] })
     expect(lines(tides)).toEqual(['Tides', 'High at 07:40.', 'Spring', 'Neap'])
     expect(tides.createdAt).toBe(Date.UTC(2024, 3, 13, 16, 21, 59))
     expect(tides.updatedAt).toBe(Date.UTC(2024, 3, 13, 16, 28, 44))

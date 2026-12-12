@@ -477,7 +477,7 @@ export const UNSTUCK_HABITS: Answer[] = [
     id: 'unstuck-dictate',
     topic: 'unstuck',
     q: 'Can I dictate my writing instead of typing?',
-    also: ['speaking my book aloud', 'voice to text', 'dictation for drafting'],
+    also: ['speaking my book aloud', 'dictation for drafting', 'type what I say'],
     a: 'Yes. Most phones and computers can type what you say, and some writers draft whole books aloud, often while walking. Speaking can loosen you up; it sounds more like talk, which suits dialogue and first drafts.\n\nExpect to tidy up more afterwards: punctuation, misheard words, sentences that run on as speech does. Learn the spoken commands for punctuation and new paragraphs, and it gets easier with practice.',
     see: ['unstuck-notebook'],
   },
@@ -949,7 +949,7 @@ export const UNSTUCK_HABITS: Answer[] = [
     q: 'Should I join a writing group?',
     also: ['writing groups', 'critique group', 'writers’ circle'],
     a: 'A good one can help a lot: deadlines, readers, company, and practice at giving feedback, which teaches you to see your own work. Look for one where people take the work seriously and speak kindly, and where the work, not the person, is discussed.\n\nTry a few sessions before you decide. If you leave feeling crushed, or only flattered, it may not be the group for you. Online groups work too.',
-    see: ['unstuck-group-start'],
+    see: ['unstuck-group-start', 'nib-groups'],
   },
   {
     id: 'unstuck-group-start',
@@ -957,7 +957,7 @@ export const UNSTUCK_HABITS: Answer[] = [
     q: 'How do I start a writing group?',
     also: ['setting up a writing group', 'running a critique group', 'rules for a writing group'],
     a: 'Find three to six people who write regularly, ideally at similar stages. Agree a few things at the start:\n\n- How often you meet, and how much work each person brings.\n- Work goes out ahead, so everyone has read it.\n- Feedback starts with what works, then what doesn’t, and the writer listens before answering.\n- What’s said in the group stays there.\n\nLook again after a few months. Groups change, and that’s fine.',
-    see: ['unstuck-group-join'],
+    see: ['unstuck-group-join', 'nib-groups'],
   },
   {
     id: 'unstuck-share-online',

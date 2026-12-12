@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { ask, know, MY_STORY, nearTopics, plainly, related, TOPICS, wordsOf, type Answer, type Knowledge, type Topic } from '../buddy/search'
 import { keepChapter, keepInkwell, keepTalk, keptTalk, nextChapter, readChapter } from '../lib/buddy'
 import { inkwellStamp } from '../lib/keepsakes'
@@ -74,7 +74,7 @@ const knowAll = () =>
  * written today, for the next chapter of its story; `onFinish` puts Nell's
  * sentence, at the end of it, in a note to finish.
  */
-export function BuddyAsk({ onMood, head, wrote = false, onFinish }: { onMood?: (mood: Mood) => void; head?: (talking: boolean, answers: number | null, startOver: () => void) => ReactNode; wrote?: boolean; onFinish?: () => void }) {
+export function BuddyAsk({ onMood, head, wrote = false, onFinish, field: given }: { onMood?: (mood: Mood) => void; head?: (talking: boolean, answers: number | null, startOver: () => void) => ReactNode; wrote?: boolean; onFinish?: () => void; field?: RefObject<HTMLInputElement | null> }) {
   const [known, setKnown] = useState<Known | null>(null)
   useEffect(() => {
     let live = true
@@ -89,7 +89,9 @@ export function BuddyAsk({ onMood, head, wrote = false, onFinish }: { onMood?: (
   const [thread, setThread] = useState<Said[]>(() => keptTalk<{ thread: Said[] }>()?.thread.map((one) => ({ ...one, old: true })) ?? [])
   useEffect(() => keepTalk(thread.length > 0 ? { thread, next: next.current } : null), [thread])
   const [question, setQuestion] = useState('')
-  const field = useRef<HTMLInputElement>(null)
+  // Its sheet's to focus (components/Buddy), once it has noted what opened it.
+  const own = useRef<HTMLInputElement>(null)
+  const field = given ?? own
 
   /** Something to write from, other than the one before. */
   const promptAfter = (before?: string) => {
@@ -378,8 +380,6 @@ export function BuddyAsk({ onMood, head, wrote = false, onFinish }: { onMood?: (
             </svg>
             <input
               ref={field}
-              // On an iPhone or iPad, the keyboard waits to be asked for.
-              autoFocus={!touchApp}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               aria-label="Ask Inkwell"
@@ -429,7 +429,8 @@ function Replies({ label, items, column = false, letters = false }: { label: str
   return (
     <div role="group" aria-label={label} className={`nib-buddy-said nib-buddy-replies flex max-w-full gap-1.5 self-start ${column ? 'flex-col items-start' : 'flex-wrap'} ${letters ? 'max-w-[320px]' : ''}`}>
       {items.map(([name, onClick, count]) => (
-        <button key={name} onClick={onClick} className={letters ? `${reply} grid size-10 place-items-center px-0 text-[15px]` : reply}>
+        // With its count, named as the topics down the side are: it read as "Writing101" (the audit of 2026-11-29).
+        <button key={name} onClick={onClick} aria-label={count ? `${name}, ${count} answers` : undefined} className={letters ? `${reply} grid size-10 place-items-center px-0 text-[15px]` : reply}>
           {name}
           {count && <span className="ml-2 font-normal text-muted">{count}</span>}
         </button>

@@ -123,7 +123,8 @@ export type LookBack = { days: number; words: number; doors: number }
 
 /**
  * December so far, for the present's card: days written on and words written
- * on this device, from lib/goal's calendar, and doors opened. Totals only.
+ * on every device, from lib/goal's calendar with the others' (lib/dayWords),
+ * and doors opened. Totals only.
  */
 export function decemberLookBack(calendar: Record<string, number>, stamps: string[], today: string): LookBack {
   const month = `${today.slice(0, 4)}-12-`

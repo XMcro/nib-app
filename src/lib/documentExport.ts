@@ -14,6 +14,7 @@ import { handOverFile, takeExport } from './exportFile'
 import { attachedName, NOT_INCLUDED } from './attachment'
 import { allowedImageSrc, asImageSize, asSpan, filterBodyImages, IMAGE_SHARE, IMAGE_SIZE_RULES, withoutAboutIn } from './image'
 import { linkTitle, withoutLines } from './links'
+import { outward } from './markdown'
 import { fromMarkup, withMathML } from './math'
 import type { Stretch } from '../editor/codeWorker'
 import { CODE_CSS, CODE_INK } from './codeLanguages'
@@ -200,14 +201,6 @@ const STANDARD_STYLE = `
 /** Words whose first letter is of a script written from the right. */
 const RIGHT_TO_LEFT = /^[^\p{L}]*[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
 
-/**
- * Only a link to the web, to write to or to call goes into a file. The editor
- * keeps more: a share on another computer, `\\host\share`, and an address
- * with no scheme of its own, `//host/x`, which a page opened from the disk
- * takes as one on another computer too; Word, or a browser on Windows, opens
- * those, saying who's asking. The rest are their words alone.
- */
-const outward = (href: unknown): href is string => typeof href === 'string' && /^(https?|mailto|tel):/i.test(href)
 const withOutwardLinks = (node: JSONContent): JSONContent => ({
   ...node,
   ...(node.marks && { marks: node.marks.filter((mark) => mark.type !== 'link' || outward(mark.attrs?.href)) }),

@@ -244,7 +244,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'Does my writing ever leave my device?',
     also: ['does Nib collect my data', 'does Nib track me', 'privacy policy'],
-    a: 'Not unless you turn on sync, share a draft, send it to your blog or back it up to a folder elsewhere. Synced or shared, it’s encrypted on your device first; sent to your blog or a backup folder, it goes straight there, never through Nib’s server. Anything else Nib sends, it sends only when you choose to:\n- Feedback you write, with your kind of device and Nib’s version.\n- Usage counts, if you say yes: daily totals of which features get used, never your writing.\n- A code for coins, when you enter one, as a fingerprint of it.\n\nYour stamps and coins go through iCloud to your other devices. Your writing never does. The Privacy Policy is linked at the foot of Settings → Sync & backup → Sync.',
+    a: 'Not unless you turn on sync, share a draft, post it to a writing group, send it to your blog or back it up to a folder elsewhere. Synced, shared or posted to a group, it’s encrypted on your device first; sent to your blog or a backup folder, it goes straight there, never through Nib’s server. Anything else Nib sends, it sends only when you choose to:\n- Feedback you write, with your kind of device and Nib’s version.\n- Usage counts, if you say yes: daily totals of which features get used, never your writing.\n- A code for coins, when you enter one, as a fingerprint of it.\n\nYour stamps and coins go through iCloud to your other devices. Your writing never does. The Privacy Policy is linked at the foot of Settings → Sync & backup → Sync.',
     see: ['nib-sync-safe', 'nib-blog-private', 'nib-backup-folder', 'nib-usage-counts'],
   },
   {
@@ -447,7 +447,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'What’s in Nib Plus?',
     also: ['what does plus include', 'premium features', 'is it worth subscribing', 'nib plus features'],
-    a: 'Settings → Nib Plus shows it all, in six tiles with pictures: press one for everything in it. Among it:\n- Your library on your iPhone, iPad and Mac, by encrypted sync, which is a backup off the device too.\n- A backup once a day to a folder you choose, on iCloud Drive, Dropbox or a drive.\n- Export to Word, PDF and HTML, and a folder’s pages compiled into a book, its chapters on index cards, its characters and places, and a PDF ready to print.\n- Screenplays, set out as you type, exported as an industry PDF, Final Draft, Word or HTML.\n- A note or page sent to your own blog, on WordPress, Ghost or Micro.blog, as a draft.\n- All your version history, not just the last 30 days, each version compared with now.\n- Your writing read aloud, or saved as audio, a whole book at once.\n- Rain, a café, a fire and typewriter keys to write to.\n- Reminders that come again, and every note to self and TK in one list.\n- Where each piece has been sent, with a reminder to follow up.\n- Deadlines, sprints, a calendar of your writing and your year’s stats.\n- Widgets for your goal, streak, a book and a pinned note, and three more Shortcuts actions, on iPhone and iPad.\n- A vault for chosen notes, with its own passcode.\n- Fourteen more themes, twelve styles, a theme of your own, fonts, accents and saved looks.\n- As many folders, categories and templates as you like.',
+    a: 'Settings → Nib Plus shows it all, in six tiles with pictures: press one for everything in it. Among it:\n- Your library on your iPhone, iPad and Mac, by encrypted sync, which is a backup off the device too.\n- A backup once a day to a folder you choose, on iCloud Drive, Dropbox or a drive.\n- Export to Word, PDF and HTML, and a folder’s pages compiled into a book, its chapters on index cards, its characters and places, and a PDF ready to print.\n- Screenplays, set out as you type, exported as an industry PDF, Final Draft, Word or HTML.\n- A note or page sent to your own blog, on WordPress, Ghost or Micro.blog, as a draft.\n- Each version in History compared with now, and a paragraph brought back on its own.\n- Your writing read aloud, or saved as audio, a whole book at once.\n- Rain, a café, a fire and typewriter keys to write to.\n- Reminders that come again, and every note to self and TK in one list.\n- Where each piece has been sent, with a reminder to follow up.\n- Deadlines, sprints, a calendar of your writing and your year’s stats.\n- Widgets for your goal, streak, a book and a pinned note, and three more Shortcuts actions, on iPhone and iPad.\n- A vault for chosen notes, with its own passcode.\n- Fourteen more themes, twelve styles, a theme of your own, fonts, accents and saved looks.\n- As many folders, categories and templates as you like.',
     see: ['nib-free', 'nib-plus-buy'],
   },
   {
@@ -455,7 +455,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'What can I do in Nib without paying?',
     also: ['is Nib free', 'free features', 'without plus'],
-    a: 'A great deal, for good:\n- Notes and pages on your device, with 30 days of version history to read and restore.\n- Markdown export, free forever.\n- Light, Dark and three named themes, with text size, width, spacing and motion.\n- Lock Nib, and the daily goal.\n- Three folders, three categories and one template.\n- Reminders, notes to self and TKs.\n- Stamps and their stars, coins, the market and the Christmas calendar, and Inkwell.',
+    a: 'A great deal, for good:\n- Notes and pages on your device, with all their version history to read and restore.\n- Markdown export, free forever.\n- Light, Dark and three named themes, with text size, width, spacing and motion.\n- Lock Nib, and the daily goal.\n- Three folders, three categories and one template.\n- Reminders, notes to self and TKs.\n- Stamps and their stars, coins, the market and the Christmas calendar, and Inkwell.',
     see: ['nib-plus-what'],
   },
   {
@@ -509,8 +509,24 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'Can I get Nib Plus free for sending feedback?',
     also: ['two weeks free', 'free plus for feedback', 'feedback reward'],
-    a: 'Yes. Your first message of feedback earns two weeks of Nib Plus, everything but sync, if you don’t have Plus already. Send it from Settings → Help & about → Send feedback, and once it’s on its way, Nib says the day Plus is open until. It’s given once.',
-    see: ['nib-feedback'],
+    a: 'Yes. Your first message of feedback earns two weeks of Nib Plus, everything but sync, if it’s 200 characters or more and you don’t have Plus already. Send it from Settings → Help & about → Send feedback, and once it’s on its way, Nib says the day Plus is open until. It’s given once, and the two weeks for sharing Nib with a friend add to it.',
+    see: ['nib-feedback', 'nib-plus-share'],
+  },
+  {
+    id: 'nib-plus-share',
+    topic: 'nib',
+    q: 'Can I get Nib Plus free for sharing it with a friend?',
+    also: ['share with a friend', 'tell a friend about nib', 'recommend it to a friend', 'invite a friend', 'two weeks free for sharing'],
+    a: 'Yes. Sharing Nib once earns two weeks of Nib Plus, everything but sync, if you don’t have Plus already. Open Settings → Help & about → Share Nib with a friend, or choose Share Nib with a friend… in Commands, press Share… and send Nib’s page in the App Store any way you like. Once it’s shared, Nib says the day Plus is open until.\n\nIt’s given once, and it adds to the two weeks for feedback: one runs on after the other, as days bought with coins do.',
+    see: ['nib-plus-feedback'],
+  },
+  {
+    id: 'nib-rate',
+    topic: 'nib',
+    q: 'How do I rate Nib on the App Store?',
+    also: ['review nib', 'leave a review of nib', 'give nib five stars', 'rate the app', 'write a review of nib'],
+    a: 'Open Settings → Help & about → Rate Nib on the App Store, or choose Rate Nib on the App Store in Commands. It opens the App Store at Nib’s page, ready for your stars and a review.\n\nApple’s own box may also ask, after a good moment, at most once in four months. Rating from Settings counts as that, so it won’t ask soon after. It’s in the app on iPhone, iPad and Mac.',
+    see: ['nib-feedback', 'nib-plus-share'],
   },
 
   // The daily reminder and invitations.
@@ -527,7 +543,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'What are invitations to write?',
     also: ['why did nib send me a notification', 'nudge to write', 'notification from nib about my streak', 'invitations to write'],
-    a: 'Now and then, a short line to bring you back to the page, about your streak, your book, December’s calendar or today’s pack. Turn them on in Settings → Goals, under Daily reminder. They’re free, in the app on iPhone and iPad.\n\nOne a day at most, the daily reminder included, and none once you’ve written that day. They come at the reminder’s time if it’s on, or a little before the hour you usually write, never before 8:00 or after 21:30. Tap one and Nib opens the book it names.\n\nWith sync on, none counts your days: this device can’t see what you wrote on your others.\n\nNib makes them on this device and sends nothing anywhere. With Lock Nib on, none names a book.',
+    a: 'Now and then, a short line to bring you back to the page, about your streak, your book, December’s calendar or today’s pack. Turn them on in Settings → Goals, under Daily reminder. They’re free, in the app on iPhone and iPad.\n\nOne a day at most, the daily reminder included, and none once you’ve written that day. They come at the reminder’s time if it’s on, or a little before the hour you usually write, never before 8:00 or after 21:30. Tap one and Nib opens the book it names.\n\nYour streak and the days since you last wrote count all your devices.\n\nNib makes them on this device and sends nothing anywhere. With Lock Nib on, none names a book.',
     see: ['nib-invitations-stop', 'nib-daily-reminder'],
   },
   {
@@ -545,7 +561,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'How do I send feedback or report a bug?',
     also: ['contact the developer', 'suggest a feature', 'send feedback', 'report a problem'],
-    a: 'Open Settings → Help & about → Send feedback, or choose Send feedback… in Commands. Write between 200 and 4,000 characters and press Send. It goes to Nib’s server with your kind of device and Nib’s version, and nothing about who you are, so to hear back, put in a way to reach you.\n\nIt’s in the app on iPhone, iPad and Mac.',
+    a: 'For an idea, open Settings → Help & about → Send feedback. For something that went wrong, choose Report a bug just under it. Both are in Commands too. Write between 10 and 4,000 characters and press Send. It goes to Nib’s server with your kind of device and Nib’s version, and nothing about who you are, so to hear back, put in a way to reach you. A bug report also carries your system’s version and whether sync is on, but only if you tick the box under it.\n\nIt’s in the app on iPhone, iPad and Mac.',
     see: ['nib-plus-feedback'],
   },
   {
@@ -553,7 +569,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'Do keyboard shortcuts work on an iPad?',
     also: ['ipad keyboard shortcuts', 'magic keyboard', 'command key on ipad'],
-    a: 'Not in Nib on an iPad or iPhone: a key pressed with ⌘ or ⌃ does nothing there, apart from the system’s own for text, like copy, paste, undo and select all. Use the Commands button, the toolbar over selected words and the bar above the keyboard instead. On a Mac, Nib’s shortcuts all work.',
+    a: 'Yes, with a keyboard attached: ⌘N, ⌘K, ⌘F, ⌘B, ⌘I and the rest work as they do on a Mac, and once you’ve pressed one, Commands shows each shortcut beside its command. Not on an iPhone: a key pressed with ⌘ or ⌃ does nothing there, apart from the system’s own for text, like copy, paste, undo and select all. Use the Commands button, the toolbar over selected words and the bar above the keyboard instead.',
   },
   {
     id: 'nib-mac-login',

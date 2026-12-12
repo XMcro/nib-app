@@ -66,16 +66,25 @@
   --color-plus-ink: #9cc3f0;
 }
 
+/* The accent as words, a link's or Done's, where the accent itself reads
+   under 4.5:1 on the paper or the shell (the audit of 2026-11-29): a shade
+   of it, nearer the ink, that reads. Set by those themes alone, here for
+   Dark and in the named themes' blocks below; as a fill the accent stays as
+   it is (.text-accent, further down). */
+.dark:not([data-theme]) {
+  --nib-accent-text: #538496;
+}
+
 /* The named themes (lib/theme NAMED), from Blender's theme directory: each
    theme's text editor gives the paper, ink and accent, and the lines, hover
    and highlight are worked out from those. After .dark, so a dark theme's
    colours win over the plain Dark ones. Every ink is 7:1 or more on its paper,
-   and every muted 4.5:1. */
+   and every muted 4.5:1, on the shell and a chosen or hovered row too. */
 [data-theme='midnight-blue'] {
   --color-paper: #121a22;
   --color-shell: #1c232d;
   --color-ink: #e6e6e6;
-  --color-muted: #8a95a8;
+  --color-muted: #8f9bae;
   --color-accent: #5f8ecb;
   --color-line: #2b323a;
   --color-faint: #565b61;
@@ -88,20 +97,21 @@
   --color-paper: #282828;
   --color-shell: #3c3836;
   --color-ink: #ebdbb2;
-  --color-muted: #a89984;
+  --color-muted: #c1b19c;
   --color-accent: #d65d0e;
   --color-line: #3f3d39;
   --color-faint: #666154;
   --color-item-active: #4a4540;
   --color-item-hover: #45403c;
   --color-highlight: #653b1f;
+  --nib-accent-text: #fb7f3d;
 }
 
 [data-theme='green-olive'] {
   --color-paper: #252525;
   --color-shell: #1e1e1e;
   --color-ink: #bfdce5;
-  --color-muted: #8f8f8f;
+  --color-muted: #949494;
   --color-accent: #8fb02a;
   --color-line: #373b3c;
   --color-faint: #566062;
@@ -114,52 +124,56 @@
   --color-paper: #f4f6f9;
   --color-shell: #e8ebf0;
   --color-ink: #24282d;
-  --color-muted: #5b636d;
+  --color-muted: #5a626c;
   --color-accent: #3a78fe;
   --color-line: #dfe1e5;
   --color-faint: #b6b8bc;
   --color-item-active: #dadde2;
   --color-item-hover: #e0e3e8;
   --color-highlight: #bcd0fb;
+  --nib-accent-text: #2560e4;
 }
 
 [data-theme='gruvbox-light'] {
   --color-paper: #fbf1c7;
   --color-shell: #ebdbb2;
   --color-ink: #3c3836;
-  --color-muted: #665c54;
+  --color-muted: #625850;
   --color-accent: #af3a03;
   --color-line: #e8dfb9;
   --color-faint: #c2ba9c;
   --color-item-active: #dfd0a9;
   --color-item-hover: #e4d4ad;
   --color-highlight: #e4ba8c;
+  --nib-accent-text: #ae3902;
 }
 
 [data-theme='pastel-pink'] {
   --color-paper: #fbe1ea;
   --color-shell: #f7c4d7;
   --color-ink: #5c0a29;
-  --color-muted: #8f3d5c;
+  --color-muted: #873655;
   --color-accent: #b63a69;
   --color-line: #ebccd7;
   --color-faint: #cba1b0;
   --color-item-active: #ecb7cb;
   --color-item-hover: #f1bdd0;
   --color-highlight: #e6afc3;
+  --nib-accent-text: #a4285a;
 }
 
 [data-theme='cream-soda'] {
   --color-paper: #ece6da;
   --color-shell: #e0d9ca;
   --color-ink: #4a443c;
-  --color-muted: #665d4e;
+  --color-muted: #605749;
   --color-accent: #3d87c0;
   --color-line: #dcd6ca;
   --color-faint: #bbb5ab;
   --color-item-active: #d6cfc0;
   --color-item-hover: #dad3c4;
   --color-highlight: #b8cad2;
+  --nib-accent-text: #11639a;
 }
 
 /* Winter, Christmas Day's present (lib/theme): frost, and a holly berry for the accent. */
@@ -167,7 +181,7 @@
   --color-paper: #eef3f7;
   --color-shell: #e1e9f0;
   --color-ink: #24323f;
-  --color-muted: #566676;
+  --color-muted: #536373;
   --color-accent: #b13d36;
   --color-line: #d5dfe8;
   --color-faint: #a7b5c2;
@@ -180,7 +194,7 @@
   --color-paper: #252525;
   --color-shell: #1b1b1b;
   --color-ink: #e7e7e7;
-  --color-muted: #8f8f8f;
+  --color-muted: #929292;
   --color-accent: #a7ff00;
   --color-line: #3c3c3c;
   --color-faint: #636363;
@@ -206,7 +220,7 @@
   --color-paper: #282a36;
   --color-shell: #303042;
   --color-ink: #e8eaf6;
-  --color-muted: #8f93ad;
+  --color-muted: #a7abc5;
   --color-accent: #50fa7b;
   --color-line: #3f414d;
   --color-faint: #656773;
@@ -359,22 +373,78 @@ select {
 
 /* Apple's minimum tap target is 44pt. A small control keeps its look and grows
    an invisible hit area instead, so nothing around it moves. In the components
-   layer so a positioning utility on the same element still wins. */
+   layer so a positioning utility on the same element still wins. With a mouse,
+   24px, the least WCAG allows: a card's pin and ×, and Today's pack, were
+   smaller (the audit of 2026-11-29). */
 @layer components {
-  @media (pointer: coarse) {
-    .nib-tap {
-      position: relative;
-    }
+  .nib-tap {
+    position: relative;
+  }
 
+  .nib-tap::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+    transform: translate(-50%, -50%);
+  }
+
+  @media (pointer: coarse) {
     .nib-tap::after {
-      content: '';
-      position: absolute;
-      top: 50%;
-      left: 50%;
       width: max(100%, 44px);
       height: max(100%, 44px);
-      transform: translate(-50%, -50%);
     }
+  }
+}
+
+/* Where the keyboard is (the audit of 2026-11-29): WebKit's own ring is
+   faint, and 43 fields turned theirs off for nothing. A ring in the ink,
+   which reads on every theme's paper and shell, a little out from the edge.
+   :focus-visible, so a click or a tap on a button shows none; a field shows
+   it as it's typed in, as fields do, but not on a touch screen with no
+   keyboard, where its caret and the keyboard say so. Not on the writing,
+   which has its caret, nor on what's focused only to be read from (a sheet, a
+   heading: tabindex -1), nor where an element draws its own ring (a group's
+   fields, `focus:shadow`). Outside the layers, so it beats their
+   outline-none. A choice in a row (role radio) has it further out: a swatch
+   chosen is ringed close in.
+   The ink is the page's, taken here at the root: in the ink of whatever it
+   was in, the ring on one of Look's theme tiles, each in a theme of its own,
+   was that theme's ink on the page round it (1.0 to 1.95:1). A card in
+   colours of its own sets its own (.nib-plus-night; Market's Today's pick).
+   The close of the audit of 2026-11-29. */
+:root {
+  --nib-ring: var(--color-ink);
+}
+
+:where(a[href], button, input, select, textarea, summary, [role='button'], [role='switch'], [role='tab'], [role='radio'], [role='checkbox'], [role='option'], [role='menuitem'], [tabindex]:not([tabindex='-1'])):not(.nib-editor, [class*='focus:shadow']):focus-visible {
+  outline: 2px solid var(--nib-ring);
+  outline-offset: 2px;
+}
+
+:where([role='radio']):focus-visible {
+  outline-offset: 4px;
+}
+
+@media (pointer: coarse) {
+  :root:not([data-keys]) :is(input, textarea, select):focus-visible {
+    outline: none;
+  }
+}
+
+@layer utilities {
+  /* The accent as words: the theme's shade of it that reads, where it has one (--nib-accent-text, above). */
+  .text-accent {
+    color: var(--nib-accent-text, var(--color-accent));
+  }
+
+  /* A field's edge, where the edge is all that shows it's one (the audit of
+     2026-11-29): the line is 1.2:1 on the paper; the muted, as near the paper
+     as still reads at 3:1. */
+  :is(input, textarea, select).border-line {
+    border-color: color-mix(in srgb, var(--color-muted) 85%, var(--color-paper));
   }
 }
 
@@ -505,7 +575,7 @@ select {
 }
 
 .nib-editor a {
-  color: var(--color-accent);
+  color: var(--nib-accent-text, var(--color-accent));
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -513,7 +583,7 @@ select {
 /* A link to another note: the accent, as a link, but dotted, since it opens
    in Nib rather than the browser. Gone once its note is in the trash. */
 .nib-editor .nib-note-link {
-  color: var(--color-accent);
+  color: var(--nib-accent-text, var(--color-accent));
   cursor: pointer;
   text-decoration: underline dotted;
   text-underline-offset: 3px;
@@ -530,7 +600,7 @@ select {
 }
 
 .nib-editor .nib-note-link[data-missing] {
-  color: var(--color-faint);
+  color: var(--color-muted);
   text-decoration: line-through;
 }
 
@@ -705,6 +775,15 @@ select {
   opacity: 0;
   font-size: 16px;
   cursor: pointer;
+}
+
+/* A finger's 44 points at least, round a short name like js (the audit of
+   2026-11-29): up to the code block's top edge, which cuts it off, and the
+   rest down and to the left. A block of one line is 40 high in all. */
+@media (pointer: coarse) {
+  .nib-code-language select {
+    inset: -10px -8px min(-8px, 100% - 34px) min(-8px, 100% - 36px);
+  }
 }
 
 .ProseMirror[contenteditable='false'] .nib-code-language select {
@@ -1003,7 +1082,7 @@ select {
 }
 
 .nib-math[data-empty] .nib-math-drawn {
-  color: var(--color-faint);
+  color: var(--color-muted);
 }
 
 .nib-math.ProseMirror-selectednode,
@@ -1154,7 +1233,7 @@ textarea.nib-math-source {
 .nib-editor li[data-folded] > p:first-child::after,
 .nib-editor li[data-folded] > div > p:first-child::after {
   content: ' …';
-  color: var(--color-faint);
+  color: var(--color-muted);
   font-weight: 400;
 }
 
@@ -1255,9 +1334,60 @@ textarea.nib-math-source {
   background: rgb(74 122 140 / 0.18);
 }
 
+/* Selected words, inverted (the owner's decision of 30 November): the ink as
+   the fill and the paper as the words, as far apart as the theme's text is
+   from its paper. The tint above is 1.2:1 against the paper, and a selection
+   barely showed on the Mac and in a browser. Not while ProseMirror hides the
+   selection for a picture or a formula chosen whole, where it would be paper
+   on paper. On a touch screen iOS lays its own tint and handles over the
+   page, so the tint above stays there, as it was. */
+@media not all and (pointer: coarse) {
+  .nib-editor:not(.ProseMirror-hideselection) ::selection {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  /* Not quite solid, where color-mix() is had (not before Safari 16.2):
+     WebKit pales a solid one, as if over white, and the dark themes' came
+     out grey. */
+  @supports (color: color-mix(in srgb, red 99%, transparent)) {
+    .nib-editor:not(.ProseMirror-hideselection) ::selection {
+      background: color-mix(in srgb, var(--color-ink) 99%, transparent);
+    }
+  }
+
+  /* A picture keeps the tint too: WebKit lays the fill over it, and the ink
+     left a black box where the picture was (the check of the picks). */
+  .nib-editor:not(.ProseMirror-hideselection) img::selection {
+    background: rgb(74 122 140 / 0.18);
+  }
+
+  /* A formula keeps the tint: a fraction's line is drawn in the ink, and went under the fill. */
+  .nib-editor:not(.ProseMirror-hideselection) .nib-math ::selection {
+    background: rgb(74 122 140 / 0.18);
+    color: var(--color-ink);
+  }
+}
+
+/* The Mac app paints none of that. It draws a selection itself, as an iPhone
+   does: a faint tint of the caret's colour laid over the page, whatever
+   ::selection says (seen in the app, 11 December). A highlight the page names
+   it does paint, so there the chosen words are kept as one
+   (lib/selectionPaint): the same ink and paper under the app's tint, and the
+   same exceptions. A picture takes no highlight, and keeps the tint alone. */
+.nib-editor:not(.ProseMirror-hideselection) ::highlight(nib-selection) {
+  background-color: var(--color-ink);
+  color: var(--color-paper);
+}
+
+.nib-editor:not(.ProseMirror-hideselection) .nib-math ::highlight(nib-selection) {
+  background-color: transparent;
+  color: var(--color-ink);
+}
+
 .nib-editor .is-editor-empty:first-child::before {
   content: attr(data-placeholder);
-  color: var(--color-faint);
+  color: var(--color-muted);
   float: left;
   height: 0;
   pointer-events: none;
@@ -1323,6 +1453,37 @@ textarea.nib-math-source {
   opacity: 0;
   visibility: hidden;
   transform: scale(1.03);
+}
+
+/* A wallpaper (Settings → Look, components/Wallpaper): over the library's
+   colour and under everything in it, still while the cards scroll. Its
+   layers are sized by this box (container units), and the box it fills
+   must be positioned and stack on its own, as the library does. */
+.nib-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+
+.nib-wallpaper-layer {
+  position: absolute;
+}
+
+.nib-wallpaper-layer > svg {
+  display: block;
+}
+
+/* The footer's small words sit where most pictures are busiest: a veil of the
+   library's colour keeps them plain to read. The same veil goes on down
+   through the strip the library keeps clear for a phone's home indicator, as
+   a shadow of that height, or the picture's foot shows there as a hard band. */
+.nib-library:has(> .nib-wallpaper) > footer {
+  --veil: color-mix(in srgb, var(--color-shell) 82%, transparent);
+  background: var(--veil);
+  box-shadow: 0 env(safe-area-inset-bottom, 0px) 0 var(--veil);
 }
 
 /* ---------------------------------------------------------------------------
@@ -3143,6 +3304,15 @@ textarea.nib-math-source {
   transform: scale(0.94);
 }
 
+/* On a phone it floats over the list, and under a sheet the tint dims it: the
+   Stampbook's and the Market's cards ended across it, its lower part showing
+   under their edge (the audit of 2026-11-29). Away while a sheet is up. */
+@media (max-width: 639px), (pointer: coarse) and (max-height: 500px) {
+  [data-under-sheets][inert] .nib-new {
+    visibility: hidden;
+  }
+}
+
 .nib-sheet {
   position: fixed;
   z-index: 40;
@@ -3322,6 +3492,8 @@ textarea.nib-math-source {
     radial-gradient(110% 70% at 100% 100%, rgb(152 125 248 / 0.28), transparent 62%),
     #18181c;
   color: #f2f2f7;
+  /* The keyboard's ring in its words' colour: a light theme's ink was 1.02 to 1.84:1 on it (the close of the audit of 2026-11-29). */
+  --nib-ring: #f2f2f7;
 }
 /* The badge itself as a button: graphite, ringed in the glow. */
 .nib-plus-rim {
@@ -3626,9 +3798,11 @@ textarea.nib-math-source {
 }
 
 /* An accent of one's own (Nib Plus), over any theme's: its light-paper
-   shade, or its dark one on a dark page (lib/look ACCENTS). */
+   shade, or its dark one on a dark page (lib/look ACCENTS). Its words in it
+   too, not in the theme's shade of its own accent. */
 :root[data-accent] {
   --color-accent: var(--nib-accent-light);
+  --nib-accent-text: initial;
 }
 
 :root.dark[data-accent] {
@@ -3681,6 +3855,267 @@ textarea.nib-math-source {
 
 .nib-buddy[data-mood='nod'] {
   animation: buddyNod calc(640ms * var(--m)) ease-in-out;
+}
+
+/* A voice note's red dot (components/RecordingBar): a slow pulse while it records; still for less motion. */
+.nib-recording-dot {
+  animation: recordingPulse 1600ms ease-in-out infinite;
+}
+
+@keyframes recordingPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Writing groups (components/GroupsPanel): the group's page comes in a piece at a time, each with a little spring
+   (--i its place in line); the writers' initials pop in one after another; the bars grow in, and slide as counts
+   change; a running sprint's dot breathes; and Inkwell's nib dips in as the day's prompt is written in after it. */
+.nib-group-in {
+  animation: groupIn calc(480ms * var(--m)) cubic-bezier(0.34, 1.4, 0.64, 1) calc(var(--i, 0) * 70ms * var(--m)) backwards;
+}
+
+@keyframes groupIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+
+.nib-group-initial {
+  animation: groupInitial calc(440ms * var(--m)) cubic-bezier(0.34, 1.8, 0.64, 1) calc((140ms + var(--i, 0) * 60ms) * var(--m)) backwards;
+}
+
+@keyframes groupInitial {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.3);
+  }
+}
+
+.nib-group-bar > span {
+  transform-origin: left;
+  transition: width calc(700ms * var(--m)) var(--ease);
+  animation: groupBar calc(800ms * var(--m)) var(--ease) calc(260ms * var(--m)) backwards;
+}
+
+@keyframes groupBar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.nib-group-live {
+  animation: groupLive 1600ms ease-in-out infinite;
+}
+
+@keyframes groupLive {
+  0%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+.nib-group-nib {
+  transform-origin: 50% 90%;
+  animation: groupNib calc(900ms * var(--m)) var(--ease) calc(320ms * var(--m)) backwards;
+}
+
+@keyframes groupNib {
+  0% {
+    opacity: 0;
+    transform: translate(-6px, -12px) rotate(-32deg);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(1px, 1px) rotate(8deg);
+  }
+  78% {
+    transform: rotate(-4deg);
+  }
+}
+
+.nib-group-ink {
+  animation: groupInk calc(1000ms * var(--m)) var(--ease) calc(480ms * var(--m)) backwards;
+}
+
+@keyframes groupInk {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+/* The cards' rows come in after their card, one after another (--j); what's done about a writer, a confirm and the
+   rename form slide open under the row they belong to; a new invite code types itself in; Copied pops. */
+.nib-group-row {
+  animation: groupRow calc(380ms * var(--m)) var(--ease) calc((120ms + min(var(--j, 0), 8) * 45ms) * var(--m)) backwards;
+}
+
+@keyframes groupRow {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+
+/* A writer who's just joined (data-fresh): their row rises in under a wash of the accent that fades, and their
+   initial pops in with a burst, as a folder just made does (.nib-chip[data-fresh]; the owner's word, 12 December).
+   The burst is the folder's, drawn smaller: the card clips what goes past the row. On the group just joined, it waits
+   for the page to come in first. */
+.nib-group-row[data-fresh] {
+  animation: groupJoin calc(1500ms * var(--m)) var(--ease) var(--wait, 0ms) backwards;
+}
+
+.nib-group-row[data-fresh='joined'] {
+  --wait: calc(560ms * var(--m));
+}
+
+@keyframes groupJoin {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+    background-color: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  }
+  22% {
+    opacity: 1;
+    transform: none;
+  }
+  45% {
+    background-color: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.nib-group-row[data-fresh] .nib-group-initial {
+  position: relative;
+  animation: chipIn calc(560ms * var(--m)) cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--wait, 0ms) + 120ms * var(--m)) backwards;
+}
+
+.nib-group-row[data-fresh] .nib-group-initial::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: joinBurst calc(700ms * var(--m)) var(--ease) calc(var(--wait, 0ms) + 260ms * var(--m)) both;
+}
+
+@keyframes joinBurst {
+  from {
+    box-shadow:
+      0 0 0 0 var(--color-accent),
+      0 0 0 0 #e7a33e,
+      0 0 0 0 #df5f86,
+      0 0 0 0 #4f9bd9,
+      0 0 0 0 #5bb37a,
+      0 0 0 0 var(--color-accent),
+      0 0 0 0 #e7a33e,
+      0 0 0 0 #df5f86,
+      0 0 0 0 #4f9bd9,
+      0 0 0 0 #5bb37a;
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    box-shadow:
+      0 -20px 0 -2px var(--color-accent),
+      17px -16px 0 -2px #e7a33e,
+      27px -6px 0 -2px #df5f86,
+      27px 6px 0 -2px #4f9bd9,
+      17px 16px 0 -2px #5bb37a,
+      0 20px 0 -2px var(--color-accent),
+      -17px 16px 0 -2px #e7a33e,
+      -27px 6px 0 -2px #df5f86,
+      -27px -6px 0 -2px #4f9bd9,
+      -17px -16px 0 -2px #5bb37a;
+    opacity: 0;
+  }
+}
+
+.nib-group-drawer {
+  transform-origin: top;
+  animation: groupDrawer calc(320ms * var(--m)) cubic-bezier(0.34, 1.3, 0.64, 1) backwards;
+}
+
+@keyframes groupDrawer {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.85);
+  }
+}
+
+.nib-group-char {
+  animation: groupChar calc(260ms * var(--m)) cubic-bezier(0.34, 1.6, 0.64, 1) calc((200ms + var(--j, 0) * 40ms) * var(--m)) backwards;
+}
+
+@keyframes groupChar {
+  from {
+    opacity: 0;
+    transform: translateY(-9px) scale(0.6);
+  }
+}
+
+.nib-group-pop {
+  animation: groupPop calc(360ms * var(--m)) cubic-bezier(0.34, 1.8, 0.64, 1);
+}
+
+@keyframes groupPop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+:root[data-motion='none'] .nib-group-live {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nib-group-in,
+  .nib-group-initial,
+  .nib-group-live,
+  .nib-group-nib,
+  .nib-group-ink,
+  .nib-group-row,
+  .nib-group-drawer,
+  .nib-group-char,
+  .nib-group-pop,
+  .nib-group-bar > span,
+  .nib-group-row[data-fresh],
+  .nib-group-row[data-fresh] .nib-group-initial {
+    animation: none;
+    transition: none;
+  }
+
+  .nib-group-row[data-fresh] .nib-group-initial::before {
+    display: none;
+  }
+}
+
+:root[data-motion='none'] .nib-recording-dot {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nib-recording-dot {
+    animation: none;
+  }
 }
 
 @keyframes buddyBreathe {

@@ -76,6 +76,12 @@ describe('First steps', () => {
     ])
     await userEvent.click(pill()!)
     expect(screen.queryByRole('dialog', { name: 'First steps' })).toBeNull()
+    // Escape puts it away too, from in it, and the keyboard is back on the button (the audit of 2026-11-29).
+    await userEvent.click(pill()!)
+    screen.getByRole('dialog', { name: 'First steps' }).querySelector('button')!.focus()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'First steps' })).toBeNull()
+    expect(document.activeElement).toBe(pill())
 
     // On a phone, the list stays on screen however far over the button is.
     await page.viewport(390, 844)

@@ -13,7 +13,8 @@ public class NibStorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "entitlement", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "manage", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "manage", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "review", returnType: CAPPluginReturnPromise)
     ]
 
     /// Permanent once the products exist in App Store Connect.
@@ -114,6 +115,21 @@ public class NibStorePlugin: CAPPlugin, CAPBridgedPlugin {
             } catch {
                 call.reject(error.localizedDescription, nil, error)
             }
+        }
+    }
+
+    /// Apple's own ask for a rating, at a moment the page chooses. Apple
+    /// decides whether it shows: every time in a development build, never in
+    /// TestFlight, at most three times a year from the App Store. Never over
+    /// Lock Nib's cover, nor over a sheet Nib has up (sharing, a picker), nor
+    /// with Nib away; `asked` says whether it went to Apple.
+    @objc func review(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard !NibLock.shared.locked, !NibLock.shared.covering, let controller = self.bridge?.viewController,
+                  controller.presentedViewController == nil, let scene = controller.view.window?.windowScene,
+                  scene.activationState == .foregroundActive else { return call.resolve(["asked": false]) }
+            if #available(iOS 16.0, *) { AppStore.requestReview(in: scene) } else { SKStoreReviewController.requestReview(in: scene) }
+            call.resolve(["asked": true])
         }
     }
 

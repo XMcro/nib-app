@@ -44,6 +44,20 @@ export const coinsMessage = (fingerprint: string, claim: string, coins: number) 
  */
 export const inboxCheck = (addressHash: string) => bodyHash(new Uint8Array(new TextEncoder().encode(`nib-inbox-address|${addressHash}`)))
 
+/**
+ * A writing group's signed requests (worker/groups): whose group, which member, what it does, when, and what it
+ * sends. Each member signs with a key of its own for that group, made on joining (src/groups); the group keeps
+ * only the public half. Not a sync request's message, so neither can be taken for the other.
+ */
+export function groupMessage(request: { group: string; member: string; method: string; path: string; time: number; bodyHash: string }): string {
+  return ['nib-group-signed/1', request.group, request.member, request.method.toUpperCase(), request.path, String(request.time), request.bodyHash].join('\n')
+}
+
+/** A member of a group, as the server knows one: a hash of its public key, so a member is named in a request by something short. */
+export async function memberOf(publicKey: string): Promise<string> {
+  return (await bodyHash(new Uint8Array(new TextEncoder().encode(`nib-group-member|${publicKey}`)))).slice(0, 32)
+}
+
 export async function bodyHash(body: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body))
   return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { useBuddy } from './buddy'
 import { count } from './counts'
 import { nibWindow } from './keyboard'
 import { applyLook, setLookPlus, useLook } from './look'
@@ -18,6 +19,7 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
   // on <html> before the first paint, so a chosen size or font never shows
   // the default first.
   const look = useLook()
+  const inkwell = useBuddy()
   useEffect(() => setLookPlus(plusGate, keptStyles))
   useLayoutEffect(() => applyLook(look), [look])
   useEffect(() => {
@@ -32,16 +34,18 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
     const apply = () => {
       applyTheme(shownTheme, look.ownTheme)
       // Lock Nib's cover in the same colours, now and on the next launch,
-      // when it is up before the page has said anything (NibLockPlugin).
+      // when it is up before the page has said anything (NibLockPlugin):
+      // with Inkwell asleep on it if it's in its corner, in the Plus colours
+      // as the corner has it, and moving as much as Customize's Motion lets.
       if (!nativeApp) return
       const colors = getComputedStyle(document.documentElement)
       const color = (name: string) => colors.getPropertyValue(name).trim()
-      nibWindow.setCover({ shell: color('--color-shell'), ink: color('--color-ink') }).catch(() => {})
+      nibWindow.setCover({ shell: color('--color-shell'), ink: color('--color-ink'), inkwell, plus: plusGate.active, motion: look.motion }).catch(() => {})
     }
     apply()
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [shownTheme, look.ownTheme])
+  }, [shownTheme, look.ownTheme, inkwell, plusGate.active, look.motion])
 
   function changeTheme(next: Theme) {
     count('theme_changed')

@@ -17,7 +17,7 @@ import { SPRINTS_PLUS } from './sprint'
 import { WIDGETS_PLUS } from './widgets'
 
 /** What runs from launch and draws nothing: nib:// links and reminder taps, the inbox, the file copy, the keyboard, the vault's cover. */
-export function useLaunchServices({ session, libraryRead, documents, addToOpen, plus, plusKnown, changeKind, hideListOverText, open, openBook, askPlus, sprint, setNotice }: {
+export function useLaunchServices({ session, libraryRead, documents, addToOpen, plus, plusKnown, changeKind, hideListOverText, open, openBook, joinGroup, askPlus, sprint, setNotice }: {
   session: OpenDocument
   /** The first cards are on their way to the screen. */
   libraryRead: boolean
@@ -35,6 +35,8 @@ export function useLaunchServices({ session, libraryRead, documents, addToOpen, 
   open: (id: string) => void
   /** A book's folder shown in Pages, its Manuscript a tap away: for a follow-up on a book (lib/submissions). */
   openBook: (folder: string) => void
+  /** An invite to a writing group, by its code, opened in the library's Writing groups (components/GroupsPanel). */
+  joinGroup: (code: string) => void
   /** The Plus screen, with why. */
   askPlus: (reason: string) => void
   /** Sprints (lib/sprint): whether one's under way, and one started. */
@@ -57,6 +59,7 @@ export function useLaunchServices({ session, libraryRead, documents, addToOpen, 
       if (!sprint.running) await sprint.start(action.sprint)
       return hideListOverText()
     }
+    if (typeof action === 'object' && 'group' in action) return joinGroup(action.group)
     if (typeof action === 'object') return 'book' in action ? openBook(action.book) : openStored(action.open)
     count(action === 'new-page' ? 'page_new' : 'note_new')
     changeKind(action === 'new-page' ? 'page' : 'note')

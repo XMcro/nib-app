@@ -4,6 +4,7 @@ import { EditorState } from '@tiptap/pm/state'
 import type { JSONContent } from '@tiptap/react'
 import { replaceAll, search, SearchQuery } from 'prosemirror-search'
 import { fitted, nibExtensions } from './extensions'
+import { lead, trail } from '../lib/text'
 import { Replacing } from './replacing'
 
 /**
@@ -40,24 +41,8 @@ export function replacedIn(body: JSONContent, query: Replacing): { body: JSONCon
 /** A match, with the words either side of it in its paragraph. */
 export type Match = { before: string; text: string; after: string }
 
-/** Letters either side of a match, about: cut at a space, so no word is broken. */
-const AROUND = 40
-
-const OBJECT = '￼'
-
-function lead(text: string): string {
-  if (text.length <= AROUND) return text
-  const cut = text.slice(-AROUND)
-  const space = cut.indexOf(' ')
-  return `…${space >= 0 && space < AROUND - 1 ? cut.slice(space + 1) : cut}`
-}
-
-function trail(text: string): string {
-  if (text.length <= AROUND) return text
-  const cut = text.slice(0, AROUND)
-  const space = cut.lastIndexOf(' ')
-  return `${space > 0 ? cut.slice(0, space) : cut}…`
-}
+/** What isn't text in a paragraph, a link or a picture, as the bar reads it: one character. */
+export const OBJECT = '￼'
 
 /** Every match in a chapter, in its order. */
 export function matchesIn(doc: PMNode, query: SearchQuery): Match[] {

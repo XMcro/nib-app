@@ -32,9 +32,13 @@ export function FirstSteps({ done, fresh, onPutAway }: { done: Step[]; fresh: St
   // Under the button, but moved left as far as it must be to stay on screen:
   // on a phone, with the day's pack before it, the button is well over to the right.
   const [shift, setShift] = useState(0)
+  // And no lower than the screen, scrolling in itself if it must: a row lower where the top bar wraps, with larger text,
+  // its foot and Put away were under the screen with nothing to scroll them up (the close of the audit of 2026-11-29).
+  const [below, setBelow] = useState(0)
   useLayoutEffect(() => {
     if (!open || !box.current || !list.current) return
     setShift(Math.min(0, innerWidth - 12 - box.current.getBoundingClientRect().left - list.current.offsetWidth))
+    setBelow(box.current.getBoundingClientRect().bottom + 6)
   }, [open])
 
   // Put away again by a press anywhere else.
@@ -48,7 +52,17 @@ export function FirstSteps({ done, fresh, onPutAway }: { done: Step[]; fresh: St
   }, [open])
 
   return (
-    <div ref={box} className="relative">
+    // Escape puts it away too, from it or its button, with the keyboard back on the button (the audit of 2026-11-29).
+    <div
+      ref={box}
+      className="relative"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return
+        event.stopPropagation()
+        setOpen(false)
+        box.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus()
+      }}
+    >
       {/* Drawn afresh as each step is done, so it pops again. */}
       <button
         key={done.length}
@@ -66,8 +80,8 @@ export function FirstSteps({ done, fresh, onPutAway }: { done: Step[]; fresh: St
           ref={list}
           role="dialog"
           aria-label="First steps"
-          style={{ left: shift }}
-          className="nib-float absolute top-[calc(100%+6px)] z-20 w-[min(300px,calc(100vw-24px))] rounded-lg border border-line bg-paper p-3 shadow-[0_10px_30px_rgba(10,20,40,0.12)]"
+          style={{ left: shift, maxHeight: `calc(100dvh - ${Math.round(below) + 12}px - env(safe-area-inset-bottom))` }}
+          className="nib-float absolute top-[calc(100%+6px)] z-20 w-[min(300px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-lg border border-line bg-paper p-3 shadow-[0_10px_30px_rgba(10,20,40,0.12)]"
         >
           <div className="text-[13px] font-medium">First steps</div>
           <p className="mt-0.5 text-[11px] text-muted">

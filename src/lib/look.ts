@@ -36,11 +36,13 @@ export type Look = {
   keyboardBar: string[]
   /** The shape of things, where the theme is their colour (index.css, under `[data-style]`). */
   style: Style
+  /** A picture behind the library, in the theme's colours (components/Wallpaper). */
+  wallpaper: Wallpaper
 }
 
 const SIZES = ['small', 'standard', 'large', 'larger'] as const
 const WIDTHS = ['narrow', 'standard', 'wide'] as const
-const MOTIONS = ['full', 'less', 'none'] as const
+export const MOTIONS = ['full', 'less', 'none'] as const
 const SPACINGS = ['tight', 'standard', 'airy'] as const
 const NOTES_FONTS = ['mono', 'sans', 'serif'] as const
 const PAGES_FONTS = ['sans', 'serif', 'mono'] as const
@@ -49,6 +51,27 @@ const ALIGNS = ['ragged', 'justified'] as const
 /** Plain is Nib as it always was, drawn by no rule of its own. */
 export const STYLES = ['plain', 'notebook', 'typewriter', 'letterpress', 'bold', 'sketch', 'soft', 'glass', 'blueprint', 'deco', 'scrapbook', 'index', 'pixel'] as const
 export type Style = (typeof STYLES)[number]
+
+/**
+ * Pictures behind the library (scripts/wallpapers.mjs draws them), each in
+ * the theme's own colours, so any goes with any theme. None is Nib as it
+ * always was. Ridgeline is free; the rest are Nib Plus.
+ */
+export const WALLPAPERS = ['none', 'ridgeline', 'waves', 'fern', 'star-chart', 'contours', 'penmanship', 'airmail', 'specimen'] as const
+export type Wallpaper = (typeof WALLPAPERS)[number]
+export const WALLPAPER_NAMES: Record<Wallpaper, string> = {
+  none: 'None',
+  ridgeline: 'Ridgeline',
+  waves: 'Waves',
+  fern: 'Fern',
+  'star-chart': 'Star chart',
+  contours: 'Contours',
+  penmanship: 'Penmanship',
+  airmail: 'Airmail',
+  specimen: 'Specimen',
+}
+/** Those without Nib Plus. */
+export const FREE_WALLPAPERS: readonly Wallpaper[] = ['none', 'ridgeline']
 export const STYLE_NAMES: Record<Style, string> = {
   plain: 'Plain',
   notebook: 'Notebook',
@@ -143,9 +166,10 @@ export const DEFAULT_LOOK: Look = {
   toolbar: ['format-bold', 'format-italic', 'format-strike', 'link', 'format-heading', 'format-quote', 'code'],
   keyboardBar: ['format-checklist', 'format-bullets', 'format-numbers'],
   style: 'plain',
+  wallpaper: 'none',
 }
 
-const PLUS_PARTS = ['notesFont', 'pagesFont', 'paragraphs', 'align', 'accent', 'highlight', 'ownTheme', 'toolbar', 'keyboardBar', 'typewriter', 'dim', 'style'] as const
+const PLUS_PARTS = ['notesFont', 'pagesFont', 'paragraphs', 'align', 'accent', 'highlight', 'ownTheme', 'toolbar', 'keyboardBar', 'typewriter', 'dim', 'style', 'wallpaper'] as const
 
 const STORAGE_KEY = 'nib-look'
 
@@ -179,6 +203,7 @@ export function parseLook(value: unknown): Look {
     toolbar: tools(TOOLBAR_TOOLS, TOOLBAR_MAX, stored.toolbar, DEFAULT_LOOK.toolbar),
     keyboardBar: tools(KEYBOARD_TOOLS, KEYBOARD_MAX, stored.keyboardBar, DEFAULT_LOOK.keyboardBar),
     style: oneOf(STYLES, stored.style, DEFAULT_LOOK.style),
+    wallpaper: oneOf(WALLPAPERS, stored.wallpaper, DEFAULT_LOOK.wallpaper),
   }
 }
 
@@ -208,10 +233,15 @@ function read(): Look {
   }
 }
 
-/** The look to draw: the Plus half only with Plus, once the App Store has answered, but for a style kept for good with coins (`kept`). */
+/** The look to draw: the Plus half only with Plus, once the App Store has answered, but for a style kept for good with coins (`kept`) and a free wallpaper. */
 export function shownLook(look: Look, plus: { active: boolean; known: boolean }, kept: readonly string[] = []): Look {
   if (!plus.known || plus.active) return look
-  return { ...look, ...Object.fromEntries(PLUS_PARTS.map((part) => [part, DEFAULT_LOOK[part]])), ...(kept.includes(look.style) && { style: look.style }) }
+  return {
+    ...look,
+    ...Object.fromEntries(PLUS_PARTS.map((part) => [part, DEFAULT_LOOK[part]])),
+    ...(kept.includes(look.style) && { style: look.style }),
+    ...(FREE_WALLPAPERS.includes(look.wallpaper) && { wallpaper: look.wallpaper }),
+  }
 }
 
 let chosen = read()

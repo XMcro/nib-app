@@ -2,8 +2,8 @@ import { touchApp } from './platform'
 
 /** iOS's body text at its default size, in points. */
 const BODY = 17
-/** At the largest of iOS's ordinary sizes. The Larger Accessibility Sizes go up to three times, and Nib's rows, sheets and fixed-height buttons don't survive that. */
-const MOST = 23 / BODY
+/** Twice the default: the first two Larger Accessibility Sizes in full (28 and 33 points), the three above held there. They go on to three times (53), where on a phone Notes runs into Commands above the writing, and the library's chips outgrow their height. */
+const MOST = 2
 
 /**
  * iOS's Larger Text, for Nib's own words: its buttons, rows and sheets. They're

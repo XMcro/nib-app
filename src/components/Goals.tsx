@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { type DailyReminder, DEFAULT_TIME } from '../lib/dailyReminder'
 import { invitationsHere } from '../lib/invitationSwitch'
+import { calendarEverywhere } from '../lib/dayWords'
 import { CALENDAR_DAYS, readCalendar } from '../lib/goal'
 import { localDay } from '../lib/time'
 import { ReminderError } from '../lib/reminders'
@@ -21,8 +22,10 @@ const dayOf = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(un
 
 /**
  * The daily goal and the daily reminder, free, and with Nib Plus a calendar
- * of words written each day for the last 26 weeks on this device, a week to
- * a column, Sunday at the top; and under it the year's stats (lib/writingStats).
+ * of words written each day for the last 26 weeks on every device (lib/dayWords),
+ * a week to a column, Sunday at the top; and under it the year's stats
+ * (lib/writingStats): its days every device's, its books, folders and hours
+ * this device's, which is all that's known of them.
  */
 export function Goals({
   goal,
@@ -41,7 +44,7 @@ export function Goals({
   onBack?: () => void
 }) {
   // Read once on opening: nothing is written while the writer is in here.
-  const [calendar] = useState(readCalendar)
+  const [calendar] = useState(() => calendarEverywhere(readCalendar()))
   const [stats] = useState(() => summarize(calendar, readFolders(), readHours(), Date.now()))
   const today = new Date()
   const first = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() - (WEEKS - 1) * 7)
@@ -76,7 +79,7 @@ export function Goals({
           placeholder="Off"
           onChange={(event) => onGoalChange(Number(event.target.value))}
           aria-label="Daily goal, in words"
-          className="w-12 min-w-0 bg-transparent text-right text-[13px] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+          className="w-12 min-w-0 bg-transparent text-right text-[13px] outline-none placeholder:text-muted pointer-coarse:text-[16px]"
         />
         {goal > 0 && <span className="text-[13px] text-muted">words</span>}
       </label>
@@ -112,7 +115,7 @@ export function Goals({
             ))}
           </div>
           <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
-            {summary}. Kept on this device.
+            {summary}. From all your devices.
           </p>
           <Stats sums={stats} />
         </>
@@ -127,7 +130,7 @@ export function Goals({
  * It's in Goals all month.
  */
 export function YearCardOffer({ onDone }: { onDone: () => void }) {
-  const [calendar] = useState(readCalendar)
+  const [calendar] = useState(() => calendarEverywhere(readCalendar()))
   const [sums] = useState(() => summarize(calendar, readFolders(), readHours(), Date.now()))
   const heading = useId()
   return (
@@ -136,7 +139,7 @@ export function YearCardOffer({ onDone }: { onDone: () => void }) {
       <h2 id={heading} className="text-[14px] font-medium">
         Your {sums.year}, as a card
       </h2>
-      <p className="mt-2 text-[14px] leading-[1.5] text-muted">Made from what you wrote on this device, to save or share. You’ll find it in Settings, under Goals, all December.</p>
+      <p className="mt-2 text-[14px] leading-[1.5] text-muted">Made from what you wrote on all your devices, to save or share. You’ll find it in Settings, under Goals, all December.</p>
       <YearCard sums={sums} calendar={calendar} onClose={onDone} />
     </Sheet>
   )
@@ -257,7 +260,7 @@ function Stats({ sums }: { sums: Summary }) {
         </>
       )}
       <p className="mt-1.5 text-[13px] leading-[1.5] text-muted">
-        Kept on this device. Books, folders and hours are counted from this update on.
+        Words from all your devices. Books, folders and hours from this one, counted from this update on.
       </p>
     </>
   )
@@ -289,7 +292,8 @@ function InvitationsRow({ daily }: { daily: Pick<DailyReminder, 'invitations' | 
           aria-checked={on}
           aria-label="Invitations to write"
           onClick={() => void change(!on)}
-          className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${on ? 'bg-ink' : 'bg-line'}`}
+          // Off, ringed in the muted colour, as Settings' switches are (SettingsParts Switch): the line is 1.2:1 on the paper (the close of the audit of 2026-11-29).
+          className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${on ? 'bg-ink' : 'bg-line inset-ring inset-ring-muted'}`}
         >
           <span
             aria-hidden
@@ -334,7 +338,8 @@ function DailyRow({ daily }: { daily: Pick<DailyReminder, 'time' | 'change'> }) 
           aria-checked={on}
           aria-label="Daily reminder"
           onClick={() => void change(on ? null : time)}
-          className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${on ? 'bg-ink' : 'bg-line'}`}
+          // Off, ringed as the one for invitations is.
+          className={`nib-tap relative h-[18px] w-[30px] shrink-0 cursor-pointer rounded-full transition-colors ${on ? 'bg-ink' : 'bg-line inset-ring inset-ring-muted'}`}
         >
           <span
             aria-hidden

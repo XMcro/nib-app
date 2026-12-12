@@ -19,7 +19,7 @@ export function AttachmentsPanel({ items, trash, onBack, onOpen }: { items: Item
         <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
           ← Back
         </button>
-        <span className="text-[11px] text-faint">{rows.length === 0 ? 'Attachments' : `${rows.length === 1 ? '1 attachment' : `${rows.length} attachments`} · ${sizeText(bytes)}`}</span>
+        <span className="text-[11px] text-muted">{rows.length === 0 ? 'Attachments' : `${rows.length === 1 ? '1 attachment' : `${rows.length} attachments`} · ${sizeText(bytes)}`}</span>
       </div>
 
       {rows.length === 0 ? (

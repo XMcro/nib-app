@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, render, renderHook, screen, within } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLook, setLookPlus, useChosenLook, useLook } from '../lib/look'
 import { STYLE_PRICE, type Trade } from '../lib/market'
 import type { StampMarket } from '../lib/marketActions'
-import { StyleTiles } from './StyleTiles'
+import { StyleTiles, WallpaperTiles } from './StyleTiles'
+import { Wallpaper } from './Wallpaper'
 
 const tiles = () => within(screen.getByRole('radiogroup', { name: 'Styles' }))
 const shown = () => renderHook(() => useLook()).result.current.style
@@ -90,5 +91,62 @@ describe('the styles in Settings', () => {
     expect(shown()).toBe('sketch')
     act(() => setLookPlus({ active: false, known: true }, []))
     expect(shown()).toBe('plain')
+  })
+})
+
+describe('the wallpapers in Settings', () => {
+  const wallpapers = () => within(screen.getByRole('radiogroup', { name: 'Wallpapers' }))
+  const shownWallpaper = () => renderHook(() => useLook()).result.current.wallpaper
+  const chosenWallpaper = () => renderHook(() => useChosenLook()).result.current.wallpaper
+
+  function showWallpapers(plus: boolean) {
+    setLookPlus({ active: plus, known: true })
+    const onPlus = vi.fn()
+    render(<WallpaperTiles plus={plus} onPlus={onPlus} />)
+    return onPlus
+  }
+
+  it('are None and eight pictures, None chosen to begin with, each tile drawing its own', async () => {
+    const { container } = render(<WallpaperTiles plus onPlus={() => {}} />)
+    expect(wallpapers().getAllByRole('radio')).toHaveLength(9)
+    expect(wallpapers().getByRole('radio', { checked: true }).getAttribute('aria-label')).toBe('None')
+    await waitFor(() => expect(container.querySelectorAll('.nib-wallpaper svg').length).toBeGreaterThanOrEqual(8))
+  })
+
+  it('with Plus, change the wallpaper at a tap', async () => {
+    showWallpapers(true)
+    await userEvent.click(wallpapers().getByRole('radio', { name: 'Fern' }))
+    expect(shownWallpaper()).toBe('fern')
+  })
+
+  it('without Plus, Ridgeline is free and the rest lead to Nib Plus', async () => {
+    const onPlus = showWallpapers(false)
+    await userEvent.click(wallpapers().getByRole('radio', { name: 'Ridgeline' }))
+    expect(shownWallpaper()).toBe('ridgeline')
+    await userEvent.click(wallpapers().getByRole('radio', { name: 'Waves, Nib Plus' }))
+    expect(onPlus).toHaveBeenCalled()
+    expect(chosenWallpaper()).toBe('ridgeline')
+  })
+})
+
+describe('a wallpaper', () => {
+  // Waves fills with a pattern by id: two copies with the same ids would both
+  // draw the first copy's, in its colours, or nothing if it's hidden.
+  it('makes its ids its own, in each copy, and points only at its own', async () => {
+    const { container } = render(
+      <>
+        <div data-copy="a"><Wallpaper id="waves" /></div>
+        <div data-copy="b"><Wallpaper id="waves" /></div>
+      </>,
+    )
+    await waitFor(() => expect(container.querySelectorAll('pattern')).toHaveLength(2))
+    const ids = [...container.querySelectorAll('[id]')].map((element) => element.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    for (const copy of container.querySelectorAll('[data-copy]')) {
+      const own = new Set([...copy.querySelectorAll('[id]')].map((element) => element.id))
+      const pointed = [...copy.innerHTML.matchAll(/url\(#([^)]+)\)/g)].map((match) => match[1])
+      expect(pointed.length).toBeGreaterThan(0)
+      for (const id of pointed) expect(own.has(id)).toBe(true)
+    }
   })
 })

@@ -52,7 +52,11 @@ export function usePurchase(onEntitlement: (entitlement: Entitlement) => void, s
         if (result.status === 'purchased' && result.entitlement) onEntitlement(result.entitlement)
         if (result.status === 'pending') setMessage('Waiting for approval. Plus turns on as soon as it’s approved.')
       } catch {
-        setMessage('The purchase didn’t go through.')
+        // Nearly always nothing was paid. But the App Store can take payment for a purchase Nib then can't verify
+        // (NibStorePlugin), so it isn't said that nothing was: what to do if it was (the audit of 2026-11-29). "Try":
+        // that purchase is finished unverified, and Restore turns Plus on only if the App Store now hands it back
+        // verified, which it may not (the close of that audit).
+        setMessage('The purchase didn’t go through. If you were charged, try Restore purchases.')
       }
     })
 

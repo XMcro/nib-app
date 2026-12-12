@@ -134,7 +134,7 @@ export function PlaceChips({
 }) {
   // `open`: a folder whose own folders are showing, with one of them chosen and not it.
   const chip = (selected: boolean, drop?: string, open = false) =>
-    `nib-tap nib-chip relative flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] whitespace-nowrap pointer-coarse:h-9 pointer-coarse:text-[13px] ${
+    `nib-tap nib-chip relative flex h-7 max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] whitespace-nowrap pointer-coarse:h-9 pointer-coarse:text-[13px] ${
       drop !== undefined && over === drop ? 'border-accent bg-accent text-paper' : selected ? 'border-ink bg-ink text-paper' : open ? 'border-ink text-ink' : 'border-line text-muted hover:text-ink'
     }`
   // How wide "+ New folder" was when clicked, for its field to open out from.
@@ -199,7 +199,8 @@ export function PlaceChips({
           {(folder.color || folder.icon) && <FolderMark look={folder} onInk={showing({ folder: folder.name })} />}
         </>
       )}
-      {name} <Count n={folder.count} />
+      {/* A long name is cut short inside its chip, its count still beside it (the audit of 2026-11-29: one of 55 characters ran off a phone's screen). */}
+      <span className="truncate">{name}</span> <Count n={folder.count} />
     </button>
   )
 
@@ -224,7 +225,15 @@ export function PlaceChips({
   )
 
   return (
-    <div ref={row} role="group" aria-label="Show" className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+    // On a phone, a third of the screen at most, scrolling in its own place: nothing above the notes scrolls with
+    // them, and a vault brought in with its dozens of folders and tags stood taller than the screen, the notes under
+    // it out of reach (the audit of 2026-11-29). A chip is still dragged by holding it; a swipe scrolls. The most is
+    // a whole number of a phone's rows (a chip's 36 points and the 6 between) and half of one more, so that a row cut
+    // through says there are more below. And 230 points wide at the least: beside Select and the order, a 320-point
+    // phone left them a column 185 wide, two short chips to a row (the audit of 2026-11-29). Select goes under them instead.
+    // And fewer rows as Larger Text grows the title, the switch and the footer round them, five points fewer for each
+    // it adds to their 13, one row at the least: at twice the size, on a 320 by 568 phone, they left the notes 100.
+    <div ref={row} role="group" aria-label="Show" className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[13px] phone:max-h-[calc(round(down,max(42px,32dvh-5*(1em-13px)),42px)+18px)] phone:min-w-[min(100%,230px)] phone:overflow-y-auto phone:overscroll-contain">
       <button aria-pressed={!place} onClick={() => onChange(null)} className={chip(!place)}>
         All
       </button>
@@ -265,7 +274,7 @@ export function PlaceChips({
           className={chip(showing({ category: category.name }), `category:${category.name}`)}
         >
           <CategoryDot color={category.color} />
-          {category.name} <Count n={category.count} />
+          <span className="truncate">{category.name}</span> <Count n={category.count} />
         </button>
       ))}
       {(archived > 0 || showingArchive) && (
@@ -314,7 +323,8 @@ function Count({ n }: { n: number }) {
   const moved = useRef(false)
   if (n !== first.current) moved.current = true
   return (
-    <span key={n} data-rolled={moved.current || undefined} className="nib-count inline-block text-[11px] opacity-60">
+    // The muted colour at full strength: at 60% it read at 2.1 to 3:1 (the audit of 2026-11-29).
+    <span key={n} data-rolled={moved.current || undefined} className="nib-count inline-block text-[11px]">
       {n}
     </span>
   )
@@ -544,12 +554,13 @@ export function FoldersPanel({
   }
 
   return (
-    <div className="nib-swap flex flex-1 flex-col overflow-y-auto">
+    // Not sideways: the bigger places a finger can press round its small buttons reached 3 points past it (the audit of 2026-11-29).
+    <div className="nib-swap flex flex-1 flex-col overflow-x-hidden overflow-y-auto">
       <div className="flex items-center justify-between px-4 pb-2">
         <button onClick={onBack} className={quiet}>
           ← Back
         </button>
-        <span className="text-[11px] text-faint">Folders and categories</span>
+        <span className="text-[11px] text-muted">Folders and categories</span>
       </div>
 
       <p className="px-4 pb-2 text-[11px] leading-[1.5] text-muted">Shared by notes and pages. Removing one keeps everything that was in it. For a folder inside another, give both names, Novel/Part 1, or Move one there.</p>

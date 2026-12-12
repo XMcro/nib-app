@@ -1020,10 +1020,16 @@ describe('The stampbook', () => {
     // Again, on this Apple Account: used, without asking the server.
     expect(await said('NIB-TEST-CODE')).toBe('You’ve used that code already.')
     expect(await said('NIB-TEST-CODX')).toBe('That isn’t a code Nib knows. Check it and try again.')
+    // The audit of 2026-11-29: a code that won't do is marked so, and why is heard from the field; a refusal that isn't the code's isn't.
+    const wrong = () => [field.getAttribute('aria-invalid'), document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent]
+    expect(wrong()).toEqual(['true', 'That isn’t a code Nib knows. Check it and try again.'])
     expect(await said('NIB-FULL-CODE')).toBe('That code has been used as many times as it can be.')
+    expect(wrong()).toEqual(['true', 'That code has been used as many times as it can be.'])
     expect(await said('NIB-BUSY-CODE')).toBe('That’s as many codes as Nib takes from one connection in a day. Try again tomorrow.')
+    expect(wrong()).toEqual([null, 'That’s as many codes as Nib takes from one connection in a day. Try again tomorrow.'])
     // No connection: said so, and this attempt's claim kept, to be counted once when it's tried again.
     expect(await said('NIB-AWAY-CODE')).toBe('Nib couldn’t reach its server. Try again when you’re online.')
+    expect(wrong()[0]).toBeNull()
     expect(Object.keys(JSON.parse(localStorage.getItem('nib-coin-claims')!))).toHaveLength(1)
     expect(market.getByText('300 coins')).toBeTruthy()
   })
@@ -1488,13 +1494,16 @@ describe('In December', () => {
     coinsCollected()
     localStorage.setItem('nib-stamps', JSON.stringify(['2026-12-03', '2026-12-10']))
     localStorage.setItem('nib-goal-calendar', JSON.stringify({ '2026-12-03': 120, '2026-12-10': 300 }))
+    // And the Mac's (lib/dayWords): December is every device's.
+    localStorage.setItem('nib-day-words', JSON.stringify({ macmacmacmac0002: { '2026-12-10': 100, '2026-12-11': 200 } }))
     await act(async () => void render(<App />))
     await later()
     await newNote()
     await userEvent.click(screen.getByRole('button', { name: 'A Christmas present' }))
     const card = within(screen.getByRole('dialog', { name: 'Happy Christmas' }))
     expect(card.getByRole('img').getAttribute('aria-label')).toMatch(/^A gold star for Christmas Day, /)
-    expect(card.getByText(/^You wrote/).textContent).toBe('You wrote 420 words on 2 days, and opened 2 of 24 doors.')
+    expect(card.getByText(/^You wrote/).textContent).toBe('You wrote 720 words on 3 days, and opened 2 of 24 doors.')
+    expect(card.getByText('Words written on all your devices.')).toBeTruthy()
     expect(document.querySelector('[data-snow]')!.children.length).toBeGreaterThan(0)
     // Given: Christmas Day's stamp is in the album, and the present is opened for good.
     expect(JSON.parse(localStorage.getItem('nib-stamps')!)).toEqual(['2026-12-03', '2026-12-10', '2026-12-25'])

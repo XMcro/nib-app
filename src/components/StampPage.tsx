@@ -16,7 +16,7 @@ export function Blank({ label, large = false }: { label: string; large?: boolean
   return (
     <span
       aria-hidden
-      className={`flex items-center justify-center rounded-[2px] border border-dashed border-line text-faint ${large ? 'h-[132px] w-[110px] text-[15px]' : 'h-[48px] w-[40px] text-[10px]'}`}
+      className={`flex items-center justify-center rounded-[2px] border border-dashed border-line text-muted ${large ? 'h-[132px] w-[110px] text-[15px]' : 'h-[48px] w-[40px] text-[10px]'}`}
     >
       {label}
     </span>

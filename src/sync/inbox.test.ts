@@ -153,7 +153,8 @@ describe('the library’s inbox, from a device', () => {
 
   it('makes a note of each post: its title first, its text read as Markdown, its link last; dated when it came, and cleared from the server', async () => {
     const address = await hash(secretOf((await newInboxAddress(keys, server.api)).address))
-    const at = Date.UTC(2026, 10, 11, 9, 30)
+    // A day ago by the clock, not a date: the server lets a post go once it has waited its time, and a date here did.
+    const at = Date.now() - 86_400_000
     await server.post(address, { title: '  Tide   times ', text: '## Today\n\nHigh water at **06:12**.\n\n- [ ] Check the moorings\n- [x] Call the harbour\n\n1. One\n2. Two', url: 'https://example.com/tides?day=1' }, at)
     await server.post(address, { text: 'Only words.' }, at + 1000)
     await server.post(address, { url: 'https://example.com/only-a-link' }, at + 2000)

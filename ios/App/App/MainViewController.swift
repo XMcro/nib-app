@@ -15,7 +15,7 @@ private final class BridgeGate: NSObject, WKScriptMessageHandler {
     /// `jsName` here), and Capacitor's own for the console's lines.
     private static let plugins: Set<String> = [
         "NibStore", "NibKeychain", "NibPdf", "NibSave", "NibWindow", "NibLock", "NibClipboard", "NibReminders",
-        "NibInbox", "NibText", "NibPicture", "NibSpeech", "NibCloud", "NibPreview", "NibBlog", "NibFolder", "Filesystem", "Share", "Console",
+        "NibInbox", "NibText", "NibPicture", "NibSpeech", "NibRecorder", "NibCloud", "NibPreview", "NibBlog", "NibFolder", "Filesystem", "Share", "Console",
     ]
     private weak var bridge: WKScriptMessageHandler?
     private let page: URL
@@ -45,6 +45,57 @@ private final class BridgeGate: NSObject, WKScriptMessageHandler {
     }
 }
 
+/// What the web view asks of the app besides the page's calls (its UI
+/// delegate): Capacitor's to answer, but for the camera and the microphone,
+/// and the device's motion, which Capacitor gave to anything that asked, and
+/// a window opened on an address. Nib's page never asks for any of them:
+/// Attach a file's Take Photo or Video is the system's own picker, which
+/// doesn't ask this, and a voice note is the app's own recorder
+/// (NibRecorderPlugin). Script that ever got into the page could have
+/// listened through them (the audit of 2026-11-29, M5).
+/// All else, the page's alerts among it, goes on to Capacitor: WebKit asks
+/// what its delegate answers as it's set, and hears what Capacitor answers.
+private final class PageAsks: NSObject, WKUIDelegate {
+    private weak var capacitor: WKUIDelegate?
+
+    init(_ capacitor: WKUIDelegate) {
+        self.capacitor = capacitor
+    }
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        super.responds(to: aSelector) || capacitor?.responds(to: aSelector) == true
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        capacitor?.responds(to: aSelector) == true ? capacitor : nil
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+
+    /// The device's motion and which way up it's held: nothing in Nib reads
+    /// either (the audit of 2026-11-29).
+    func webView(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(.deny)
+    }
+
+    /// `window.open`, which comes here and not past the check every other way
+    /// of going somewhere passes (NibWindowPlugin `shouldOverrideLoad`): on to
+    /// Capacitor, which hands it to the system, only an address that leaves
+    /// Nib as that lets one, and only with Nib in front, its cover down.
+    /// Capacitor asks that Nib be in front of a link gone to, not of a window
+    /// opened: script that ever got into the page could have opened one with
+    /// Nib away or behind Lock Nib (the audit of 2026-11-29). Nib's own, Rate
+    /// Nib and a blog post's Open it, are each a tap.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        guard let url = navigationAction.request.url, NibWindowPlugin.goesOut(url),
+              webView.window?.windowScene?.activationState == .foregroundActive,
+              !NibLock.shared.locked, !NibLock.shared.covering else { return nil }
+        return capacitor?.webView?(webView, createWebViewWith: configuration, for: navigationAction, windowFeatures: windowFeatures)
+    }
+}
+
 /// Capacitor's view controller, plus the plugins that live in this app rather
 /// than in npm packages. Those have to be registered by hand.
 class MainViewController: CAPBridgeViewController {
@@ -59,6 +110,8 @@ class MainViewController: CAPBridgeViewController {
     override func instanceDescriptor() -> InstanceDescriptor {
         InstanceDescriptor()
     }
+
+    private var pageAsks: PageAsks?
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(NibStorePlugin())
@@ -75,6 +128,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NibTextPlugin())
         bridge?.registerPluginInstance(NibPicturePlugin())
         bridge?.registerPluginInstance(NibSpeechPlugin())
+        bridge?.registerPluginInstance(NibRecorderPlugin())
         bridge?.registerPluginInstance(NibCloudPlugin())
         bridge?.registerPluginInstance(NibPreviewPlugin())
 
@@ -84,6 +138,12 @@ class MainViewController: CAPBridgeViewController {
         if let capacitor = bridge as? CapacitorBridge, let controller = webView?.configuration.userContentController {
             controller.removeScriptMessageHandler(forName: "bridge")
             controller.add(BridgeGate(to: capacitor.webViewDelegationHandler, page: capacitor.config.serverURL), name: "bridge")
+        }
+        // And what the web view asks besides, past PageAsks first. Here, after Capacitor has made the web view and
+        // given it its own; the web view holds its delegate weakly, so this does.
+        if let capacitor = bridge as? CapacitorBridge {
+            pageAsks = PageAsks(capacitor.webViewDelegationHandler)
+            webView?.uiDelegate = pageAsks
         }
 
         // On the Mac, tell the page so before any of it runs (`macApp` in
@@ -96,6 +156,12 @@ class MainViewController: CAPBridgeViewController {
                 WKUserScript(source: "window.nibPlatform = 'mac'", injectionTime: .atDocumentStart, forMainFrameOnly: true)
             )
         }
+        // The system's version, for a bug report whose writer chooses to add it
+        // (`systemVersion` in src/lib/platform.ts). On the Mac, the macOS one.
+        let system = ProcessInfo.processInfo.operatingSystemVersion
+        webView?.configuration.userContentController.addUserScript(
+            WKUserScript(source: "window.nibOS = '\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)'", injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        )
         // A cold launch with Lock Nib on always locks (NibLock), so the page's
         // loading screen holds its line till the cover is down (index.html).
         if NibLock.shared.enabled {
@@ -240,9 +306,14 @@ class MainViewController: CAPBridgeViewController {
 extension CAPPlugin {
     /// Asks the writer, in an alert of the app's own, before a plugin goes to
     /// an address the page gave it (NibPicture, NibBlog). Nothing in the page
-    /// can answer it, so script that ever got into the page couldn't send the
-    /// writer's words to a server of its own past the page's content policy
-    /// (the audit of 25 November). `answer` is told on the main thread: no,
+    /// can answer it, so script that ever got into the page couldn't use
+    /// these to send the writer's words to a server of its own past the page's
+    /// content policy (the audit of 25 November). That isn't every way out:
+    /// such script could still go to a web address, which the system opens in
+    /// the browser with whatever the address carries. Only the web, mail, a
+    /// phone, a message and the Mac App Store are handed out, so no other
+    /// app's address and no file (NibWindowPlugin `outward`, the audit of
+    /// 2026-11-29). `answer` is told on the main thread: no,
     /// when Nib isn't on screen or is asking already, so a page that asks and
     /// asks again gets one question at a time.
     func askWriter(_ title: String, _ message: String, _ yes: String, answer: @escaping (Bool) -> Void) {

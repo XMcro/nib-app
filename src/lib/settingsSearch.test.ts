@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { searchSettings, settingsIndex, type SettingsHas } from './settingsSearch'
 
-const WEB: SettingsHas = { app: false, mac: false, touch: false, feedback: false, winter: false, sync: true }
-const PHONE: SettingsHas = { app: true, mac: false, touch: true, feedback: true, winter: false, sync: true }
-const MAC: SettingsHas = { app: true, mac: true, touch: false, feedback: true, winter: false, sync: true }
+const WEB: SettingsHas = { app: false, mac: false, touch: false, feedback: false, share: false, rate: false, winter: false, sync: true, voice: false }
+const PHONE: SettingsHas = { app: true, mac: false, touch: true, feedback: true, share: true, rate: true, winter: false, sync: true, voice: true }
+const MAC: SettingsHas = { app: true, mac: true, touch: false, feedback: true, share: true, rate: true, winter: false, sync: true, voice: true }
 const names = (has: SettingsHas) => settingsIndex(has).map((entry) => entry.label)
 const find = (has: SettingsHas, typed: string) => searchSettings(settingsIndex(has), typed).map((entry) => entry.label)
 
@@ -19,8 +19,22 @@ describe('the settings search finds', () => {
     expect(names(MAC)).not.toContain('App icon')
     expect(names(WEB)).not.toContain('Send feedback')
     expect(names(PHONE)).toContain('Send feedback')
+    expect(names(WEB)).not.toContain('Share Nib with a friend')
+    expect(find(PHONE, 'invite')).toContain('Share Nib with a friend')
+    expect(find(MAC, 'recommend')).toContain('Share Nib with a friend')
+    expect(find(PHONE, 'free gift')).toContain('Share Nib with a friend')
+    expect(names(WEB)).not.toContain('Rate Nib on the App Store')
+    for (const typed of ['rate', 'review', 'stars', 'rating']) expect(find(PHONE, typed)).toContain('Rate Nib on the App Store')
+    expect(find(MAC, 'write a review')).toContain('Rate Nib on the App Store')
     expect(names(PHONE)).not.toContain('Winter')
     expect(names({ ...PHONE, winter: true })).toContain('Winter')
+  })
+
+  it('the reminder before a voice note only where one can be made', () => {
+    expect(find(PHONE, 'recording')).toContain('Before you record')
+    expect(find(MAC, 'meeting')).toContain('Before you record')
+    expect(names({ ...PHONE, voice: false })).not.toContain('Before you record')
+    expect(names(WEB)).not.toContain('Before you record')
   })
 
   // Found in the audit of 25 November: with sync off, Sync shows neither, and a search for them landed on its heading.
@@ -58,7 +72,7 @@ describe('the settings search finds', () => {
   })
 
   it('where each is: every page it names is one Settings has', () => {
-    const pages = new Set(['look', 'writing', 'goals', 'billing', 'backup', 'data', 'privacy', 'help', 'sync'])
+    const pages = new Set(['look', 'writing', 'goals', 'billing', 'backup', 'data', 'privacy', 'help', 'sync', 'voices'])
     for (const entry of settingsIndex(MAC)) expect(pages.has(entry.page), entry.label).toBe(true)
   })
 })

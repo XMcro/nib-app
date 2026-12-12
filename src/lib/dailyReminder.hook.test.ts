@@ -130,6 +130,25 @@ describe('the daily reminder’s fortnight on the device', () => {
     expect(device.find((one) => one.id === today)).toMatchObject({ at: at('2026-11-04', '19:00'), title: DAILY_TITLE })
   })
 
+  // Every device's words (lib/dayWords): written on the Mac, the day is written on, and the days away are the Mac's too.
+  it('goes by the words of every device: none today once the Mac has written, and no days away the day after', async () => {
+    const { tellInvitations, LINES } = await import('./invitations')
+    tellInvitations({ documents: [], plus: false, inkwell: false, wrote: false })
+    localStorage.setItem('nib-daily-reminder', JSON.stringify(null))
+    localStorage.setItem('nib-invitations', JSON.stringify(true))
+    // Last written on here ten days ago; on the Mac, yesterday.
+    localStorage.setItem('nib-goal-calendar', JSON.stringify({ '2026-10-25': 400 }))
+    localStorage.setItem('nib-day-words', JSON.stringify({ macmacmacmac0002: { '2026-11-03': 450 } }))
+    renderHook(() => useDailyReminder(false))
+    await settled()
+    const away = LINES.filter((line) => line.prompt === 'away').map((line) => line.id)
+    expect(JSON.parse(localStorage.getItem('nib-invitations-sent')!)['2026-11-04'].id).not.toBeOneOf(away)
+    localStorage.setItem('nib-day-words', JSON.stringify({ macmacmacmac0002: { '2026-11-03': 450, '2026-11-04': 50 } }))
+    back()
+    await settled()
+    expect(ids()[0]).toBe(`${DAILY}2026-11-05`)
+  })
+
   it('rings one invitation a day: once today’s has rung, nothing that moves the slot later sets it again', async () => {
     localStorage.setItem('nib-daily-reminder', JSON.stringify(null))
     localStorage.setItem('nib-invitations', JSON.stringify(true))

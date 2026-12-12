@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { BlogError, blogPlugin, connectGhost, connectMicroblog, connectWordPress, type Service } from '../lib/blog'
 
 const primary = 'nib-tap w-full cursor-pointer rounded-md bg-ink py-2 text-[14px] font-medium text-paper disabled:cursor-default disabled:opacity-50'
@@ -31,17 +31,26 @@ export function BlogPanel({ plus = true, onBack }: {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // What the blog didn't take is what was typed: each field marked so, saying why (the audit of 2026-11-29). Only the
+  // fields it was about (lib/blog BlogError `typed`), none for a blog not reached or the Keychain, and each unmarked as
+  // it's changed (the close of that audit).
+  const [typed, setTyped] = useState<BlogError['typed'] | null>(null)
+  const said = useId()
+  const wrong = (about: BlogError['typed']) => (error && typed === about ? ({ 'aria-invalid': true, 'aria-describedby': said } as const) : {})
+  const mended = (about: BlogError['typed']) => setTyped((was) => (was === about ? null : was))
 
   async function connect(event: FormEvent) {
     event.preventDefault()
     setBusy(true)
     setError(null)
+    setTyped(null)
     try {
       const connected = microblog ? await connectMicroblog(password) : ghost ? await connectGhost(site, password) : await connectWordPress(site, user, password)
       setBlog({ site: connected.site, user: ghost || microblog ? undefined : user.trim() })
       setPassword('')
     } catch (failed) {
       setError(failed instanceof BlogError ? failed.message : 'Couldn’t connect that blog.')
+      setTyped(failed instanceof BlogError ? (failed.typed ?? null) : null)
     } finally {
       setBusy(false)
     }
@@ -104,20 +113,20 @@ export function BlogPanel({ plus = true, onBack }: {
             {!microblog && (
               <label className="text-[13px] text-muted">
                 {ghost ? 'API URL' : 'Address'}
-                <input value={site} onChange={(event) => setSite(event.target.value)} placeholder={ghost ? 'yourblog.ghost.io' : 'yourblog.com'} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" className={field} />
+                <input value={site} onChange={(event) => (setSite(event.target.value), mended('site'))} placeholder={ghost ? 'yourblog.ghost.io' : 'yourblog.com'} autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="url" className={field} {...wrong('site')} />
               </label>
             )}
             {service === 'wordpress' && (
               <label className="text-[13px] text-muted">
                 Username
-                <input value={user} onChange={(event) => setUser(event.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" className={field} />
+                <input value={user} onChange={(event) => (setUser(event.target.value), mended('key'))} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" className={field} {...wrong('key')} />
               </label>
             )}
             <label className="text-[13px] text-muted">
               {microblog ? 'App token' : ghost ? 'Admin API key' : 'Application password'}
-              <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="off" className={field} />
+              <input type="password" value={password} onChange={(event) => (setPassword(event.target.value), mended('key'))} autoComplete="off" className={field} {...wrong('key')} />
             </label>
-            <p className="text-[12.5px] leading-[1.5] text-faint">
+            <p className="text-[12.5px] leading-[1.5] text-muted">
               {microblog
                 ? 'Make one on Micro.blog, under Account → App tokens. It lets Nib post to your blog, and you can delete it there. Posts go to your first blog there.'
                 : ghost
@@ -125,7 +134,7 @@ export function BlogPanel({ plus = true, onBack }: {
                   : 'Make one in WordPress, under Users → Profile → Application Passwords. It lets Nib post as you, and you can revoke it there.'}
             </p>
             {error && (
-              <p role="alert" className="text-[13px] leading-[1.5] text-ink">
+              <p id={said} role="alert" className="text-[13px] leading-[1.5] text-ink">
                 {error}
               </p>
             )}
@@ -135,7 +144,7 @@ export function BlogPanel({ plus = true, onBack }: {
           </form>
         )
       )}
-      <p className="mt-3 text-[12.5px] leading-[1.5] text-faint">
+      <p className="mt-3 text-[12.5px] leading-[1.5] text-muted">
         Its address and key stay in this device’s Keychain, and Nib sends to your blog from here: nothing goes through Nib’s server. Connect it on each device you send from.
       </p>
     </div>

@@ -1,9 +1,9 @@
 import { RULES } from '../editor/styleCheck/rules'
-import { STYLE_NAMES, STYLES } from './look'
+import { STYLE_NAMES, STYLES, WALLPAPER_NAMES, WALLPAPERS } from './look'
 import { NAMED, WINTER } from './theme'
 
 /** Settings' pages (components/Settings): its home, its places, and the panels some of them open. */
-export type SettingsPage = 'home' | 'look' | 'writing' | 'goals' | 'billing' | 'backup' | 'data' | 'privacy' | 'help' | 'sync' | 'blog' | 'backupFolder' | 'acknowledgements'
+export type SettingsPage = 'home' | 'look' | 'writing' | 'goals' | 'billing' | 'backup' | 'data' | 'privacy' | 'help' | 'sync' | 'blog' | 'backupFolder' | 'acknowledgements' | 'voices'
 
 /**
  * One thing Settings has, as search finds it: what it's called, the page it's
@@ -13,8 +13,8 @@ export type SettingsPage = 'home' | 'look' | 'writing' | 'goals' | 'billing' | '
  */
 export type SettingsEntry = { label: string; page: SettingsPage; where: string; find?: string; words?: string; place?: boolean }
 
-/** What this copy of Nib has: some settings are only in the app, or only on a Mac, or on an iPhone and iPad, and some only with sync on. */
-export type SettingsHas = { app: boolean; mac: boolean; touch: boolean; feedback: boolean; winter: boolean; sync: boolean }
+/** What this copy of Nib has: some settings are only in the app, or only on a Mac, or on an iPhone and iPad, and some only with sync on, or where voice notes can be made. */
+export type SettingsHas = { app: boolean; mac: boolean; touch: boolean; feedback: boolean; share: boolean; rate: boolean; winter: boolean; sync: boolean; voice: boolean }
 
 const APPS = 'Simplenote Bear Evernote Notesnook Obsidian Apple Notes Google Keep Joplin UpNote Zoho Notebook FuseBase ColorNote Word Fountain Final Draft'
 
@@ -42,19 +42,22 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     backup('Sync & backup', { where: 'Your library on your other devices, and copies of it', place: true }),
     data('Import & export', { where: 'Bring writing in, take it out', place: true }),
     ...when(has.app, privacy('Privacy', { where: 'Who can open Nib, and what leaves this device', place: true })),
-    help('Help & about', { where: 'Inkwell, feedback and the small print', place: true }),
+    help('Help & about', { where: 'Inkwell, feedback, sharing and rating Nib, and the small print', place: true }),
 
     look('Appearance', { where: 'Look', words: 'light dark system mode night' }),
     ...['Light', 'Dark', 'System'].map((mode) => at('look', 'Look, appearance')(mode, { words: 'mode appearance' })),
     ...NAMED.filter((named) => named.id !== WINTER || has.winter).map((named) => theme(named.label, { words: 'theme colours colors' })),
     theme('Your own theme', { find: 'Your own', words: 'custom colours colors install theme file' }),
     ...STYLES.map((style) => at('look', 'Look, style')(STYLE_NAMES[style], { words: 'style shape corners lettering' })),
+    look('Wallpaper', { words: 'background picture art pattern' }),
+    ...WALLPAPERS.filter((wallpaper) => wallpaper !== 'none').map((wallpaper) => at('look', 'Look, wallpaper')(WALLPAPER_NAMES[wallpaper], { words: 'wallpaper background picture art' })),
     look('Accent', { words: 'colour color links caret' }),
     look('Highlight', { words: 'colour color highlighter' }),
     ...when(has.touch, look('App icon', { words: 'icon home screen' })),
     look('Saved looks', { words: 'save look preset' }),
     look('Reset to default', { words: 'reset look' }),
 
+    ...when(has.app, at('voices', 'Writing, Read aloud')('Read aloud voice', { find: 'Automatic', words: 'voice speech speak listen premium enhanced audio' })),
     text('Size', { words: 'text size font size bigger smaller' }),
     text('Width', { words: 'measure line length column' }),
     text('Line spacing', { words: 'leading lines' }),
@@ -100,7 +103,7 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     data('Export this one as Markdown', { words: 'export markdown' }),
     ...when(has.app, ...['Word', 'PDF', 'HTML'].map((format) => data(`Export as ${format}`, { find: format, words: 'export' }))),
     data('Import notes', { find: 'Import notes…', words: `import ${APPS}` }),
-    ...when(has.app, data('Your blog', { words: 'wordpress ghost micro.blog publish post blog' })),
+    ...when(has.app, data('Your blog', { words: 'wordpress ghost micro.blog publish post blog' }), data('Writing groups', { words: 'group writers share comments sprint' })),
 
     ...when(
       has.app,
@@ -108,9 +111,12 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
       privacy('Privacy mode', { words: 'app switcher screen recording private' }),
       privacy('Usage counts', { words: 'analytics counts' }),
     ),
+    ...when(has.voice, at('privacy', 'Privacy, voice notes')('Before you record', { words: 'voice note recording record meeting permission consent reminder' })),
 
     help('Inkwell', { words: 'buddy assistant help ask' }),
-    ...when(has.feedback, help('Send feedback', { words: 'contact bug tell' })),
+    ...when(has.feedback, help('Send feedback', { words: 'contact tell idea' }), help('Report a bug', { words: 'bug crash broken problem issue' })),
+    ...when(has.share, help('Share Nib with a friend', { words: 'invite recommend tell friend free gift app store' })),
+    ...when(has.rate, help('Rate Nib on the App Store', { words: 'review write a review stars rating app store' })),
     help('Acknowledgements', { words: 'licences licenses open source' }),
     help('Version', { words: 'about version' }),
   ]

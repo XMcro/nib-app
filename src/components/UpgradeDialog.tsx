@@ -196,8 +196,8 @@ const FEATURES: { title: string; line: string; icon: ReactNode; fresh?: true }[]
     ),
   },
   {
-    title: 'Every version, kept',
-    line: 'All your history, compared with now.',
+    title: 'Any version, compared',
+    line: 'Set beside the text as it is now.',
     icon: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2" />,
   },
   {
@@ -324,8 +324,8 @@ export function UpgradeDialog({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {/* Narrower: the looks as a band across the top, the badge on its edge. */}
+          {/* No grab bar on a phone: the sheet can't be pulled down, and Close is there (the audit of 2026-11-29). */}
           <div className="nib-plus-night relative h-[214px] lg:hidden">
-            <span aria-hidden="true" className="absolute top-1.5 left-1/2 hidden h-[5px] w-9 -translate-x-1/2 rounded-full bg-white/25 phone:block" />
             <div className="absolute top-[22px] left-1/2 origin-top -translate-x-1/2 scale-[0.8]">
               <Looks bare />
             </div>
@@ -466,7 +466,7 @@ function Looks({ bare = false }: { bare?: boolean }) {
   const card = 'absolute rounded-[10px] box-border overflow-hidden'
   const title = 'mb-[7px] text-[10.5px] font-semibold leading-[1.25]'
   return (
-    <div role="img" aria-label="The same page in three looks: Alien Pink, Literata justified, and a theme of your own with focus dimming" className="flex flex-col gap-2.5">
+    <div role="img" aria-label="The same page in three looks: Alien Pink, Literata justified, and a theme of your own with focus dimming" className="flex flex-col gap-2.5 [-webkit-text-size-adjust:100%]">
       <div aria-hidden="true" className="relative h-[236px] w-[296px] text-[8.5px] leading-[1.6]">
         <div className={`${card} top-7 left-0 h-[190px] w-[148px] -rotate-8 bg-[#0a1722] p-3.5 text-[#e5e5e5] shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_10px_24px_rgba(0,0,0,0.4)]`}>
           <div className={title}>The Lighthouse Keeper</div>
@@ -500,7 +500,9 @@ function Icons({ night = false }: { night?: boolean }) {
   return (
     <div>
       <div className="text-[13px] font-semibold lg:text-left">Pick your app icon</div>
-      <div className="mt-2.5 grid grid-cols-5 gap-2.5">
+      {/* Their names stay the size they are, as under the icons on the Home Screen: five to a row of a 320-point phone,
+          they ran into each other from 170% text (the audit of 2026-11-29). */}
+      <div className="mt-2.5 grid grid-cols-5 gap-2.5 [-webkit-text-size-adjust:100%]">
         {ICONS.map((icon) => (
           <div key={icon.label} className={`flex flex-col items-center gap-1.5 text-[11px] ${night ? 'text-[#9a9cab]' : 'text-muted'}`}>
             <img src={icon.src} alt="" className="aspect-square w-full max-w-[52px] rounded-[22%] shadow-[0_0_0_1px_rgba(0,0,0,0.06)]" />

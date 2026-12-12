@@ -17,7 +17,8 @@ const highlighting = findMatches()
  * chapter at one of its matches: its words, its switches, and which match,
  * the first being 0, counted as the bar counts them.
  */
-export type FindSeed = { words: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean; index: number }
+/** What to find, and which of its matches to go to. `find` alone opens the bar without its Replace row (a library search); otherwise it opens on both, as book find does. */
+export type FindSeed = { words: string; caseSensitive: boolean; wholeWord: boolean; regex: boolean; index: number; find?: boolean }
 
 const opening = new WeakMap<Editor, (seed?: FindSeed) => void>()
 /** A seed for an editor whose bar isn't there yet, the chapter having only just opened: taken as it comes. */
@@ -91,7 +92,7 @@ function Bar({ editor, asked, seed, readOnly, onClose }: { editor: Editor; asked
   const field = useRef<HTMLInputElement>(null)
   const replaceField = useRef<HTMLInputElement>(null)
   // Seeded, its switches are to be seen, in the row they're in.
-  const [replacing, setReplacing] = useState(Boolean(seed))
+  const [replacing, setReplacing] = useState(Boolean(seed) && !seed?.find)
   const [replacement, setReplacement] = useState('')
   // How many the last Replace All changed, until the next thing done here.
   const [replaced, setReplaced] = useState<number | null>(null)
@@ -216,7 +217,12 @@ function Bar({ editor, asked, seed, readOnly, onClose }: { editor: Editor; asked
     // No height of its own, so opening it doesn't move the text, until the
     // second row would cover the first line. It stays at the top as the text scrolls.
     <div className={`sticky top-[52px] z-20 ${replacing ? 'h-9' : 'h-0'}`}>
-      <div role="search" className="relative -top-[52px] ml-auto w-[min(340px,100%)] rounded-lg border border-line bg-paper p-1 shadow-md">
+      {/* On touch, 24 wider: Previous and Next take that much more, and the field stays as wide as it was (the close of the
+          audit of 2026-11-29). Where the column is narrower than that, as on a phone, 12 out into its margin each side. */}
+      <div
+        role="search"
+        className="relative -top-[52px] ml-auto w-[min(340px,100%)] rounded-lg border border-line bg-paper p-1 shadow-md pointer-coarse:left-[clamp(-12px,calc((100%-364px)/2),0px)] pointer-coarse:w-[min(364px,calc(100%+24px))]"
+      >
         <div className="flex items-center gap-1">
           <BarButton label={`${replacing ? 'Hide' : 'Show'} ${readOnly ? 'options' : 'replace'}`} expanded={replacing} onClick={toggleReplacing}>
             <path d={replacing ? 'M4 6l4 4 4-4' : 'M6 4l4 4-4 4'} />
@@ -246,10 +252,10 @@ function Bar({ editor, asked, seed, readOnly, onClose }: { editor: Editor; asked
                   ? PATTERN_TROUBLE[trouble]
                   : words && (total === 0 ? 'No matches' : at ? `${at} of ${total}` : `${total} found`)}
           </span>
-          <BarButton label="Previous match" disabled={total === 0} onClick={() => step(findPrev)}>
+          <BarButton label="Previous match" wide disabled={total === 0} onClick={() => step(findPrev)}>
             <path d="M4 10l4-4 4 4" />
           </BarButton>
-          <BarButton label="Next match" disabled={total === 0} onClick={() => step(findNext)}>
+          <BarButton label="Next match" wide disabled={total === 0} onClick={() => step(findNext)}>
             <path d="M4 6l4 4 4-4" />
           </BarButton>
           <BarButton label="Close find" onClick={close}>
@@ -288,7 +294,7 @@ function Bar({ editor, asked, seed, readOnly, onClose }: { editor: Editor; asked
   )
 }
 
-const FIELD = 'min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint pointer-coarse:text-[16px]'
+const FIELD = 'min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-muted pointer-coarse:text-[16px]'
 
 // The field keeps the focus, and on iPhone and iPad the keyboard stays up.
 const keepFocus = (event: MouseEvent) => event.preventDefault()
@@ -317,7 +323,7 @@ export function FindSwitches({ caseSensitive, wholeWord, regex, onCase, onWhole,
   )
 }
 
-function BarButton({ label, expanded, pressed, disabled, onClick, children }: { label: string; expanded?: boolean; pressed?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+function BarButton({ label, wide, expanded, pressed, disabled, onClick, children }: { label: string; wide?: boolean; expanded?: boolean; pressed?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       aria-label={label}
@@ -326,7 +332,9 @@ function BarButton({ label, expanded, pressed, disabled, onClick, children }: { 
       disabled={disabled}
       onClick={onClick}
       onMouseDown={keepFocus}
-      className="nib-tap flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink disabled:cursor-default disabled:opacity-40 aria-pressed:bg-item-active aria-pressed:text-ink"
+      // Previous and Next (`wide`) 40 wide on touch: side by side at 28, they took 32 of each other's 44 points (the audit of
+      // 2026-11-29). Only they: on all seven, the field had 48 less (its close).
+      className={`nib-tap flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink disabled:cursor-default disabled:opacity-40 aria-pressed:bg-item-active aria-pressed:text-ink ${wide ? 'pointer-coarse:w-10' : ''}`}
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}

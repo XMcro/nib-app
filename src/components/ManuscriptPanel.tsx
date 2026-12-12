@@ -128,7 +128,7 @@ export function ManuscriptPanel({
           </button>
         </Fragment>
       ))}
-      {!plus && <span className="text-[10.5px] text-faint">Plus</span>}
+      {!plus && <span className="text-[10.5px] text-muted">Plus</span>}
     </p>
   )
 
@@ -143,7 +143,7 @@ export function ManuscriptPanel({
         <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
           ← Back
         </button>
-        <span className="text-[11px] text-faint">Manuscript</span>
+        <span className="text-[11px] text-muted">Manuscript</span>
       </div>
       <div className="px-4 pt-1 pb-3">
         <div className="flex items-start gap-3">
@@ -174,7 +174,7 @@ export function ManuscriptPanel({
             className="nib-tap mt-2 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[12px] font-medium text-ink hover:underline"
           >
             <span>Print-ready PDF</span>
-            {!plus && <span className="text-[10.5px] font-normal text-faint">Plus</span>}
+            {!plus && <span className="text-[10.5px] font-normal text-muted">Plus</span>}
           </button>
         )}
         {onPrint && plus && printing && <PrintReady busy={compiling} onPrint={(trim, dropCaps) => making(onPrint(trim, dropCaps))} />}
@@ -186,14 +186,14 @@ export function ManuscriptPanel({
             className="nib-tap mt-2 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[12px] font-medium text-ink hover:underline disabled:cursor-default disabled:opacity-50 disabled:hover:no-underline"
           >
             <span>Audio to listen to</span>
-            {!plus && <span className="text-[10.5px] font-normal text-faint">Plus</span>}
+            {!plus && <span className="text-[10.5px] font-normal text-muted">Plus</span>}
           </button>
         )}
         {onSubmissions && <SubmissionsLine folder={folder} plus={plus} onOpen={onSubmissions} />}
         {onOpenAt && onRewrite && !finding && (
           <button onClick={() => (plus ? setFinding(true) : onPlus?.(FIND_PLUS))} className="nib-tap mt-2 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[12px] font-medium text-ink hover:underline">
             <span>Find in this book</span>
-            {!plus && <span className="text-[10.5px] font-normal text-faint">Plus</span>}
+            {!plus && <span className="text-[10.5px] font-normal text-muted">Plus</span>}
           </button>
         )}
       </div>
@@ -208,7 +208,7 @@ export function ManuscriptPanel({
               className="nib-tap cursor-pointer rounded-[4px] px-2.5 py-0.5 text-muted aria-pressed:bg-item-active aria-pressed:text-ink"
             >
               {view === 'list' ? 'List' : view === 'cards' ? 'Cards' : 'People and places'}
-              {view !== 'list' && !plus && !(view === 'cast' && hasCast) && <span className="ml-1 text-[10px] text-faint">Plus</span>}
+              {view !== 'list' && !plus && !(view === 'cast' && hasCast) && <span className="ml-1 text-[10px] text-muted">Plus</span>}
             </button>
           ))}
         </div>
@@ -503,7 +503,7 @@ function Chapters({ name, chapters, before, carded, scroller, onOpen, onMove, on
               aria-label={`Move ${title}`}
               onPointerDown={(event) => grab(event, order.indexOf(item))}
               onKeyDown={(event) => nudge(event, order.indexOf(item))}
-              className="nib-tap flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-faint hover:text-muted active:cursor-grabbing"
+              className="nib-tap flex size-9 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted hover:text-ink active:cursor-grabbing"
             >
               <Grip />
             </button>
@@ -549,7 +549,7 @@ function Chapters({ name, chapters, before, carded, scroller, onOpen, onMove, on
 function row(item: Item, number: number, title: string) {
   return (
     <>
-      <span className="w-5 shrink-0 text-right text-[11px] text-faint tabular-nums">{number}</span>
+      <span className="w-5 shrink-0 text-right text-[11px] text-muted tabular-nums">{number}</span>
       <span className="min-w-0 flex-1 truncate text-[13px]">{title}</span>
       <span className="shrink-0 text-[11px] text-muted tabular-nums">{isLocked(item) ? 'Locked' : words(countWords(plainText(item.body)))}</span>
     </>
@@ -563,7 +563,7 @@ function SubmissionsLine({ folder, plus, onOpen }: { folder: string; plus: boole
   return (
     <button onClick={onOpen} className="nib-tap mt-2 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[12px] font-medium text-ink hover:underline">
       <span>Submissions</span>
-      <span className="text-[10.5px] font-normal text-faint">
+      <span className="text-[10.5px] font-normal text-muted">
         {sent.length > 0 ? `${sent.length} sent${waiting > 0 ? `, ${waiting} waiting` : ''}` : plus ? 'None yet' : 'Plus'}
       </span>
     </button>

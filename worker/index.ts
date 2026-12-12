@@ -7,6 +7,9 @@ import { frontDoor } from './door'
 import { alertPhone, Feedback, feedbackRequests, handleFeedback } from './feedback'
 import { checkFiles, placesOf, walkOf } from './filecheck'
 import { emptyFiles, type FileStore } from './files'
+import { Group, groupRequests, Invite, inviteRequests, retireGroup, type GroupEffects, type GroupRequests, type InviteRequests } from './group'
+import { handleGroups } from './groups'
+import { apns } from './apns'
 import { fromHere } from './http'
 import { verifySigned, verifyTransaction } from './jws'
 import { Library, libraryRequests, retireLibrary, type LibraryRequests, type Region, type Sql } from './library'
@@ -29,6 +32,8 @@ type Env = {
   COUNTS: DurableObjectNamespace<CountsObject>
   FEEDBACK: DurableObjectNamespace<FeedbackObject>
   SWEEPS: DurableObjectNamespace<SweepsObject>
+  GROUP: DurableObjectNamespace<GroupObject>
+  INVITE: DurableObjectNamespace<InviteObject>
   /** Sealed files (worker/files), in a bucket kept in the EU. */
   FILES: R2Bucket
   /** Opens the feedback kept here (worker/feedback); a Worker secret, set with wrangler. */
@@ -50,6 +55,14 @@ type Env = {
   SHARES_OFF?: string
   /** Comma-separated slugs, or subscriber keys from the logs, whose shares stop serving. */
   SHARES_BLOCKED?: string
+  /** "1" turns writing groups off: nothing made, joined, looked up or read. Members can still leave, and owners delete. */
+  GROUPS_OFF?: string
+  /** Comma-separated group ids taken down: answered only to be left or deleted. */
+  GROUPS_BLOCKED?: string
+  /** Apple's push service (worker/apns): the .p8 key made for Nib, its id, and the team's. Without them, writing groups send no notifications. */
+  APNS_KEY?: string
+  APNS_KEY_ID?: string
+  APNS_TEAM_ID?: string
 }
 
 const roots = [Uint8Array.from(atob(APPLE_ROOT_G3), (c) => c.charCodeAt(0))]
@@ -179,6 +192,10 @@ export class SubscriberObject extends DurableObject<Env> {
   release(...args: Parameters<SubscriberRequests['release']>) { return this.requests.release(...args) }
   claimLibrary(...args: Parameters<SubscriberRequests['claimLibrary']>) { return this.requests.claimLibrary(...args) }
   releaseLibrary(...args: Parameters<SubscriberRequests['releaseLibrary']>) { return this.requests.releaseLibrary(...args) }
+  claimGroup(...args: Parameters<SubscriberRequests['claimGroup']>) { return this.requests.claimGroup(...args) }
+  releaseGroup(...args: Parameters<SubscriberRequests['releaseGroup']>) { return this.requests.releaseGroup(...args) }
+  claimMember(...args: Parameters<SubscriberRequests['claimMember']>) { return this.requests.claimMember(...args) }
+  releaseMember(...args: Parameters<SubscriberRequests['releaseMember']>) { return this.requests.releaseMember(...args) }
   revoke(...args: Parameters<SubscriberRequests['revoke']>) { return this.requests.revoke(...args) }
   unrevoke(...args: Parameters<SubscriberRequests['unrevoke']>) { return this.requests.unrevoke(...args) }
   paidTo(...args: Parameters<SubscriberRequests['paidTo']>) { return this.requests.paidTo(...args) }
@@ -186,6 +203,86 @@ export class SubscriberObject extends DurableObject<Env> {
   /** The date it's to be deleted, or an earlier one since moved (worker/subscriber retireSubscriber). */
   alarm() {
     return retireSubscriber(this.subscriber, Date.now(), this.effects)
+  }
+}
+
+/** A group's invite, or a group itself, by its id: kept in the EU, as libraries are. */
+const inEu = <T extends Rpc.DurableObjectBranded | undefined>(namespace: DurableObjectNamespace<T>, name: string) => {
+  const place = namespace.jurisdiction('eu')
+  return place.get(place.idFromName(name))
+}
+
+/**
+ * One per writing group (worker/group): its members, each by a hash of its key, with names sealed with a key the
+ * server never has, and its invite. Deletes itself, with everything in it, after a year with nothing done.
+ */
+export class GroupObject extends DurableObject<Env> {
+  private group = new Group(sqlOf(this.ctx))
+  private effects: GroupEffects = {
+    // Asked at every request, so written only when it changes.
+    alarm: async (at) => {
+      if ((await this.ctx.storage.getAlarm()) === at) return
+      await (at === null ? this.ctx.storage.deleteAlarm() : this.ctx.storage.setAlarm(at))
+    },
+    invite: (id) => inEu(this.env.INVITE, id) as unknown as InviteRequests,
+    subscriber: (key) => this.env.SUBSCRIBER.get(this.env.SUBSCRIBER.idFromName(key)) as unknown as SubscriberRequests,
+    // After the answer; devices Apple says are gone, forgotten.
+    push: (devices, what) => {
+      if (!this.send || devices.length === 0) return
+      this.ctx.waitUntil(this.send(devices, what).then((gone) => this.group.forgetDevices(gone)))
+    },
+  }
+  private send = this.env.APNS_KEY && this.env.APNS_KEY_ID && this.env.APNS_TEAM_ID ? apns({ key: this.env.APNS_KEY, keyId: this.env.APNS_KEY_ID, teamId: this.env.APNS_TEAM_ID }) : null
+  private requests = groupRequests(this.group, Date.now, this.effects)
+
+  create(...args: Parameters<GroupRequests['create']>) { return this.requests.create(...args) }
+  read(...args: Parameters<GroupRequests['read']>) { return this.requests.read(...args) }
+  page(...args: Parameters<GroupRequests['page']>) { return this.requests.page(...args) }
+  change(...args: Parameters<GroupRequests['change']>) { return this.requests.change(...args) }
+  startSprint(...args: Parameters<GroupRequests['startSprint']>) { return this.requests.startSprint(...args) }
+  countSprint(...args: Parameters<GroupRequests['countSprint']>) { return this.requests.countSprint(...args) }
+  sprint(...args: Parameters<GroupRequests['sprint']>) { return this.requests.sprint(...args) }
+  countWeek(...args: Parameters<GroupRequests['countWeek']>) { return this.requests.countWeek(...args) }
+  week(...args: Parameters<GroupRequests['week']>) { return this.requests.week(...args) }
+  setInvite(...args: Parameters<GroupRequests['setInvite']>) { return this.requests.setInvite(...args) }
+  endInvite(...args: Parameters<GroupRequests['endInvite']>) { return this.requests.endInvite(...args) }
+  join(...args: Parameters<GroupRequests['join']>) { return this.requests.join(...args) }
+  leave(...args: Parameters<GroupRequests['leave']>) { return this.requests.leave(...args) }
+  delete(...args: Parameters<GroupRequests['delete']>) { return this.requests.delete(...args) }
+  pieces(...args: Parameters<GroupRequests['pieces']>) { return this.requests.pieces(...args) }
+  share(...args: Parameters<GroupRequests['share']>) { return this.requests.share(...args) }
+  piece(...args: Parameters<GroupRequests['piece']>) { return this.requests.piece(...args) }
+  unshare(...args: Parameters<GroupRequests['unshare']>) { return this.requests.unshare(...args) }
+  comment(...args: Parameters<GroupRequests['comment']>) { return this.requests.comment(...args) }
+  uncomment(...args: Parameters<GroupRequests['uncomment']>) { return this.requests.uncomment(...args) }
+  commentsFor(...args: Parameters<GroupRequests['commentsFor']>) { return this.requests.commentsFor(...args) }
+  pushOn(...args: Parameters<GroupRequests['pushOn']>) { return this.requests.pushOn(...args) }
+  pushOff(...args: Parameters<GroupRequests['pushOff']>) { return this.requests.pushOff(...args) }
+
+  /** A year with nothing asked of it: deleted; and what it owes elsewhere tried again (worker/group `retireGroup`). Nothing left of it, the object is let go of altogether, SQLite's own bookkeeping too. */
+  async alarm() {
+    await retireGroup(this.group, Date.now(), this.effects)
+    if (this.group.idleAt() === null) await this.ctx.storage.deleteAll()
+  }
+}
+
+/** One per invite to a writing group, named by the id its code makes (worker/group `Invite`). Deletes itself when it runs out. */
+export class InviteObject extends DurableObject<Env> {
+  private requests = inviteRequests(new Invite(sqlOf(this.ctx)), Date.now, {
+    // Ended: nothing kept, the object let go of altogether.
+    alarm: async (at) => {
+      if (at !== null) return this.ctx.storage.setAlarm(at)
+      await this.ctx.storage.deleteAlarm()
+      await this.ctx.storage.deleteAll()
+    },
+  })
+
+  set(...args: Parameters<InviteRequests['set']>) { return this.requests.set(...args) }
+  get() { return this.requests.get() }
+  end(...args: Parameters<InviteRequests['end']>) { return this.requests.end(...args) }
+
+  alarm() {
+    return this.ctx.storage.deleteAll()
   }
 }
 
@@ -231,7 +328,7 @@ export class FeedbackObject extends DurableObject<Env> {
   private requests = feedbackRequests(new Feedback(sqlOf(this.ctx)))
 
   add(...args: Parameters<ReturnType<typeof feedbackRequests>['add']>) { return this.requests.add(...args) }
-  list() { return this.requests.list() }
+  list(...args: Parameters<ReturnType<typeof feedbackRequests>['list']>) { return this.requests.list(...args) }
   remove(...args: Parameters<ReturnType<typeof feedbackRequests>['remove']>) { return this.requests.remove(...args) }
   clear(...args: Parameters<ReturnType<typeof feedbackRequests>['clear']>) { return this.requests.clear(...args) }
 }
@@ -272,6 +369,18 @@ export default {
           verify,
           off: env.SHARES_OFF === '1',
           blocked: (env.SHARES_BLOCKED ?? '').split(',').map((entry) => entry.trim()).filter(Boolean),
+          now: Date.now,
+        }),
+      groups: (asked) =>
+        handleGroups(asked, {
+          group: (id) => inEu(env.GROUP, id) as unknown as GroupRequests,
+          invite: (id) => inEu(env.INVITE, id) as unknown as InviteRequests,
+          subscriber: (key) => subscriber(key) as unknown as SubscriberRequests,
+          quota,
+          secret: env.COINS_ADMIN,
+          verify,
+          off: env.GROUPS_OFF === '1',
+          blocked: (env.GROUPS_BLOCKED ?? '').split(',').map((entry) => entry.trim()).filter(Boolean),
           now: Date.now,
         }),
       coins: (asked) => handleCoins(asked, { coins: env.COINS.get(env.COINS.idFromName('codes')), admin: env.COINS_ADMIN, signingKey: env.COINS_SIGNING_KEY, local, limiter: env.COINS_LIMIT }),

@@ -3,8 +3,8 @@ import { hourOf, type Summary } from '../lib/writingStats'
 import { BODY } from './NibMark'
 
 /**
- * The year's card (Phase 13): the year's writing on this device as a picture
- * to save or share, free, in December. In the writer's own theme's colours.
+ * The year's card (Phase 13): the year's writing on every device (lib/dayWords)
+ * as a picture to save or share, free, in December. In the writer's own theme's colours.
  * "Your year in writing" when the calendar holds the whole year, which it
  * shows by holding days from the year before; till then, as in 2026, the
  * calendar's first year, "Your writing so far".
@@ -84,6 +84,7 @@ export async function drawCard(sums: Summary, calendar: Record<string, number>, 
     write(name, x, top + 92, 500, 30, SANS, muted, 420)
     if (i % 2 === 1 || i === figures.length - 1) top += 120
   }
+  // This device's: only it knows which book its words went into (lib/writingStats), as the busiest hour.
   const book = sums.books[0]?.name
   if (book) {
     write('Most words went into', MARGIN, top + 30, 500, 30, SANS, muted)

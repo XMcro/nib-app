@@ -51,12 +51,12 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
   },
   {
     name: 'Writing and revising',
-    line: 'Side by side, history, read aloud',
+    line: 'Side by side, comparing versions, read aloud',
     Picture: Revise,
     items: [
       { name: 'Side by side', line: 'A second document beside the one you’re writing, on iPad and Mac.', of: 18 },
       { name: 'Tabs', line: 'Several documents open, on iPad and Mac.', of: 19 },
-      { name: 'Every version, kept', line: 'All your history, compared with now.', of: 20 },
+      { name: 'Any version, compared', line: 'Set beside the text as it is now, and a paragraph brought back.', of: 20 },
       { name: 'Style check, underlined', line: 'Each suggestion marked in your text.', of: 31 },
       { name: 'Notes to self', line: 'Every TK and note to self in one list.', of: 25 },
       { name: 'Read aloud', line: 'A sentence at a time.', of: 21 },

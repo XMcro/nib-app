@@ -352,8 +352,8 @@ export const NIB_ORGANISING: Answer[] = [
     id: 'nib-history-reach',
     topic: 'nib',
     q: 'How far back does version history go?',
-    also: ['older versions missing', 'history only 30 days', 'keep all my versions'],
-    a: 'Without Nib Plus, History shows the last 30 days. Older versions aren’t deleted: they’re kept, counted at the end of the list, and show once you have Plus. With Nib Plus, every version shows, however old.',
+    also: ['older versions missing', 'history only 30 days', 'keep all my versions', 'is history free'],
+    a: 'As far back as the document goes. History shows every version Nib has kept, however old, to read and to restore whole, with Nib Plus or without. Nib Plus adds comparing a version with the text as it is now, and bringing back one paragraph of it.',
   },
   {
     id: 'nib-history-compare',

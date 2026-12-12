@@ -68,7 +68,7 @@ export function PlaceIcon({ place, className = 'size-5' }: { place: Place; class
 }
 
 const Lock = () => (
-  <svg role="img" aria-label="Nib Plus" width="10" height="12" viewBox="0 0 10 12" fill="none" className="shrink-0 text-muted">
+  <svg role="img" aria-label="Nib Plus" width="10" height="12" viewBox="0 0 10 12" fill="none" className="ml-1.5 inline-block align-[-1px] text-muted">
     <path d="M2.3 5.3V3.6a2.7 2.7 0 0 1 5.4 0v1.7" stroke="currentColor" strokeWidth="1.2" />
     <rect x=".6" y="5.3" width="8.8" height="6.1" rx="1.6" stroke="currentColor" strokeWidth="1.2" />
   </svg>
@@ -92,12 +92,28 @@ export function Group({ title, foot, children }: { title?: string; foot?: ReactN
 
 const ROW = 'flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-[14.5px]'
 
-function Words({ label, sub, locked }: { label: ReactNode; sub?: ReactNode; locked?: boolean }) {
+export function Words({ label, sub, locked }: { label: ReactNode; sub?: ReactNode; locked?: boolean }) {
+  // The lock goes with the name's last word, and to the next line with it: beside the whole name in a row of their own,
+  // it stood apart from a name of two lines; and after it with only a word joiner between, the app's web view still gave
+  // it a line to itself (the check of 2026-12-11, at iOS's largest text).
+  const last = typeof label === 'string' ? label.lastIndexOf(' ') + 1 : 0
   return (
-    <span className="min-w-0 flex-1 leading-[1.35]">
-      <span className="flex items-center gap-1.5">
-        {label}
-        {locked && <Lock />}
+    <span className="min-w-0 flex-1 leading-[1.35] wrap-anywhere">
+      <span className="block">
+        {locked && typeof label === 'string' ? (
+          <>
+            {label.slice(0, last)}
+            <span className="whitespace-nowrap">
+              {label.slice(last)}
+              <Lock />
+            </span>
+          </>
+        ) : (
+          <>
+            {label}
+            {locked && <Lock />}
+          </>
+        )}
       </span>
       {sub && <span className="mt-0.5 block text-[12.5px] leading-[1.45] text-muted">{sub}</span>}
     </span>
@@ -146,7 +162,7 @@ export function FileRow({ label, sub, accept, multiple, onFiles }: { label: stri
   )
 }
 
-/** An on and off. */
+/** An on and off. Off, its edge is ringed in the muted colour: the track's own fill is under 3:1 on the paper (the audit of 2026-11-29). */
 export function Switch({ on, label, disabled, onClick }: { on: boolean; label: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button
@@ -155,7 +171,7 @@ export function Switch({ on, label, disabled, onClick }: { on: boolean; label: s
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className={`nib-tap relative h-[26px] w-[44px] shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${on ? 'bg-accent' : 'bg-faint'}`}
+      className={`nib-tap relative h-[26px] w-[44px] shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${on ? 'bg-accent' : 'bg-faint inset-ring inset-ring-muted'}`}
     >
       <span aria-hidden className={`absolute top-[3px] left-[3px] size-5 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.25)] transition-transform ${on ? 'translate-x-[18px]' : ''}`} />
     </button>

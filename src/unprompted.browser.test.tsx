@@ -216,6 +216,18 @@ describe('the writing buddy', () => {
     expect(await screen.findByText('Delivered, at last. Nell would be glad: there’s a stamp for it with your keepsakes.')).toBeTruthy()
   })
 
+  // Outside what a sheet holds out of reach, it was a Tab away under every sheet, and the first stop on the page; the hidden picker for Attach a file was the first thing VoiceOver met (the audit of 2026-11-29).
+  it('is out of reach under a sheet, after the library, and the hidden file picker is no stop for a screen reader', async () => {
+    localStorage.setItem('nib-buddy', 'on')
+    await act(async () => void render(<App />))
+    expect(corner()!.compareDocumentPosition(document.querySelector('.nib-library')!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    expect(screen.getByLabelText('A file to attach').getAttribute('aria-hidden')).toBe('true')
+    expect(corner()!.closest('[inert]')).toBeNull()
+    await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+    await screen.findByRole('dialog', { name: 'Settings' })
+    expect(document.querySelector('button[aria-label="Inkwell"]')!.closest('[inert]')).not.toBeNull()
+  })
+
   it('leaves the screen to the writing in focus mode', async () => {
     localStorage.setItem('nib-buddy', 'on')
     await act(async () => void render(<App />))

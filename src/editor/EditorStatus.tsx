@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { Fragment, type Node } from '@tiptap/pm/model'
+import type { EditorState } from '@tiptap/pm/state'
 import { type Editor, useEditorState } from '@tiptap/react'
 import type { Goal, Item } from '../db/db'
 import { describeGoal, MAX_GOAL_WORDS } from '../lib/documentGoal'
@@ -20,6 +21,8 @@ import { reasonAt, styleChecking, styleUnderlined, suggestions } from './styleCh
  */
 export type GoalControls = {
   plus: boolean
+  /** A writing group's sprint joined (groups/useGroupSprint): its time and words shown without Plus too. */
+  inGroupSprint?: boolean
   sprint: Sprint | null
   sprintDone: SprintDone | null
   onSetGoal: (goal: Goal | null) => void
@@ -60,6 +63,9 @@ export function EditorStatus({
     editor,
     selector: ({ editor }) => ({
       ...countedIn(editor.state.doc, open),
+      // Words chosen, while they can be seen: with the text in focus, or in
+      // text that's read-only, which can't have it. Not while the count is hidden.
+      chosen: look.wordCount && !editor.state.selection.empty && (editor.isFocused || !editor.isEditable) ? wordsChosen(editor.state) : null,
       styleOn: styleChecking(editor.state),
       // Without Nib Plus the check only counts: the count is all it shows.
       count: styleChecking(editor.state) && !styleUnderlined(editor.state) ? suggestions(editor.state) : null,
@@ -71,6 +77,7 @@ export function EditorStatus({
   })
   const pages = watched?.pages ?? null
   const words = watched?.words ?? 0
+  const chosen = watched?.chosen ?? null
 
   // A palette request is new each time, even for the same form. App keeps the
   // last for good and this remounts with every document, so the one it mounted
@@ -85,7 +92,8 @@ export function EditorStatus({
 
   // The time left only needs to move while a sprint is under way.
   const [, tick] = useReducer((n: number) => n + 1, 0)
-  const running = Boolean(goals?.plus && goals.sprint)
+  const sprints = Boolean(goals?.plus || goals?.inGroupSprint)
+  const running = Boolean(sprints && goals!.sprint)
   useEffect(() => {
     if (!running) return
     const timer = setInterval(tick, 15_000)
@@ -94,13 +102,15 @@ export function EditorStatus({
 
   const now = Date.now()
   const target = goals?.plus ? item?.goal : null
-  const sprint = goals?.plus ? goals.sprint : null
-  const done = goals?.plus ? goals.sprintDone : null
+  const sprint = sprints ? goals!.sprint : null
+  const done = sprints ? goals!.sprintDone : null
   const met = goal && goal.written >= goal.goal
   const days = goal?.streak ? `${goal.streak} ${goal.streak === 1 ? 'day' : 'days'} in a row` : ''
 
   let line: string
-  if (watched?.reason) {
+  if (chosen !== null) {
+    line = `${chosen.toLocaleString()} of ${describeWords(words)}`
+  } else if (watched?.reason) {
     line = watched.reason
   } else if (sprint) {
     const left = Math.max(1, Math.ceil((sprint.endsAt - now) / 60_000))
@@ -126,14 +136,18 @@ export function EditorStatus({
     // Fixed to the screen, so it has to keep clear of the home indicator and
     // the rounded corners itself: the app's own safe-area padding does not
     // reach a fixed element. And of a document open beside (App's main).
+    // On an iPhone or iPad the keyboard and its bar lie over it while the
+    // text has focus, which is when words are chosen: their count comes up
+    // above the two (editor/FormatBar's --nib-above-bar).
     <div
+      style={touchApp && chosen !== null && editor.isFocused ? { bottom: 'calc(var(--nib-above-bar, 0px) + 0.5rem)' } : undefined}
       className="fixed right-[calc(1rem+env(safe-area-inset-right)+var(--nib-beside,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-10 flex max-w-[calc(100vw-2rem-var(--nib-beside,0px))] flex-col items-end"
     >
       {open && (
         <div className="nib-float mb-2 min-w-[180px] origin-bottom-right rounded-md border border-line bg-paper p-3 text-[11px]">
           <dl>
             {pages !== null && <Row label="Pages" value={pages.toLocaleString()} />}
-            <Row label="Words" value={words.toLocaleString()} />
+            <Row label="Words" value={chosen !== null ? `${chosen.toLocaleString()} of ${words.toLocaleString()}` : words.toLocaleString()} />
             <Row label="Characters" value={(watched?.characters ?? 0).toLocaleString()} />
             {target && <Row label="Goal" value={describeGoal(target, words, now)} />}
             {watched?.styleOn && (
@@ -209,7 +223,8 @@ export function EditorStatus({
           if (done) goals?.onDismissSprint()
           setOpen((value) => !value)
         }}
-        className="nib-tap cursor-pointer text-[11px] text-faint hover:text-muted"
+        // On the paper, and a little round it: on a phone the line sits over the text, which scrolled through it (the audit of 2026-11-29).
+        className="nib-tap cursor-pointer rounded-sm bg-paper text-[11px] text-muted ring-4 ring-paper hover:text-ink"
       >
         {line}
       </button>
@@ -220,6 +235,23 @@ export function EditorStatus({
 /** What a block adds to the document's count: its words and characters, as the document's whole text has them, and whether it starts a line of that text. */
 type Counted = { words: number; characters: number; line: boolean }
 const counted = new WeakMap<Node, Counted>()
+
+/** A block's count, read once. */
+function countOf(block: Node): Counted {
+  let count = counted.get(block)
+  if (!count) {
+    const text = Fragment.from(block).textBetween(0, block.nodeSize, '\n', ' ')
+    // A line is a textblock, or a block that is a picture or a rule: one with none in it, the text has no line for.
+    let line = block.isTextblock || block.isLeaf
+    if (!line)
+      block.descendants((node) => {
+        line ||= node.isTextblock || (node.isBlock && node.isLeaf)
+        return !line
+      })
+    counted.set(block, (count = { words: countWords(text), characters: countCharacters(text), line }))
+  }
+  return count
+}
 
 /**
  * The document's words, and its characters while they're shown: counted a
@@ -233,24 +265,32 @@ function countedIn(doc: Node, characters: boolean): { words: number; characters:
   let letters = 0
   let lines = 0
   doc.forEach((block) => {
-    let count = counted.get(block)
-    if (!count) {
-      const text = Fragment.from(block).textBetween(0, block.nodeSize, '\n', ' ')
-      // A line is a textblock, or a block that is a picture or a rule: one with none in it, the text has no line for.
-      let line = block.isTextblock || block.isLeaf
-      if (!line)
-        block.descendants((node) => {
-          line ||= node.isTextblock || (node.isBlock && node.isLeaf)
-          return !line
-        })
-      counted.set(block, (count = { words: countWords(text), characters: countCharacters(text), line }))
-    }
+    const count = countOf(block)
     words += count.words
     letters += count.characters
     if (count.line) lines++
   })
   // Shown only in the panel: while it's shut, a letter typed into a word changes nothing to draw.
   return { words, characters: characters ? letters + Math.max(0, lines - 1) : null }
+}
+
+/**
+ * The words chosen, counted as the document's are: a block chosen whole by
+ * what it adds to that count, and only the text of the two ends read again,
+ * so choosing to the end of a long page costs no more than the count does.
+ * Each cell of a table's chosen ones is a range of its own.
+ */
+function wordsChosen({ doc, selection }: EditorState): number {
+  let words = 0
+  for (const { $from, $to } of selection.ranges) {
+    const [from, to] = [$from.pos, $to.pos]
+    doc.nodesBetween(from, to, (block, at) => {
+      const end = at + block.nodeSize
+      words += at >= from && end <= to ? countOf(block).words : countWords(doc.textBetween(Math.max(at, from), Math.min(end, to), '\n', ' '))
+      return false
+    })
+  }
+  return words
 }
 
 const describeWords = (n: number) => `${n.toLocaleString()} word${n === 1 ? '' : 's'}`

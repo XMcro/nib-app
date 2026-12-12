@@ -55,13 +55,14 @@ export function useSprint(documents: Item[], flush: () => Promise<void>) {
     return [...notes, ...pages]
   }
 
-  async function start(minutes: number) {
+  /** `endsAt`: a group's sprint joined (groups/useGroupSprint), ending when the group's does. */
+  async function start(minutes: number, endsAt?: number) {
     count('sprint_started')
     const length = Math.max(1, Math.min(MAX_SPRINT_MINUTES, Math.round(minutes)))
     const base: Record<string, number> = {}
     tally(await saved(), base)
     const now = Date.now()
-    writeJson(SPRINT_KEY, { startedAt: now, endsAt: now + length * 60_000, base })
+    writeJson(SPRINT_KEY, { startedAt: now, endsAt: endsAt ?? now + length * 60_000, base })
     forget(SPRINT_DONE_KEY)
     rerender()
   }

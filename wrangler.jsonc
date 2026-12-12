@@ -24,7 +24,7 @@
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
-    "run_worker_first": ["/v1/*", "/d/*"]
+    "run_worker_first": ["/v1/*", "/d/*", "/g"]
   },
   // One Durable Object per sync library, each with its own SQLite database;
   // one per shared draft; one per subscription that shares drafts; one per
@@ -39,7 +39,10 @@
       { "name": "COINS", "class_name": "CoinsObject" },
       { "name": "COUNTS", "class_name": "CountsObject" },
       { "name": "FEEDBACK", "class_name": "FeedbackObject" },
-      { "name": "SWEEPS", "class_name": "SweepsObject" }
+      { "name": "SWEEPS", "class_name": "SweepsObject" },
+      // One per writing group, and one per invite to one, named by the id its code makes (worker/group). In the EU.
+      { "name": "GROUP", "class_name": "GroupObject" },
+      { "name": "INVITE", "class_name": "InviteObject" }
     ]
   },
   // Sealed files (worker/files): a picture's original now, attachments later.
@@ -63,7 +66,8 @@
     { "tag": "v4", "new_sqlite_classes": ["CoinsObject"] },
     { "tag": "v5", "new_sqlite_classes": ["CountsObject"] },
     { "tag": "v6", "new_sqlite_classes": ["FeedbackObject"] },
-    { "tag": "v7", "new_sqlite_classes": ["SweepsObject"] }
+    { "tag": "v7", "new_sqlite_classes": ["SweepsObject"] },
+    { "tag": "v8", "new_sqlite_classes": ["GroupObject", "InviteObject"] }
   ],
   // Logs, but not invocation logs: those keep each request's details, its
   // address among them, which the privacy policy says Nib doesn't store. What

@@ -43,13 +43,18 @@ interface NibStore {
   entitlement(): Promise<Entitlement>
   restore(): Promise<Entitlement>
   manage(): Promise<void>
+  /** Apple's own ask for a rating, shown or not as Apple decides. `asked`: false when not put to Apple, behind Lock Nib's cover or with Nib away. */
+  review(): Promise<{ asked: boolean }>
   addListener(event: 'entitlementChanged', listener: (entitlement: Entitlement) => void): Promise<{ remove: () => Promise<void> }>
 }
 
 export const store = registerPlugin<NibStore>('NibStore')
 
-/** Apple asks for this link wherever a subscription is sold. */
-export const PRIVACY_URL = 'https://nib.social-alias.workers.dev/privacy'
+/**
+ * Apple asks for this link wherever a subscription is sold. Nib's own site, as the App Store listing gives it,
+ * not the Worker's workers.dev address (the audit of 2026-11-29); the release checks it's live (scripts/release-web).
+ */
+export const PRIVACY_URL = 'https://nibprivacy.com/privacy/'
 
 /** How to send a note to the inbox (site/inbox.html), for whoever sets up the app or service that will. */
 export const INBOX_HELP_URL = `${SYNC_ORIGIN}/inbox`

@@ -54,6 +54,8 @@ const LIST_KIND = 'nib-backup-folder'
 export type Last = { at: number; day: string; written: number; removed: number } | { at: number; day: string; failed: 'lost' | 'refused' | 'doubt' | 'other' | 'error' }
 
 const LAST_KEY = 'nib-backup-folder-last'
+/** Told, on this device, that backups have stopped as Plus ended (backupsStopped). */
+const STOPPED_KEY = 'nib-backup-folder-stopped'
 /** This library's name for itself in a folder's list: made here the first time, or taken from a folder this library's writing is already in. */
 const LIBRARY_KEY = 'nib-backup-folder-library'
 
@@ -261,8 +263,32 @@ async function write(now: number): Promise<Last> {
 
 /** Once a day, the first time Nib is open: if a folder's been chosen, and it hasn't been tried today. */
 export async function backUpIfDue(now = Date.now()): Promise<Last | null> {
+  // With Plus: should it end again, that's to be said again (backupsStopped).
+  writeJson(STOPPED_KEY, false)
   if (lastBackup()?.day === localDay(now)) return null
   const kept = await folderPlugin.folder().catch(() => ({}) as { name?: string; lost?: boolean })
   if (!kept.name && !kept.lost) return null
   return backUp(now)
+}
+
+/**
+ * A backup that was due and didn't happen, to tell the writer of (App): the first day it doesn't for its reason,
+ * not each day after. Its answer went unread, and a folder lost or full said nothing (the audit of 2026-11-29).
+ */
+export async function dueBackupFailed(now = Date.now()): Promise<boolean> {
+  const before = lastBackup()
+  const last = await backUpIfDue(now)
+  return last !== null && 'failed' in last && !(before !== null && 'failed' in before && before.failed === last.failed)
+}
+
+/**
+ * Without Plus, with a folder still chosen, there are no more backups (App): true the first time, to be said once,
+ * and again only once Plus has had them going again. They stopped with no word (the audit of 2026-11-29).
+ */
+export async function backupsStopped(): Promise<boolean> {
+  if (readJson(STOPPED_KEY, false)) return false
+  const kept = await folderPlugin.folder().catch(() => ({}) as { name?: string; lost?: boolean })
+  if (!kept.name && !kept.lost) return false
+  writeJson(STOPPED_KEY, true)
+  return true
 }

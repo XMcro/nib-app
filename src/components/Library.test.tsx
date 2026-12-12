@@ -156,6 +156,48 @@ describe('a card', () => {
   })
 })
 
+describe('a search’s cards', () => {
+  const written = (id: string, ...lines: string[]): Item => ({ ...item(id, ''), body: { type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } })
+
+  it('show where each was found, the words marked, in place of what follows the title and in its place', () => {
+    const found = written('a', 'A title', 'What comes next', 'Then the lamp was lit.')
+    const { unmount } = render(<Library {...props({ items: [found] })} />)
+    const usual = screen.getByText('What comes next').className
+    unmount()
+    render(<Library {...props({ items: [found], searching: true, searched: 'LAMP' })} />)
+    expect(screen.queryByText('What comes next')).toBeNull()
+    const marks = [...document.querySelectorAll('[data-id="a"] mark')]
+    expect(marks.map((mark) => mark.textContent)).toEqual(['lamp'])
+    expect(marks[0].parentElement!.textContent).toBe('Then the lamp was lit.')
+    expect(marks[0].parentElement!.className).toBe(usual)
+  })
+
+  it('keep what follows the title for one found by its title alone', () => {
+    render(<Library {...props({ items: [written('a', 'The lamp', 'What comes next')], searching: true, searched: 'lamp' })} />)
+    expect(screen.getByText('What comes next')).toBeTruthy()
+    expect(document.querySelector('mark')).toBeNull()
+  })
+})
+
+// Search doesn't look in the archive or the trash: "No matches." said nothing of where else a note might be (the audit of 2026-11-29).
+describe('a search that finds nothing', () => {
+  it('says where it didn’t look, if anything’s there', () => {
+    const { unmount } = render(<Library {...props({ searching: true, archived: 2, trash: [item('t', 'Old', { deletedAt: 1 })] })} />)
+    expect(screen.getByText('No matches. Search doesn’t look in the archive or the trash.')).toBeTruthy()
+    unmount()
+    const again = render(<Library {...props({ searching: true, trash: [item('t', 'Old', { deletedAt: 1 })] })} />)
+    expect(screen.getByText('No matches. Search doesn’t look in the trash.')).toBeTruthy()
+    again.unmount()
+    render(<Library {...props({ searching: true })} />)
+    expect(screen.getByText('No matches.')).toBeTruthy()
+  })
+
+  it('says only that, searching the archive itself', () => {
+    render(<Library {...props({ searching: true, archived: 2, trash: [item('t', 'Old', { deletedAt: 1 })], place: { archive: true } })} />)
+    expect(screen.getByText('No matches.')).toBeTruthy()
+  })
+})
+
 describe('a locked note’s card, while the vault is shut', () => {
   it('shows no folder or categories; another note’s still does', () => {
     const filed = { folder: 'Lawyer', categories: [{ name: 'Custody', color: 'red' as const }] }
@@ -171,6 +213,8 @@ describe('the library’s footer', () => {
   it('shows the Plus badge in place of the lock once Plus is active', () => {
     const { rerender, container } = render(<Library {...props()} />)
     expect(container.querySelector('footer svg')).not.toBeNull()
+    // A mark beside the words that say it, kept from a screen reader (the audit of 2026-11-29).
+    expect(container.querySelector('footer svg')!.getAttribute('aria-hidden')).toBe('true')
     expect(screen.queryByAltText('Nib Plus')).toBeNull()
     rerender(<Library {...props({ plus: true })} />)
     expect(screen.getByAltText('Nib Plus')).toBeTruthy()

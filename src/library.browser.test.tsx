@@ -58,6 +58,34 @@ describe('the library', () => {
     await expect.poll(() => libraryEl()!.dataset.open).toBe('true')
   })
 
+  it('opens a search’s result at the match its card shows, with find open on what was searched; any other way, as ever', async () => {
+    const lines = (...texts: string[]) => ({ type: 'doc', content: texts.map((text) => doc(text).content[0]) })
+    await items.create('note', lines('Lamps', 'Nothing lit yet.', 'Then the lamp was lit.'))
+    await act(async () => void render(<App />))
+    await expect.poll(cards).toHaveLength(3)
+    const findField = () => screen.queryByLabelText<HTMLInputElement>('Find in this document')
+    const active = () => document.querySelector('main .ProseMirror-active-search-match')
+
+    await userEvent.fill(library().getByLabelText('Search'), 'lamp')
+    await expect.poll(cards).toEqual(['Lamps'])
+    expect(library().getByText('lamp', { selector: 'mark' }).parentElement!.textContent).toBe('Then the lamp was lit.')
+    await userEvent.click(library().getByText('Lamps'))
+    await expect.poll(() => libraryEl()!.dataset.open).toBe('false')
+    await expect.poll(() => findField()?.value).toBe('lamp')
+    await expect.poll(() => active()?.closest('p')?.textContent).toBe('Then the lamp was lit.')
+    expect(active()!.textContent).toBe('lamp')
+    // A search finds; it doesn't open on Replace, as book find does.
+    expect(screen.queryByLabelText('Replace with')).toBeNull()
+
+    await userEvent.click(writing().getByRole('button', { name: 'Notes' }))
+    await userEvent.fill(library().getByLabelText('Search'), '')
+    await expect.poll(cards).toHaveLength(3)
+    await userEvent.click(library().getByText('Groceries'))
+    await expect.poll(() => document.querySelector('main .ProseMirror')?.textContent).toBe('Groceries')
+    await new Promise((settle) => setTimeout(settle, 300))
+    expect(findField()).toBeNull()
+  })
+
   // They changed what was under the library and left it up, so nothing seemed to happen.
   it('goes away for a document chosen in Commands', async () => {
     await act(async () => void render(<App />))

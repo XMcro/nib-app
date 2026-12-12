@@ -68,14 +68,15 @@ describe('importing Google Keep', () => {
     expect(tides.createdAt).toBe(1711987246954)
   })
 
-  it('without it, brings every note in, pinned and archived as they were, and says the labels were left out, in Keep’s name', async () => {
+  // Until the audit of 2026-11-29 they were left out without Nib Plus, for good, and the writer was told only afterwards.
+  it('without it, brings every note in, pinned and archived as they were, with its labels as categories all the same', async () => {
     await actions(false).importFiles([takeout()])
     const stored = await db.items.toArray()
     expect(stored).toHaveLength(3)
-    expect(stored.every((item) => item.categories === undefined)).toBe(true)
+    expect(stored.some((item) => item.categories !== undefined)).toBe(true)
     expect(sortOut(stored).archived.map((item) => titleOf(item.body))).toEqual(['Ferry'])
     expect(typeof stored.find((item) => titleOf(item.body) === 'Tides')!.pinnedAt).toBe('number')
-    expect(setImportReport).toHaveBeenLastCalledWith({ imported: ['note', 'note', 'note'], skipped: ['Keep’s labels, which come in with Nib Plus'] })
+    expect(setImportReport).not.toHaveBeenCalled()
   })
 
   it('says nothing was left out when no note had a label', async () => {

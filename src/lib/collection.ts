@@ -1,5 +1,5 @@
 import { readJson, writeJson } from './jsonStorage'
-import { addDays, LOOKS_BACK } from './earning'
+import { addDays } from './earning'
 import { asTrades, type Trade } from './market'
 import { BOOK, type Received } from './stampbook'
 import { isDay } from './time'
@@ -18,13 +18,18 @@ import { isDay } from './time'
 export type Collection = { stamps: string[]; book: Received; late: Record<string, string>; christmas: number[]; birthday: number[]; trades: Trade[]; words: DayWords }
 
 /**
- * Each device's words on each of the last LOOKS_BACK days, by an id of the
+ * Each device's words on each of the last WORDS_KEPT days, by an id of the
  * device's own (lib/dayWords): what a day's coins for writing are paid on,
  * all of them together, as one day however many devices it was written on
- * (Docs/audit-2026-11-25.md M6). A Nib from before them drops them, and the
- * next device that has them sends them again.
+ * (Docs/audit-2026-11-25.md M6); and the goal, its streak, the calendar, the
+ * stats and the year's card count. A Nib from before them drops them, and the
+ * next device that has them sends them again; one from before WORDS_KEPT
+ * keeps a week of them, and the next device with more sends those again.
  */
 export type DayWords = Record<string, Record<string, number>>
+
+/** How many days of each device's words are kept: as many as its calendar (lib/writingStats KEEP_DAYS), past a year, for the year's stats and card. */
+export const WORDS_KEPT = 400
 
 /** Where each is kept on this device, in the order they are written. */
 const KEYS: Record<keyof Collection, string> = {
@@ -73,9 +78,10 @@ const byKey = <T>([a]: [string, T], [b]: [string, T]) => (a < b ? -1 : a > b ? 1
 
 /**
  * The day words as stored, or as another device sent them: only devices'
- * ids, days and counts, each device's last LOOKS_BACK days, and only devices
- * heard from in the week up to the newest day any has, which is as far back
- * as any day is paid (lib/earning earnedTo).
+ * ids, days and counts, each device's last WORDS_KEPT days, and only devices
+ * heard from in the WORDS_KEPT days up to the newest day any has. Zero days
+ * aren't kept. At most, a dozen devices each with every day written on, it's
+ * under 100 KB of the megabyte iCloud keeps for all the stamps (lib/cloud).
  */
 export function asDayWords(value: unknown): DayWords {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
@@ -83,11 +89,11 @@ export function asDayWords(value: unknown): DayWords {
   for (const [device, days] of Object.entries(value)) {
     if (!DEVICE_ID.test(device) || !days || typeof days !== 'object' || Array.isArray(days)) continue
     const counted = Object.entries(days as Record<string, unknown>).filter((day): day is [string, number] => isDay(day[0]) && Number.isInteger(day[1]) && (day[1] as number) > 0 && (day[1] as number) <= DAY_MOST)
-    const last = counted.sort(byKey).slice(-LOOKS_BACK)
+    const last = counted.sort(byKey).slice(-WORDS_KEPT)
     if (last.length) devices.push([device, last])
   }
   const newest = devices.reduce((most, [, days]) => (days.at(-1)![0] > most ? days.at(-1)![0] : most), '')
-  const from = newest && addDays(newest, 1 - LOOKS_BACK)
+  const from = newest && addDays(newest, 1 - WORDS_KEPT)
   const recent = devices.map(([device, days]): [string, [string, number][]] => [device, days.filter(([day]) => day >= from)]).filter(([, days]) => days.length)
   const kept = recent.sort(([a, x], [b, y]) => (x.at(-1)![0] < y.at(-1)![0] ? 1 : x.at(-1)![0] > y.at(-1)![0] ? -1 : a < b ? -1 : 1)).slice(0, DEVICES_KEPT)
   return Object.fromEntries(kept.sort(byKey).map(([device, days]) => [device, Object.fromEntries(days)]))
@@ -160,9 +166,27 @@ export function readTrades(): Trade[] {
   return asTrades(stored('trades'))
 }
 
-/** Each device's words on the last days, as kept here (DayWords). */
+/** As last read, and what storage held then: the goal reads them at every render (lib/goal), and they change now and then. */
+let wordsRead: { held: string | null; words: DayWords } = { held: null, words: {} }
+
+/** Each device's words on the last days, as kept here (DayWords). The same each time till storage changes: not to be changed by what reads it. */
 export function readDayWords(): DayWords {
-  return asDayWords(stored('words'))
+  let held: string | null = null
+  try {
+    held = localStorage.getItem(KEYS.words)
+  } catch {
+    // Storage off: none kept.
+  }
+  if (held !== wordsRead.held) {
+    let value: unknown = null
+    try {
+      value = held && JSON.parse(held)
+    } catch {
+      // Damaged: none kept.
+    }
+    wordsRead = { held, words: asDayWords(value) }
+  }
+  return wordsRead.words
 }
 
 /** This device's. */

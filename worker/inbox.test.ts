@@ -500,7 +500,9 @@ describe('a library’s inbox', () => {
 
   describe('signed', () => {
     it('is made, read and cleared by signed requests, what they send signed with them', async () => {
-      const call = server()
+      // A signed request is timed by the real clock, so this one runs by it: paid till 30 days from today then, not
+      // from the day written above, or the post below is refused once that day is 37 days gone.
+      const call = server({ expiresIn: Date.now() - NOW + 30 * DAY })
       await call.create()
       const pair = (await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify'])) as CryptoKeyPair
       const signing = base64url(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)))

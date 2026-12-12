@@ -31,7 +31,7 @@ const FEATURES = [
   'Screenplays, set out as you type, exported as an industry-format PDF, Final Draft, Word or HTML, and Final Draft and Fountain files brought in as screenplays',
   'A second document open beside the one you’re writing, on iPad and Mac',
   'Several documents open in tabs, on iPad and Mac',
-  'All your version history, not just the last 30 days, each version compared with now and a paragraph brought back on its own',
+  'Each version in History compared with now, and a paragraph brought back on its own',
   'Your writing read aloud, a sentence at a time',
   'A note, a page or a whole book saved as audio in the same voice, to proofread by ear away from the screen',
   'Sounds to write to: rain, a café and a fire, together at their own volumes, and a typewriter’s keys as you type',
@@ -131,7 +131,7 @@ export function Billing({
   const group = panel === null ? null : GROUPS[panel]
 
   const link = 'nib-tap cursor-pointer text-muted underline-offset-2 hover:text-ink hover:underline disabled:cursor-default'
-  const pair = 'nib-tap h-10 min-w-0 flex-auto cursor-pointer rounded-[11px] px-3 text-[13.5px] font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-60'
+  const pair = 'nib-tap h-10 min-w-0 flex-auto cursor-pointer rounded-[11px] px-3 text-[13.5px] font-semibold whitespace-nowrap disabled:cursor-default disabled:opacity-60 phone:h-auto phone:min-h-10 phone:whitespace-normal'
   const plans = !nativeApp || entitlement.active || !Array.isArray(products) || list.length === 0 ? null : [yearly, monthly].filter((product) => product !== undefined)
 
   // What the tile says under its name: where things stand with the App Store.
@@ -146,7 +146,8 @@ export function Billing({
           : list.length === 0
             ? 'Nib Plus isn’t available yet.'
             : trialDays
-              ? `Free for ${trialDays} days, then pick a plan.`
+              ? // The plan's picked here, yearly unless changed, and it starts by itself: not picked once the days are up (the audit of 2026-11-29).
+                `Free for ${trialDays} days, then the plan you pick.`
               : 'Every tool Nib has, on every device.'
 
   return (
@@ -216,7 +217,7 @@ export function Billing({
             )}
 
             {nativeApp && entitlement.active && (
-              <div className="col-span-2 flex gap-2">
+              <div className="col-span-2 flex gap-2 phone:flex-wrap">
                 <button onClick={onOpenSync} className={`${pair} bg-white text-[#18181c]`}>
                   Sync settings
                 </button>
@@ -257,7 +258,7 @@ export function Billing({
                 <button
                   aria-label={`${name}, ${line}`}
                   onClick={(event) => openGroup(i, event.currentTarget)}
-                  className={`nib-tap flex h-full min-h-[156px] w-full cursor-pointer flex-col gap-0.5 rounded-[18px] border border-line bg-ink/[0.035] px-3 pt-3 pb-[11px] text-left transition-colors duration-150 hover:bg-ink/[0.06] ${
+                  className={`nib-tap flex h-full min-h-[156px] w-full cursor-pointer flex-col gap-0.5 rounded-[18px] border border-line bg-ink/[0.035] px-3 pt-3 pb-[11px] text-left wrap-break-word transition-colors duration-150 hover:bg-ink/[0.06] ${
                     across ? '@max-[599px]:grid @max-[599px]:min-h-0 @max-[599px]:grid-cols-[150px_minmax(0,1fr)] @max-[599px]:items-center @max-[599px]:gap-x-3 @max-[599px]:py-3' : ''
                   }`}
                 >

@@ -20,6 +20,7 @@ vi.mock('../db/items', async (importOriginal) => {
 const { useOpenDocument } = await import('./useOpenDocument')
 const { db } = await import('../db/db')
 const items = await import('../db/items')
+const { firstWords } = await import('./review')
 
 const bodyOf = (text: string): JSONContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
 const textOf = (body?: JSONContent) => body?.content?.[0]?.content?.[0]?.text
@@ -116,6 +117,17 @@ describe('useOpenDocument', () => {
       await act(() => result.current.select('a'))
       const made = (await items.listAll()).find((item) => item.id !== 'a')!
       expect(result.current.keptAs(draft)).toEqual({ key: `${made.id}:1`, id: made.id })
+    })
+
+    // For a review, whose moment is a new document's first words (lib/review): typed here, not opened or made elsewhere.
+    it('knows a draft saved as a document was made here, and not a document opened', async () => {
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      const { result } = opened()
+      act(() => result.current.handleChange(bodyOf('New')))
+      await act(() => result.current.select('a'))
+      const made = (await items.listAll()).find((item) => item.id !== 'a')!
+      expect(firstWords('a')).toBe(false)
+      expect(firstWords(made.id)).toBe(true)
     })
 
     it('is nothing for a draft never saved, or a document opened again as it changed', async () => {
@@ -343,3 +355,18 @@ describe('useOpenDocument', () => {
   })
 })
 
+
+describe('a document that can’t be opened', () => {
+  // The audit of 2026-11-29: it was said as "Can’t save to this device", which it isn't, and that stayed up.
+  it('is said as that, and not as a save that failed', async () => {
+    const id = await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Tides' }] }] })
+    const setNotice = vi.fn()
+    const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const refused = vi.spyOn(db.items, 'get').mockRejectedValueOnce(new Error('The document couldn’t be read.'))
+    await act(async () => result.current.select(id))
+    expect(setNotice).toHaveBeenCalledWith('Nib couldn’t open that. Try again.')
+    expect(result.current.saveFailed).toBe(false)
+    refused.mockRestore()
+  })
+})

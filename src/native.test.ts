@@ -4,17 +4,27 @@ import { BUNDLE_ID, PRODUCT_IDS } from '../worker/jws'
 import { KEPT_MONTHS, UNUSED_DAYS } from '../worker/library'
 import { OPENS_PER_WIDE_PER_DAY, REVEALED_KEPT_MS } from '../worker/share'
 import { KEPT_DAYS } from '../worker/sweeps'
-import { LIBRARY_IDLE_MS, MAX_LIBRARIES } from '../worker/subscriber'
-import { FILES_LIMIT, FREE_DAYS, INBOX_BYTES, INBOX_DAILY, INBOX_DAYS, INBOX_WAITING, MAX_FILE, MAX_POST, MAX_SEALED_POST, SHARE_DAYS } from '../worker/wire.mjs'
+import { GROUP_IDLE_MS } from '../worker/group'
+import { LIBRARY_IDLE_MS, MAX_GROUPS, MAX_LIBRARIES, MAX_MEMBERS_PAID, MEMBER_IDLE_MS } from '../worker/subscriber'
+import { FILES_LIMIT, FREE_DAYS, INBOX_BYTES, INBOX_DAILY, INBOX_DAYS, INBOX_WAITING, INVITE_DAYS, MAX_FILE, MAX_MEMBERS, MAX_POST, MAX_SEALED_POST, SHARE_DAYS } from '../worker/wire.mjs'
 import config from '../capacitor.config'
 import { FORMATS } from './editor/formats'
 import { RICH_FORMATS } from './lib/documentExport'
 import { SHARE_ORIGIN, SYNC_ORIGIN } from './lib/hosts'
 import { linkAction } from './lib/inbox'
+import { BODY } from './components/NibMark'
 import { LOCK_AFTER } from './lib/lock'
+import { MOTIONS } from './lib/look'
 import { MIRROR_DIR, MIRROR_FILE, MIRROR_TEMP } from './lib/mirror'
 import { NAMED, SHELL, WINTER } from './lib/theme'
 import { SERVER_HISTORY_MS } from './sync/engine'
+import { WORDS_KEPT } from './lib/collection'
+import type { Item } from './db/db'
+import { report } from './groups/report'
+import { BACKUP, LIST, pathOf } from './lib/backupFolder'
+import { outward } from './lib/markdown'
+import { INBOX_HELP_URL, PRIVACY_URL, TERMS_URL } from './lib/plus'
+import { writeReviewLink } from './lib/review'
 
 /**
  * Swift and JavaScript can't share a constant, so what crosses between them
@@ -71,6 +81,14 @@ describe('the native plugins and the page', () => {
     expect(typedMethods(jsName)).toEqual(methods.filter((name) => !(jsName === 'NibWindow' && name === 'painted')))
   })
 
+  // MainViewController's BridgeGate drops a call to any plugin not on its list, without a word: the voice notes'
+  // recorder answered nothing till it was added (2026-11-27).
+  it('lets the page through to every plugin it calls', () => {
+    const gate = found(main, /private static let plugins: Set<String> = \[([\s\S]*?)\]/g)[0][1]
+    const allowed = firsts(gate, /"(\w+)"/g)
+    for (const { jsName } of swiftPlugins) expect(allowed, jsName).toContain(jsName)
+  })
+
   it('finds the one method only index.html calls', () => {
     expect(swiftPlugins.find((plugin) => plugin.jsName === 'NibWindow')?.methods).toContain('painted')
     expect(html).toContain("cap.nativePromise('NibWindow', 'painted', {})")
@@ -89,6 +107,12 @@ describe('what the store and Apple know Nib by', () => {
     expect(config.appId).toBe(BUNDLE_ID)
     expect(firsts(pbxproj, /\bPRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g).sort()).toEqual([BUNDLE_ID, BUNDLE_ID, `${BUNDLE_ID}.share`, `${BUNDLE_ID}.share`, `${BUNDLE_ID}.widgets`, `${BUNDLE_ID}.widgets`])
     expect(firsts(plist, /<key>CFBundleURLName<\/key>\s*<string>([^<]+)</g)).toEqual([BUNDLE_ID])
+  })
+
+  // Apple's notifications for writing groups (worker/apns) go to the bundle id's devices: the apps must be allowed them.
+  it('is let have notifications from Nib’s server, on iPhone, iPad and Mac', () => {
+    expect(firsts(app('App.entitlements'), /<key>aps-environment<\/key>\s*<string>(\w+)</g)).toEqual(['development'])
+    expect(firsts(app('App-Mac.entitlements'), /<key>com\.apple\.developer\.aps-environment<\/key>\s*<string>(\w+)</g)).toEqual(['development'])
   })
 
   it('has the one App Group, under the bundle id', () => {
@@ -164,8 +188,39 @@ describe('what the privacy policy promises', () => {
       expect(read(file)).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/)
     }
   })
+  // Voice notes (2026-11-27): recorded and turned into text on the device, and nothing that makes one reaches out.
+  it('says voice notes are turned into text on the device, and what makes them sends nothing', () => {
+    expect(policy).toContain('Nib turns it into text on your device, with Apple’s speech recognition running there. Nothing you record is sent to us, to Apple or to anyone else to do it.')
+    expect(policy).toContain('Nib deletes it from your device once the note is made, unless you attach it to the note')
+    for (const file of ['src/lib/voiceNotes.ts', 'src/lib/useVoiceNote.ts', 'src/components/RecordingBar.tsx', 'src/components/VoiceReady.tsx']) {
+      expect(read(file)).not.toMatch(/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket/)
+    }
+    expect(app('NibRecorderPlugin.swift')).not.toMatch(/URLSession|URLRequest|NWConnection/)
+  })
   const days = (ms: number) => ms / 86_400_000
   const word = (n: number) => ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n - 1]
+
+  // Each device's words of each day, in iCloud with the stamps (lib/collection WORDS_KEPT, lib/dayWords).
+  it('keeps each device’s words of each day as long as it says, for what it says, and only the counts', () => {
+    expect(Math.round(WORDS_KEPT / (365.25 / 12))).toBe(13)
+    expect(policy).toContain('how many words each of your devices wrote each day, under a name made up for each device, so that a day written on two devices counts as one.')
+    expect(policy).toContain('Each device’s words are kept for each day of about the last thirteen months, so that your daily goal, its streak, the writing calendar, your stats and the year’s card count the words of every device.')
+    expect(policy).toContain('Your writing is never kept there, only those counts. With iCloud turned off, they stay on your device.')
+  })
+
+  // Writing groups (2026-11-27): their limits as the server keeps them, what's sealed, and blocking never sent.
+  it('says what a writing group holds, for how long, and what its server can and can’t read', () => {
+    expect(policy).toContain(`a private group of up to ${word(MAX_MEMBERS)} writers`)
+    expect(policy).toContain(`which lasts ${word(INVITE_DAYS)} days`)
+    expect(policy).toContain(`one subscription can have up to ${word(MAX_GROUPS)} groups at a time, each counted until it’s deleted, even once its maker has left it.`)
+    expect(policy).toContain('If none of a group’s members opens Nib for a year, the group is deleted too.')
+    expect(days(GROUP_IDLE_MS)).toBe(365)
+    expect(policy).toContain('Our server stores only the encrypted copies, and neither we nor anyone outside the group can read them.')
+    expect(policy).toContain('It says only which of those happened, never in which group or by whom')
+    // Whom a writer blocks stays with the writer (groups/store), and the server is never asked about it.
+    expect(policy).toContain('Whom you block in a group is kept the same way, and never told to our server or to them.')
+    expect(read('src/groups/api.ts')).not.toMatch(/block/i)
+  })
 
   it('keeps the history it says', () => {
     expect(policy).toContain(`kept on the server for ${days(SERVER_HISTORY_MS)} days`)
@@ -188,7 +243,9 @@ describe('what the privacy policy promises', () => {
   it('holds a draft read once, counts a link’s openings, and keeps a subscription’s record, as it says', () => {
     expect(policy).toContain(`The copy is deleted from the server ${word(REVEALED_KEPT_MS / 60_000)} minutes later;`)
     expect(policy).toContain(`once a day for each network it’s opened from and at most ${word(OPENS_PER_WIDE_PER_DAY)} times a day for the wider network around it`)
-    expect(policy).toContain(`That record is deleted ${KEPT_MONTHS} months after the subscription was last paid for`)
+    // After a refund the record runs to the date the purchase would have (worker/subscriber `forgetAt`): said so since the audit of 2026-11-29.
+    expect(policy).toContain(`That record is deleted ${KEPT_MONTHS} months after the latest date it holds: the end of what was paid for or, for a purchase that was refunded, the date it would have run to`)
+    expect(policy).toContain('After a refund of a yearly purchase, that can be nearly two years.')
     // Tries at a draft to be read once, and signed requests that fail: counted by network and by the wider one, for the day.
     expect(policy).toContain('the server counts tries at the link for the day against the network they come from and the wider network around it')
     expect(policy).toContain('If a signed request to send changes fails its check, the server counts it for the day against the library, the network it came from and the wider network around it')
@@ -278,6 +335,19 @@ describe('what the privacy policy promises', () => {
     expect(policy).toContain(`sync up to ${word(MAX_LIBRARIES)} libraries`)
     expect(policy).toContain(`renewed for ${days(LIBRARY_IDLE_MS)} days stops counting toward the ${word(MAX_LIBRARIES)}.`)
   })
+
+  // What the audit of 2026-11-29 found the policy saying that the code didn't do, said as the code does (approved 30 November).
+  it('says of files, groups, notifications and recordings what the server and the app do', () => {
+    expect(policy).toContain('but only once your devices have been saying which files they use, never more than a week apart, for that long. The server can’t tell one of your devices from another')
+    expect(policy).toContain('only each group’s random identifier is also kept outside it, in the record of the subscription that made it, so that we can count them.')
+    expect(policy).toContain('A device gives the same token to every group it has notifications on for, so our server could tell those memberships are one device’s.')
+    expect(policy).toContain('when each member was last notified of a new piece and of a comment, so no one is notified more than once in ten minutes; deleted when they leave;')
+    expect(policy).toContain(`a one-way hash of which member of which group it was for, so that one subscription pays for at most ${MAX_MEMBERS_PAID}.`)
+    expect(MEMBER_IDLE_MS).toBe(60 * 86_400_000)
+    expect(policy).toContain('It isn’t included in your device’s backups.')
+    expect(app('NibRecorderPlugin.swift')).toContain('isExcludedFromBackup')
+    expect(policy).toContain('If it can’t be turned into text, Nib says so and offers to delete it.')
+  })
 })
 
 describe('the version', () => {
@@ -333,7 +403,7 @@ describe('what the app tells the page', () => {
     expect(lockPlugin).toMatch(/private var watched: Bool \{\n\s+#if targetEnvironment\(macCatalyst\)\n\s+return false\n\s+#else\n\s+return privacy && scene\?\.screen\.isCaptured == true\n\s+#endif/)
     // Told when a recording starts or stops, at a launch into one, and when the switch changes during one.
     expect(lockPlugin).toMatch(/addObserver\(forName: UIScreen\.capturedDidChangeNotification[^\n]+\n\s+self\?\.captureChanged\(\)/)
-    expect(lockPlugin).toMatch(/if enabled \{ lock\(\) \}\n\s+\/\/[^\n]+\n\s+else if watched \{ show\(\) \}/)
+    expect(lockPlugin).toMatch(/if enabled \{ lock\(arriving: true\) \}\n\s+\/\/[^\n]+\n\s+else if watched \{ show\(arriving: true\) \}/)
     expect(lockPlugin).toMatch(/UserDefaults\.standard\.set\(newValue, forKey: Self\.privacyKey\)\n\s+\/\/[^\n]+\n\s+captureChanged\(\)/)
     // Up when it starts; down when it stops only with Nib in front and nothing to unlock.
     expect(lockPlugin).toMatch(/private func captureChanged\(\) \{\n\s+if watched \{ show\(\) \}\n\s+\/\/[^\n]+\n\s+else if !locked, scene\?\.activationState == \.foregroundActive \{ hide\(\) \}/)
@@ -341,6 +411,79 @@ describe('what the app tells the page', () => {
     expect(lockPlugin).toMatch(/private func hide\(\) \{\n\s+guard let cover, !cover\.isHidden else \{ return \}\n\s+\/\/[^\n]+\n\s+if watched \{[^}]+return\n\s+\}\n\s+cover\.isHidden = true/)
     // The cover says why, in words that say where to turn it off.
     expect(firsts(lockPlugin, /static let watchedReason = "([^"]+)"/g)).toEqual(['Covered while the screen is being recorded or shared. Privacy mode is on in Nib’s Settings.'])
+  })
+
+  // The cover's Inkwell (2026-11-27): drawn natively, as the page draws it, from what the page says.
+  it('draws Inkwell on the cover in the nib’s own outline, with Caveat from the asset catalog, and reads what the page says of it', () => {
+    expect(firsts(lockPlugin, /static let body =\n\s+"([^"]+)"/g)).toEqual([BODY])
+    expect(lockPlugin).toContain('line.text = "Inkwell is keeping your pages locked and secure."')
+    const caveat = JSON.parse(app('Assets.xcassets/Caveat.dataset/Contents.json')) as { data: { filename: string }[] }
+    expect(caveat.data.map((one) => one.filename)).toEqual(['Caveat-Medium.woff2'])
+    expect(lockPlugin).toContain('NSDataAsset(name: "Caveat")')
+    const windowPlugin = app('NibWindowPlugin.swift')
+    for (const said of ['call.getBool("inkwell")', 'call.getBool("plus")', 'call.getString("motion")']) expect(windowPlugin).toContain(said)
+    expect(firsts(lockPlugin, /if let motion, \[([^\]]+)\]\.contains\(motion\)/g)[0]).toBe(MOTIONS.map((one) => `"${one}"`).join(', '))
+  })
+
+  // Cancel on Face ID (2026-11-27): closing Nib's own sheet makes Nib active again, and that asked again at once,
+  // so the sheet came straight back and the cover's button was never there to use. Seen in builds 60 and 63.
+  it('asks on coming back to Nib, not on coming back from its own Face ID sheet, and again once Nib has been left', () => {
+    const body = (name: string) => found(lockPlugin, new RegExp(`func ${name}\\(\\) \\{([\\s\\S]*?)\\n    \\}\\n`, 'g'))[0][1]
+    // Asked once on coming back; Cancel leaves the cover and its button.
+    expect(body('sceneDidBecomeActive')).toMatch(/if locked \{ if !askedHere \{ ask\(\) \} \}/)
+    expect(body('ask')).toMatch(/^\s+askedHere = true\n[\s\S]*authenticate\(reason: "unlock your notes"\)/)
+    // The button asks whenever it's pressed.
+    expect(lockPlugin).toMatch(/CoverController \{ \[weak self\] in\n\s+self\?\.ask\(\)/)
+    // Leaving Nib, for real and not for the sheet, clears it, so coming back asks again.
+    expect(body('sceneWillResignActive')).toMatch(/guard enabled, !authenticating else \{ return \}\n\s+askedHere = false/)
+    expect(body('sceneDidEnterBackground')).toMatch(/guard enabled else \{ return \}\n\s+askedHere = false/)
+  })
+
+  // Asked for Face ID: Inkwell and the words stay where they are, and only the button goes, which the system's panel
+  // stands in for. From 27 November they moved aside, Inkwell up and the words down; as Face ID came up it looked
+  // wrong (the owner's word on build 64, 11 December).
+  it('keeps Inkwell and the words in place while Face ID asks, and only puts the button away, back if the asking is put away', () => {
+    const ask = found(lockPlugin, /private func ask\(\) \{([\s\S]*?)\n    \}\n/g)[0][1]
+    expect(ask).toContain('controller?.asking(true)')
+    expect(ask).toMatch(/if ok \{ self\.unlock\(\) \}\n\s+\/\/[^\n]+\n\s+else if !self\.authenticating \{ controller\?\.asking\(false\) \}/)
+    const asking = found(lockPlugin, /func asking\(_ on: Bool\) \{([\s\S]*?)\n    \}\n/g)[0][1]
+    expect(asking).toContain('self.unlock.alpha = on ? 0 : 1')
+    // Nothing on the cover is moved, by the asking or by anything else.
+    expect(asking).not.toMatch(/transform|translationX/)
+    // The button is the one thing on the cover the asking touches: every `self.` in it is the button's, and it
+    // changes no place, size or constraint.
+    expect([...asking.matchAll(/self\.(\w+)/g)].map((m) => m[1])).toEqual(['unlock'])
+    expect(asking).not.toMatch(/constant|center|frame|bounds|isActive|layoutIfNeeded/)
+    const cover = lockPlugin.slice(lockPlugin.indexOf('func settle(arriving: Bool)'), lockPlugin.indexOf('func wake(then done'))
+    expect(cover).not.toMatch(/translationX/)
+  })
+
+  // Voice notes (2026-11-27): the microphone asked for in words of Nib's own, recording kept going with the screen
+  // locked, and on the Mac the sandbox letting the microphone in.
+  it('may record a voice note: says why it wants the microphone, records on behind a locked screen, and the Mac lets it', () => {
+    expect(plist).toMatch(/<key>NSMicrophoneUsageDescription<\/key>\s*<string>Nib records a voice note only when you ask it to, and turns it into text on this device\.<\/string>/)
+    // Never asked for (Apple's on-device recognizer needs only the microphone), but in Nib's words should a system ever show it.
+    expect(plist).toMatch(/<key>NSSpeechRecognitionUsageDescription<\/key>\s*<string>Nib turns your voice notes into text on this device\. What you record isn’t sent to Apple or anyone else to do it\.<\/string>/)
+    // Attach a file's own picker offers Take Photo or Video, and iOS ends an app that opens the camera without saying why (the audit of 2026-11-29).
+    expect(plist).toMatch(/<key>NSCameraUsageDescription<\/key>\s*<string>Nib uses the camera only when you choose to take a photo or a video to attach to a note\.<\/string>/)
+    // And the share sheet offers Save Image for a picture Nib shares (Your year's card), which iOS ends an app for doing without saying why.
+    expect(plist).toMatch(/<key>NSPhotoLibraryAddUsageDescription<\/key>\s*<string>Nib saves a picture to your photos only when you choose Save Image\.<\/string>/)
+    expect(found(plist, /<key>UIBackgroundModes<\/key>\s*<array>([\s\S]*?)<\/array>/g)[0][1]).toContain('<string>audio</string>')
+    expect(app('App-Mac.entitlements')).toMatch(/<key>com\.apple\.security\.device\.audio-input<\/key>\s*<true\/>/)
+    // The menu's New Voice Note, only where the page can make one.
+    expect(menu).toMatch(/if #available\(macCatalyst 26, \*\) \{[^}]*item\("New Voice Note", "voice-note"\)/)
+  })
+
+  // Asked 2026-11-27: once a call is over, a voice note goes on by itself, where iOS says it may; one the writer paused stays paused.
+  it('goes on recording by itself once a call is over, where iOS says it may, and leaves one the writer paused alone', () => {
+    const recorder = app('NibRecorderPlugin.swift')
+    const watch = recorder.slice(recorder.indexOf('AVAudioSession.interruptionNotification'), recorder.indexOf('guard let folder = Self.folder(id)'))
+    expect(watch).toMatch(/case \.began:[\s\S]*guard !recording\.paused/)
+    expect(watch).toMatch(/case \.ended:[\s\S]*\.shouldResume[\s\S]*recording\.interrupted[\s\S]*self\.goOn\(recording\)/)
+    // As Resume does: the microphone as it is now, and not paused any more.
+    const goOn = recorder.slice(recorder.indexOf('private func goOn('), recorder.indexOf('/// Ends it'))
+    expect(goOn).toMatch(/try listen\(recording\)[\s\S]*recording\.paused = false[\s\S]*recording\.interrupted = false/)
+    expect(recorder).toMatch(/@objc func resume[\s\S]*try self\.goOn\(recording\)/)
   })
 
   // The Mac's Dock menu (desktop extras): New Note and New Page, each the link a widget would open.
@@ -422,6 +565,17 @@ describe('what the app tells the page', () => {
     expect(sheet).not.toContain('SLComposeServiceViewController {')
     expect(app('NibInbox.swift')).toContain('into: into.flatMap { validId($0) ? $0 : nil }')
     expect(app('NibInboxPlugin.swift')).toContain('if let into = capture.into { described["into"] = into }')
+  })
+
+  // Lock Nib's cover is its own window, up while locked and, in privacy mode, while the screen is recorded (not locked
+  // then); and a share sheet or a picker is presented over Nib, out of the page's sight.
+  it('puts the review ask to Apple only with Nib in front, its cover down and nothing presented over it, in Apple’s own words for it', () => {
+    const review = found(app('NibStorePlugin.swift'), /@objc func review\(_ call: CAPPluginCall\) \{([\s\S]*?)\n {4}\}\n/g)[0][1]
+    const [, guard, after] = found(review, /guard ([\s\S]*?) else \{ return call\.resolve\(\["asked": false\]\) \}([\s\S]*)/g)[0]
+    for (const holds of ['!NibLock.shared.locked', '!NibLock.shared.covering', 'controller.presentedViewController == nil', 'scene.activationState == .foregroundActive']) expect(guard).toContain(holds)
+    expect(after).toContain('AppStore.requestReview(in: scene)')
+    expect(after).toContain('SKStoreReviewController.requestReview(in: scene)')
+    expect(lockPlugin).toMatch(/var covering: Bool \{ cover\.map \{ !\$0\.isHidden \} \?\? false \}/)
   })
 
   it('takes into the share sheet what the app can keep: as many, as big, and pictures of the kinds a note holds', () => {
@@ -521,13 +675,138 @@ describe('what the app tells the page', () => {
     ['NibStorePlugin.swift', 'src/lib/usePurchase.ts'],
     ['NibSavePlugin.swift', 'src/lib/download.ts'],
   ])('rejects from %s with the codes %s tells apart', (swift, file) => {
-    expect(firsts(app(swift), /call\.reject\("[^"]*", "(\w+)"/g).sort()).toEqual(firsts(read(file), /\bcode === '(\w+)'/g).sort())
+    // Each code once: a plugin can refuse two of its methods' calls for the same reason (NibReminders' `denied`).
+    const codes = (found: string[]) => [...new Set(found)].sort()
+    expect(codes(firsts(app(swift), /call\.reject\("[^"]*", "(\w+)"/g))).toEqual(codes(firsts(read(file), /\bcode === '(\w+)'/g)))
   })
 
   // A fresh install is told from an update by the library's mirror being there.
   it('looks for the mirror by the names it is written under', () => {
     const keychain = app('NibKeychainPlugin.swift')
     for (const file of [MIRROR_FILE, MIRROR_TEMP, MIRROR_DIR]) expect(keychain).toContain(`documents.appendingPathComponent("${file}")`)
+  })
+
+  // The audit of 2026-11-29: Capacitor handed the system any address the page went to or opened a window on: a
+  // `shortcuts://`, another app's own, or on a Mac a `file:` that opens an app.
+  it('hands the system only addresses of the web, mail, phone and messages, and the Mac App Store’s, and every one the page opens is among them', () => {
+    const windowPlugin = app('NibWindowPlugin.swift')
+    const schemes = firsts(windowPlugin, /static let outward: Set<String> = \[([^\]]+)\]/g)[0].split(', ').map((scheme) => scheme.replace(/"/g, ''))
+    expect([...schemes].sort()).toEqual(['http', 'https', 'macappstore', 'mailto', 'sms', 'tel'])
+    // Rate Nib, on a Mac and elsewhere; the Terms, privacy and help links; a report from a writing group; and a note's
+    // links, of each kind the exports send out (lib/markdown `outward`).
+    const opened = [writeReviewLink(true), writeReviewLink(false), TERMS_URL, PRIVACY_URL, INBOX_HELP_URL, report({ what: 'piece', name: 'Ann', group: 'g', member: 'm' }).href]
+    const linked = ['http://example.com', 'https://example.com', 'mailto:ann@example.com', 'tel:+441234567890']
+    for (const link of linked) expect(outward(link), link).toBe(true)
+    for (const url of [...opened, ...linked]) expect(schemes, url).toContain(new URL(url).protocol.slice(0, -1))
+    // Any other is stopped, gone to or opened in a window, which comes to the app by a way of its own.
+    expect(windowPlugin).toContain('guard url.scheme == page.scheme else { return Self.goesOut(url) ? nil : true }')
+    expect(found(main, /createWebViewWith configuration[^{]*\{([\s\S]*?)\n {4}\}/g)[0][1]).toContain('NibWindowPlugin.goesOut(url)')
+  })
+
+  // The audit of 2026-11-29 (M5): Capacitor gave the page the camera and the microphone whenever it asked. Nib's page
+  // never asks: Attach a file's camera is the system's own picker, and a voice note is the app's own recorder.
+  it('refuses the page the camera and the microphone, and hands all else the web view asks to Capacitor', () => {
+    expect(page).not.toMatch(/getUserMedia|getDisplayMedia/)
+    const asks = found(main, /final class PageAsks: NSObject, WKUIDelegate \{([\s\S]*?)\n\}\n/g)[0][1]
+    expect(asks).toMatch(/requestMediaCapturePermissionFor[^{]*\{\s*decisionHandler\(\.deny\)\s*\}/)
+    expect(asks).toContain('super.responds(to: aSelector) || capacitor?.responds(to: aSelector) == true')
+    expect(asks).toContain('override func forwardingTarget(for aSelector: Selector!) -> Any? {')
+    expect(main).toMatch(/pageAsks = PageAsks\(capacitor\.webViewDelegationHandler\)\n\s+webView\?\.uiDelegate = pageAsks/)
+  })
+
+  // The audit of 2026-11-29: the backup folder may be one the writer keeps their own files in, and the plugin wrote
+  // over or removed any file in it the page named.
+  it('writes and removes in the backup folder only files of the names Nib gives its own there', () => {
+    const folder = app('NibFolderPlugin.swift')
+    const rule = found(folder, /private static func nibs\(_ parts: \[String\]\) -> Bool \{([\s\S]*?)\n {4}\}/g)[0][1]
+    expect(rule).toContain(`name == "${LIST}"`)
+    const backup = new RegExp(firsts(rule, /range\(of: #"([^"]+)"#/g)[0])
+    for (const name of [BACKUP, 'Nib backup 2.json']) expect(name).toMatch(backup)
+    const [tops, endings] = firsts(rule, /\[("[^\]]+")\]\.contains/g).map((list) => list.replace(/"/g, '').split(', '))
+    const doc = { type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Ideas' }] }] }
+    const items = [{ kind: 'note' }, { kind: 'page', folder: 'The Lighthouse/Part One' }, { kind: 'page', screenplay: true }].map((fields) => ({ id: 'a', body: doc, ...fields }) as unknown as Item)
+    for (const path of items.map(pathOf)) {
+      expect(tops, path).toContain(path.split('/')[0])
+      expect(endings, path).toContain(path.slice(path.lastIndexOf('.') + 1))
+    }
+    // Every file written, fresh or not, and every one removed.
+    expect(found(folder, /Self\.nibs\(parts\)/g)).toHaveLength(2)
+  })
+
+  // The audit of 2026-11-29: only the page stood between the microphone and Nib away, or behind Lock Nib.
+  it('starts a voice note only with Nib in front, its cover down', () => {
+    const start = found(app('NibRecorderPlugin.swift'), /@objc func start\(_ call: CAPPluginCall\) \{([\s\S]*?)\n {4}\}\n/g)[0][1]
+    const guard = found(start, /guard ([^\n]+\n?[^\n]*) else \{ return call\.reject\("[^"]+", "away"\) \}/g)[0][1]
+    for (const holds of ['activationState == .foregroundActive', '!NibLock.shared.locked', '!NibLock.shared.covering']) expect(guard).toContain(holds)
+    expect(start.indexOf('"away"')).toBeLessThan(start.indexOf('requestRecordPermission'))
+  })
+
+  // The audit of 2026-11-29: a recording is the writer's own voice, and its text, till its note is made, and one put
+  // off stays; and one that can't be made into text can be deleted (lib/useVoiceNote).
+  it('keeps recordings out of the device’s backups', () => {
+    const recorder = app('NibRecorderPlugin.swift')
+    const folder = found(recorder, /private static let recordings: URL\? = \{([\s\S]*?)\n {4}\}\(\)/g)[0][1]
+    expect(folder).toContain('appendingPathComponent("Recordings", isDirectory: true)')
+    expect(folder).toMatch(/isExcludedFromBackup = true[\s\S]*setResourceValues/)
+  })
+
+  // The audit of 2026-11-29: the widgets went on showing notes and books by their titles till Nib next left the front.
+  it('takes the notes and books from the widgets as Lock Nib is turned on', () => {
+    expect(lockPlugin).toMatch(/if turningOn, let shown = NibSnapshot\.read\(\) \{\n\s+NibSnapshot\.write\(shown\.withheld\)\n\s+WidgetCenter\.shared\.reloadAllTimelines\(\)/)
+  })
+
+  // The audit of 2026-11-29: on a Mac Nib stays the app in use while the screen is locked or asleep, so neither was away.
+  it('counts the Mac’s screen locked or asleep, and the Mac asleep, as away, and their end as coming back, on the Mac only', () => {
+    const [, names] = found(lockPlugin, /#if targetEnvironment\(macCatalyst\)\n((?:(?!#endif)[\s\S])*?private static let leaving[\s\S]*?)\n\s+#endif/g)[0]
+    expect(firsts(names, /static let leaving = \[([^\]]+)\]/g)[0]).toBe('"com.apple.screenIsLocked", "NSWorkspaceScreensDidSleepNotification", "NSWorkspaceWillSleepNotification"')
+    expect(firsts(names, /static let returning = \[([^\]]+)\]/g)[0]).toBe('"com.apple.screenIsUnlocked", "NSWorkspaceScreensDidWakeNotification", "NSWorkspaceDidWakeNotification"')
+    // The system's own to everyone, as they come even with Nib not in front; the workspace's, AppKit's own.
+    expect(names).toContain('suspensionBehavior: .deliverImmediately')
+    expect(names).toContain('NSClassFromString("NSWorkspace")')
+    // Away, as another app in front is, unless it is already; back only once the screen is unlocked too.
+    const changed = found(names, /private func screenChanged\(_ name: String\) \{([\s\S]*?)\n {4}\}/g)[0][1]
+    expect(changed).toMatch(/guard scene\?\.activationState == \.foregroundActive else \{ return \}\n\s+if Self\.leaving\.contains\(name\) \{ if awayAt == nil \{ sceneWillResignActive\(\) \} \}\n\s+else if !screenLocked \{ sceneDidBecomeActive\(\) \}/)
+    expect(found(lockPlugin, /func sceneDidConnect\([^)]*\) \{([\s\S]*?)\n {4}\}/g)[0][1]).toMatch(/#if targetEnvironment\(macCatalyst\)\n\s+watchScreen\(\)\n\s+#endif/)
+  })
+
+  // The picks of 30 November, after the audit of 2026-11-29: what the page could still ask of the app with Nib away or
+  // behind Lock Nib, or ask for at all.
+  it('opens a window on an address only with Nib in front, its cover down, and Nib’s own open only on a tap', () => {
+    const open = found(main, /createWebViewWith configuration[^{]*\{([\s\S]*?)\n {4}\}/g)[0][1]
+    const guard = found(open, /guard ([\s\S]+?) else \{ return nil \}/g)[0][1]
+    for (const holds of ['NibWindowPlugin.goesOut(url)', 'webView.window?.windowScene?.activationState == .foregroundActive', '!NibLock.shared.locked', '!NibLock.shared.covering']) expect(guard).toContain(holds)
+    // Rate Nib (a row in Help & about and in Commands) and a blog post's Open it (its notice's button): each a tap.
+    // The Terms and privacy are links, gone to, which Capacitor hands out only with Nib in front.
+    expect(firsts(page, /window\.open\(([^,]+),/g).sort()).toEqual(['where.edit', 'writeReviewLink()'])
+    expect(page).toContain("action: { label: 'Open it', run: () => void window.open(where.edit, '_blank') }")
+    expect(firsts(page, /(\S+) rateNib\b/g).sort()).toEqual(['?', 'function', 'run:', '{'])
+  })
+
+  it('refuses the page the device’s motion and which way up it’s held, which it never asks for', () => {
+    for (const text of [page, html]) expect(text).not.toMatch(/DeviceMotion|DeviceOrientation|devicemotion|deviceorientation/)
+    const asks = found(main, /final class PageAsks: NSObject, WKUIDelegate \{([\s\S]*?)\n\}\n/g)[0][1]
+    // WebKit's own words for it, or Swift takes it for another method and Capacitor's grant goes on answering.
+    expect(asks).toMatch(/func webView\(_ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping \(WKPermissionDecision\) -> Void\) \{\s*decisionHandler\(\.deny\)\s*\}/)
+  })
+
+  it('reads in the backup folder only Nib’s list of its own files there', () => {
+    const read_ = found(app('NibFolderPlugin.swift'), /@objc func read\(_ call: CAPPluginCall\) \{([\s\S]*?)\n {4}\}\n/g)[0][1]
+    expect(read_).toMatch(/^\s+guard let path = call\.getString\("path"\), path == "([^"]+)",[^\n]* else \{ return call\.reject\(/)
+    expect(firsts(read_, /path == "([^"]+)"/g)).toEqual([LIST])
+    // The one file the page reads there.
+    expect(firsts(page, /folderPlugin\.read\(\{ path: (\w+) \}\)/g)).toEqual(['LIST'])
+  })
+
+  it('goes on with a paused voice note when asked only with Nib in front, its cover down; after a call, by itself', () => {
+    const recorder = app('NibRecorderPlugin.swift')
+    const resume = found(recorder, /@objc func resume\(_ call: CAPPluginCall\) \{([\s\S]*?)\n {4}\}\n/g)[0][1]
+    const guard = found(resume, /guard ([^\n]+\n?[^\n]*) else \{ return call\.reject\("[^"]+", "away"\) \}/g)[0][1]
+    for (const holds of ['activationState == .foregroundActive', '!NibLock.shared.locked', '!NibLock.shared.covering']) expect(guard).toContain(holds)
+    expect(resume.indexOf('"away"')).toBeLessThan(resume.indexOf('goOn('))
+    // A call's end, where iOS says the recording may go on, isn't the page asking: the writer's recording goes on,
+    // in front or not, the screen locked or not, as it went on before the call.
+    const ended = found(recorder, /case \.ended:([\s\S]*?)@unknown default:/g)[0][1]
+    expect(ended).toMatch(/guard options\.contains\(\.shouldResume\), recording\.interrupted else \{ return \}\n\s+try\? self\.goOn\(recording\)/)
   })
 })
 
@@ -539,7 +818,7 @@ describe('the Mac menu', () => {
     const app_ = read('src/App.tsx')
     const own = app_.slice(app_.indexOf('menu.current = (id) =>'), app_.indexOf('const command = buildCommands()'))
     // The palette's rows: App's, and those each feature adds to them.
-    const rows = ['src/App.tsx', 'src/components/useDocumentReminder.tsx', 'src/components/useRewardSheets.tsx', 'src/components/useTabs.tsx', 'src/lib/useTheme.ts', 'src/share/useSharing.tsx'].map(read).join('\n')
+    const rows = ['src/App.tsx', 'src/components/useBack.tsx', 'src/lib/useVoiceNote.ts', 'src/components/useDocumentReminder.tsx', 'src/components/useRewardSheets.tsx', 'src/components/useTabs.tsx', 'src/lib/useTheme.ts', 'src/share/useSharing.tsx'].map(read).join('\n')
     const known = new Set([
       ...firsts(rows, /\bid: '([a-z-]+)'/g),
       ...firsts(own, /\bid === '([a-z-]+)'/g),

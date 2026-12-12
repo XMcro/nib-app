@@ -65,13 +65,13 @@ describe('importing a Zoho Notebook export', () => {
       expect(log.createdAt).toBe(Date.UTC(2024, 3, 13, 16, 21, 59))
     })
 
-    it(`as ${form}, without it: still links them, leaves them unfiled, and says so in Zoho Notebook’s words`, async () => {
+    it(`as ${form}, without it: links and files them all the same, and leaves nothing out`, async () => {
       await actions(false).importFiles([new File([exported() as BlobPart], 'Notebook.zip')])
       const stored = await db.items.toArray()
       const called = (title: string) => stored.find((one) => titleOf(one.body) === title)!
       expect(links(called('Log').body)).toEqual([called('Tide tables').id])
-      expect(stored.every((one) => one.folder === undefined && one.categories === undefined)).toBe(true)
-      expect(setImportReport).toHaveBeenLastCalledWith({ imported: ['note', 'note'], skipped: ['Zoho Notebook’s notebooks and tags, which come in with Nib Plus'] })
+      expect([called('Log').folder, called('Tide tables').folder]).toEqual(['Harbour', 'Harbour'])
+      expect(setImportReport).not.toHaveBeenCalled()
     })
   }
 })

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { asCollection, keepStamps, merge, STAMPS_CHANGED, type Collection } from './collection'
+import { addDays } from './earning'
 
 const a: Collection = {
   stamps: ['2026-11-04', '2026-11-01'],
@@ -124,15 +125,26 @@ describe('the day words', () => {
     expect(words('no')).toEqual({})
   })
 
-  it('keep only the last week’s, and only devices heard from in it, a dozen at most', () => {
-    const days = (to: number, from = 1) => Object.fromEntries(Array.from({ length: to - from + 1 }, (_, i) => [`2026-11-${String(from + i).padStart(2, '0')}`, 500]))
-    // Ten days of the iPad's: its last seven. The Mac last heard from on the 15th, more than a week before the 25th.
-    expect(Object.keys(words({ [IPAD]: days(25, 16), [MAC]: days(15, 10) })[IPAD])).toEqual(Object.keys(days(25, 19)))
-    expect(words({ [IPAD]: days(25, 16), [MAC]: days(15, 10) })[MAC]).toBeUndefined()
-    // Twenty devices, all written on this week: the twelve written on last, the rest by id.
+  it('keep each device’s last 400 days, about thirteen months, and only devices heard from in them, a dozen at most', () => {
+    const days = (count: number, to = '2026-11-25') => Object.fromEntries(Array.from({ length: count }, (_, i) => [addDays(to, -i), 500]))
+    // 420 days of the iPad's: its last 400. The Mac last heard from on the day before the first of them.
+    const kept = words({ [IPAD]: days(420), [MAC]: days(10, addDays('2026-11-25', -400)) })
+    expect(Object.keys(kept[IPAD])).toEqual(Object.keys(days(400)).sort())
+    expect(kept[MAC]).toBeUndefined()
+    // Twenty devices, all written on in them: the twelve written on last, the rest by id.
     const id = (i: number) => `device${String(i).padStart(4, '0')}`
-    const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [id(i), days(i < 3 ? 24 : 25, 19)]))
+    const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [id(i), days(7, i < 3 ? '2026-11-24' : '2026-11-25')]))
     expect(Object.keys(words(many))).toEqual(Array.from({ length: 12 }, (_, i) => id(i + 3)))
+  })
+
+  // iCloud keeps a megabyte for all of the stamps (lib/cloud ICLOUD_LIMIT).
+  it('take under a tenth of what iCloud keeps, at the most they can be', () => {
+    // Twenty devices with the longest ids, written on every one of 500 days, each day as many words as one can hold.
+    const device = (i: number) => `${'d'.repeat(31)}${i.toString(36)}`
+    const most = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [device(i), Object.fromEntries(Array.from({ length: 500 }, (_, d) => [addDays('2026-11-25', -d), 200_000]))]))
+    const kept = words(most)
+    expect(Object.values(kept).map((days) => Object.keys(days).length)).toEqual(Array<number>(12).fill(400))
+    expect(new TextEncoder().encode(JSON.stringify(kept)).length).toBeLessThan(100_000)
   })
 })
 

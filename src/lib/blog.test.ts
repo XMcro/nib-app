@@ -98,6 +98,23 @@ describe('connecting a WordPress blog', () => {
     expect(blog.forget).toHaveBeenCalledTimes(2)
   })
 
+  // The close of 2026-11-30: what it's about, for the fields to be marked (components/BlogPanel), and nothing where it was neither.
+  it('says which of what was typed a refusal is about: the key and its name, the address, or neither', async () => {
+    const typed = (connecting: Promise<unknown>) => connecting.then(() => 'connected', (error: { typed?: string }) => error.typed ?? 'neither')
+    blog.request.mockResolvedValueOnce(answer(401, { message: 'Unknown username.' }))
+    expect(await typed(connectWordPress('https://blog.example', 'nobody', 'x'))).toBe('key')
+    blog.request.mockRejectedValueOnce(new Error('offline'))
+    expect(await typed(connectWordPress('https://nowhere.example', 'mara', 'x'))).toBe('neither')
+    blog.request.mockResolvedValueOnce({ status: 404, body: '<html>Not found</html>' })
+    expect(await typed(connectWordPress('https://shop.example', 'mara', 'x'))).toBe('site')
+    blog.connect.mockRejectedValueOnce(Object.assign(new Error('Expected a blog'), { code: 'address' }))
+    expect(await typed(connectWordPress('http://blog.example', 'mara', 'x'))).toBe('site')
+    blog.connect.mockRejectedValueOnce(new Error('Keychain write failed (-25300).'))
+    expect(await typed(connectWordPress('https://blog.example', 'mara', 'x'))).toBe('neither')
+    blog.connect.mockRejectedValueOnce(Object.assign(new Error('Expected an Admin API key'), { code: 'key' }))
+    expect(await typed(connectGhost('ghost.example', 'a content key'))).toBe('key')
+  })
+
   it('won’t keep an address that isn’t https, and says when the key can’t be kept', async () => {
     blog.connect.mockRejectedValueOnce(Object.assign(new Error('Expected a blog'), { code: 'address' }))
     await expect(connectWordPress('http://blog.example', 'mara', 'x')).rejects.toThrow('It needs to start with https://.')

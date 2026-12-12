@@ -32,8 +32,6 @@ export type Imported = {
   /** From an Obsidian vault: the folder it was in there, the innermost, and its tags as written; from Google Keep, its labels. Whoever keeps the document says what becomes of them (fileActions). */
   folder?: string
   tags?: string[]
-  /** What `folder` and `tags` are called where they came from, for saying so when they're left out: "Keep’s labels". */
-  filing?: string
   /** From an Obsidian vault, where a line's `^id` is never part of its words (lib/links). */
   vault?: boolean
   /** A screenplay, from a .fountain or Final Draft file: laid out as one with Nib Plus (fileActions). */
@@ -110,7 +108,7 @@ const NIB_BACKUP = 'This is a Nib backup. Use Restore from a backup in Settings,
 const TOO_LARGE = '[picture not imported: too large]'
 const NOT_READ = '[picture not imported: not a format Nib reads]'
 
-type Meta = { title?: string; createdAt?: number; updatedAt?: number; pinned?: boolean; archived?: boolean; folder?: string; tags?: string[]; filing?: string; vault?: boolean }
+type Meta = { title?: string; createdAt?: number; updatedAt?: number; pinned?: boolean; archived?: boolean; folder?: string; tags?: string[]; vault?: boolean }
 /** `size`, where it differs from the bytes at hand: a picture too large to keep is never unpacked. */
 type Picture = { bytes: Uint8Array; type: string; size?: number }
 /** The bytes of a picture a document points at, if the file it came in holds them. */
@@ -302,7 +300,6 @@ function addBody(run: Run, body: JSONContent, kind: Kind, meta: Meta) {
     archived: meta.archived,
     folder: meta.folder,
     tags: meta.tags,
-    filing: meta.filing,
     vault: meta.vault,
   })
 }
@@ -505,7 +502,6 @@ function addMarkdown(run: Run, text: string, find: Find, known: Meta = {}, prepa
     pinned: known.pinned ?? meta.pinned,
     folder: known.folder,
     tags: known.tags,
-    filing: known.filing,
     vault: known.vault,
   }
   if (!notes) return addHtml(run, markdownToHtml(markdown), merged, { find, prepare })
@@ -864,7 +860,6 @@ function addKeep(run: Run, note: Record<string, unknown>, beside?: Beside) {
     pinned: flag(note.isPinned) || undefined,
     archived: flag(note.isArchived) || undefined,
     tags: labels,
-    filing: 'Keep’s labels',
   }
   addHtml(run, doc.body.innerHTML, meta, { find, prepare: keepHeadings })
 }
@@ -954,7 +949,6 @@ function addJex(run: Run, opened: Opened) {
       updatedAt: toTime(fields.get('user_updated_time') || fields.get('updated_time')),
       folder: notebooks.get(fields.get('parent_id') ?? '') || undefined,
       tags: tagsOf.get(fields.get('id') ?? '') ?? [],
-      filing: 'Joplin’s notebooks and tags',
     }
     try {
       if (fields.get('markup_language') === '2') addHtml(run, words, meta, { find, prepare: links })
@@ -1397,7 +1391,7 @@ function addZoho(run: Run, card: ZohoCard, find?: Find, { titleOf }: ZohoAbout =
       link.replaceWith(title ? wikiLink(title, shown) : shown)
     }
   }
-  const meta: Meta = { title: card.title, createdAt: toTime(card.created), updatedAt: toTime(card.modified), folder: card.notebook ?? notebook, tags: card.tags, filing: 'Zoho Notebook’s notebooks and tags' }
+  const meta: Meta = { title: card.title, createdAt: toTime(card.created), updatedAt: toTime(card.modified), folder: card.notebook ?? notebook, tags: card.tags }
   addHtml(run, card.html, meta, { find, prepare })
 }
 
@@ -1457,7 +1451,7 @@ function addUpnote(run: Run, editor: Element, find?: Find, { folder, titleAt }: 
       link.replaceWith(title ? wikiLink(title, shown) : shown)
     }
   }
-  addHtml(run, editor.innerHTML, { folder, tags, filing: 'UpNote’s notebooks and tags' }, { find, prepare })
+  addHtml(run, editor.innerHTML, { folder, tags }, { find, prepare })
 }
 
 // ---------------------------------------------------------------------------
@@ -1873,7 +1867,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
     const { meta, markdown } = frontmatter(text)
     const folder = folderOf(path)
     if (/^completed\?:/m.test(FRONTMATTER.exec(text)?.[1] ?? '')) count(run, 'joplinTodos')
-    const known: Meta = { ...meta, title: titleOf(path), folder: folder.slice(root.length).split('/').at(-2), tags: propertyTags(text), filing: 'Joplin’s notebooks and tags' }
+    const known: Meta = { ...meta, title: titleOf(path), folder: folder.slice(root.length).split('/').at(-2), tags: propertyTags(text) }
     const links = (doc: Document) => {
       for (const anchor of doc.querySelectorAll('a[href]')) {
         const href = anchor.getAttribute('href')!
@@ -1963,7 +1957,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
             const text = read(path)
             // Obsidian's folders go as deep as you like, Nib's one: the one the note is in.
             const folder = folderOf(path).slice(vault.length).split('/').at(-2)
-            addMarkdown(run, text, findInVault(vault, folderOf(path)), { title: nameOf(path).slice(0, -extension.length - 1), folder, tags: propertyTags(text), filing: 'The vault’s folders and tags', vault: true }, obsidianMarks)
+            addMarkdown(run, text, findInVault(vault, folderOf(path)), { title: nameOf(path).slice(0, -extension.length - 1), folder, tags: propertyTags(text), vault: true }, obsidianMarks)
           })
         }
       }

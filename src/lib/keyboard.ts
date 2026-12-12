@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { registerPlugin } from '@capacitor/core'
+import type { Look } from './look'
 import type { Theme } from './theme'
 
 /**
@@ -19,8 +20,12 @@ export const nibWindow = registerPlugin<{
   /** An alternate app icon by its asset name, or none for the standard one (Customize). */
   setIcon(options: { name?: string }): Promise<void>
   icon(): Promise<{ name?: string }>
-  /** Lock Nib's cover in the page's colours, as #rrggbb (ios/App/App/NibLockPlugin). */
-  setCover(options: { shell: string; ink: string }): Promise<void>
+  /**
+   * Lock Nib's cover in the page's colours, as #rrggbb (ios/App/App/NibLockPlugin);
+   * Inkwell asleep on it when it's in its corner, in the Plus colours with Plus;
+   * and Customize's Motion, for how much it moves.
+   */
+  setCover(options: { shell: string; ink: string; inkwell: boolean; plus: boolean; motion: Look['motion'] }): Promise<void>
   /** Puts away the system's Cut, Copy and Paste menu (editor/SelectionToolbar). */
   hideEditMenu(): Promise<void>
   /** "Open Nib at login", on a Mac (Settings): whether macOS opens Nib at login, and asking it to or not to. */

@@ -39,6 +39,18 @@ describe('Settings → Backup to a folder', () => {
     expect(screen.getByRole('button', { name: 'Back up now' })).toBeTruthy()
   })
 
+  // "Something went wrong" said neither what nor what to do, nor did "wouldn’t take the files" (the audit of 2026-11-29).
+  it('says what to do when the folder refused the files, or the backup didn’t finish', async () => {
+    folder.kept = { name: 'Backups' }
+    render(<BackupFolderPanel folders={[]} onBack={vi.fn()} />)
+    folder.backUp.mockResolvedValueOnce({ at: AT, day: '2026-11-21', failed: 'refused' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Back up now' }))
+    expect(await screen.findByText(/: The folder wouldn’t take the files: it may be full, or not let Nib write there\. Make room, or choose another folder\.$/)).toBeTruthy()
+    folder.backUp.mockResolvedValueOnce({ at: AT, day: '2026-11-21', failed: 'error' })
+    await userEvent.click(screen.getByRole('button', { name: 'Back up now' }))
+    expect(await screen.findByText(/: Nib couldn’t finish the backup\. Back up now to try again, or Nib will tomorrow\.$/)).toBeTruthy()
+  })
+
   it('says when the folder can’t be found, and lets it be chosen again', async () => {
     folder.kept = { lost: true }
     render(<BackupFolderPanel folders={[]} onBack={vi.fn()} />)

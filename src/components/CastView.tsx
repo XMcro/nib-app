@@ -38,13 +38,13 @@ export function CastView({ folder, chapters, plus, onPlus, onOpen, onOpenAt }: {
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-1 pb-6 phone:pb-24">
-      {locked > 0 && <p className="text-[11px] text-faint">{locked === 1 ? 'One locked chapter isn’t read. Open the vault to count it in.' : `${locked} locked chapters aren’t read. Open the vault to count them in.`}</p>}
+      {locked > 0 && <p className="text-[11px] text-muted">{locked === 1 ? 'One locked chapter isn’t read. Open the vault to count it in.' : `${locked} locked chapters aren’t read. Open the vault to count them in.`}</p>}
       {KINDS.map(({ kind, heading, add, none }) => {
         const cards = cast.filter((card) => card.kind === kind)
         return (
           <section key={kind} aria-label={heading}>
             <h3 className="pb-1.5 text-[11px] font-medium text-muted">{heading}</h3>
-            {cards.length === 0 && writing !== kind && <p className="pb-1.5 text-[12px] text-faint">{none}</p>}
+            {cards.length === 0 && writing !== kind && <p className="pb-1.5 text-[12px] text-muted">{none}</p>}
             <ul className="flex flex-col gap-2">
               {cards.map((card) =>
                 writing === card.id ? (
@@ -74,7 +74,7 @@ export function CastView({ folder, chapters, plus, onPlus, onOpen, onOpenAt }: {
             {writing !== kind && (
               <button onClick={() => (plus ? setWriting(kind) : onPlus?.(CAST_PLUS))} className="nib-tap mt-2 flex cursor-pointer items-center gap-2 text-[12px] font-medium text-ink hover:underline">
                 + {add}
-                {!plus && <span className="text-[10.5px] font-normal text-faint">Plus</span>}
+                {!plus && <span className="text-[10.5px] font-normal text-muted">Plus</span>}
               </button>
             )}
           </section>
@@ -86,7 +86,7 @@ export function CastView({ folder, chapters, plus, onPlus, onOpen, onOpenAt }: {
 
 /** The chapters that name a card, each pressed to open it there; or that none do yet. */
 function Mentions({ card, mentions, chapters, number, onOpen, onOpenAt }: { card: CastCard; mentions: { id: string; count: number }[]; chapters: Item[]; number: Map<string, number>; onOpen: (id: string) => void; onOpenAt?: (id: string, seed: FindSeed) => void }) {
-  if (mentions.length === 0) return <p className="mt-1.5 text-[11px] text-faint">Not named in a chapter yet.</p>
+  if (mentions.length === 0) return <p className="mt-1.5 text-[11px] text-muted">Not named in a chapter yet.</p>
   const byId = new Map(chapters.map((item) => [item.id, item]))
   return (
     <ul aria-label={`Chapters that name ${card.name}`} className="mt-1.5 flex flex-col">
@@ -99,7 +99,7 @@ function Mentions({ card, mentions, chapters, number, onOpen, onOpenAt }: { card
               aria-label={`${number.get(id)}. ${title}, named ${count === 1 ? 'once' : `${count} times`}`}
               className="nib-tap flex w-full cursor-pointer items-baseline gap-2 py-0.5 text-left text-[11.5px] hover:text-ink pointer-coarse:min-h-11 pointer-coarse:items-center"
             >
-              <span className="w-5 shrink-0 text-right text-faint tabular-nums">{number.get(id)}</span>
+              <span className="w-5 shrink-0 text-right text-muted tabular-nums">{number.get(id)}</span>
               <span className="min-w-0 flex-1 truncate text-ink">{title}</span>
               <span className="shrink-0 text-muted tabular-nums">{count === 1 ? 'once' : `${count} times`}</span>
             </button>

@@ -11,6 +11,7 @@ import { asCollection, emptyCollection, mergedWith, takeIn } from '../lib/collec
 import { asFolderSettings, mergeFolderSettings, readFolderSettings, takeInFolderSettings } from '../lib/folderSettings'
 import { asSavedLooks, mergeSavedLooks, readSavedLooks, takeInSavedLooks } from '../lib/look'
 import { asSubmissions, mergeSubmissions, readSubmissions, takeInSubmissions } from '../lib/submissions'
+import { asGroups, loadGroups, mergeGroups, readGroups, takeInGroups, type Groups } from '../groups/store'
 import { sendFiles } from '../lib/fileQueue'
 import { letGo } from '../lib/fileUse'
 import { filesIn, filterBodyImages, originalsIn, wellFormed } from '../lib/image'
@@ -35,7 +36,7 @@ type ItemPayload = Omit<Item, 'version' | 'rev'>
  * from before counts sends none. `b`: the count of the version it was made
  * over, if any, which a Nib from before sends none of either.
  */
-type Payload = { t: 'item'; v: ItemPayload; n?: number; b?: number } | { t: 'revision'; v: Revision } | { t: 'gone'; n?: number; b?: number } | { t: 'stamps'; v: unknown } | { t: 'folders'; v: unknown } | { t: 'looks'; v: unknown } | { t: 'submissions'; v: unknown }
+type Payload = { t: 'item'; v: ItemPayload; n?: number; b?: number } | { t: 'revision'; v: Revision } | { t: 'gone'; n?: number; b?: number } | { t: 'stamps'; v: unknown } | { t: 'folders'; v: unknown } | { t: 'looks'; v: unknown } | { t: 'submissions'; v: unknown } | { t: 'groups'; v: unknown }
 
 /**
  * The stamps (lib/collection), all in one record of their own. A Nib from
@@ -50,6 +51,8 @@ const FOLDERS = 'folders'
 const LOOKS = 'looks'
 /** The submission tracker's (lib/submissions), the same way. */
 const SUBMISSIONS = 'submissions'
+/** The writing groups this writer is in (groups/store), the same way. */
+const GROUPS = 'groups'
 
 // A revision still inside its coalesce window may be rewritten in place, so it
 // is only sent once the window has closed. The live text travels with its item.
@@ -307,13 +310,14 @@ async function apply(record: Wire, payload: Payload | null, made: Made, strays: 
   if (payload?.t === 'folders') return applyFolders(standing, payload.v)
   if (payload?.t === 'looks') return applyLooks(standing, payload.v)
   if (payload?.t === 'submissions') return applySubmissions(standing, payload.v)
+  if (payload?.t === 'groups') return applyGroups(standing, payload.v, record.p!)
   if (payload?.t === 'item') return applyItem(standing, payload.v, made)
   return null
 }
 
 /** A record deleted on the server. `withSeal`: its delete came sealed. */
 async function applyDelete({ k, seq, known, count, uncounted, forked, n }: Standing, withSeal: boolean): Promise<string | null> {
-  if (known?.type === 'stamps' || known?.type === 'folders' || known?.type === 'looks' || known?.type === 'submissions') {
+  if (known?.type === 'stamps' || known?.type === 'folders' || known?.type === 'looks' || known?.type === 'submissions' || known?.type === 'groups') {
     // Never deleted by a device: sent up again, merged as ever (outgoing).
     await db.syncRecords.put({ ...known, seq, deleted: true })
     return null
@@ -413,6 +417,41 @@ async function applySubmissions({ k, seq }: Standing, value: unknown): Promise<n
   await db.syncRecords.put({ k, type: 'submissions', id: SUBMISSIONS, seq, sum: JSON.stringify(there) })
   return null
 }
+
+/**
+ * The writing groups (groups/store) from another device. The server's copy is kept as it came, `sealed`: kept open,
+ * each group's key and this writer's own key in it sat unsealed in this database, and so in the device's backups
+ * (the audit of 2026-11-29). Opened again as it's needed (outgoing).
+ */
+async function applyGroups({ k, seq }: Standing, value: unknown, sealed: string): Promise<null> {
+  // Merged with this device's, group by group; what's newer here goes up (outgoing).
+  const there = asGroups(value)
+  if (!there) return null
+  await takeInGroups(there)
+  await db.syncRecords.put({ k, type: 'groups', id: GROUPS, seq, sum: sealed })
+  return null
+}
+
+/**
+ * The server's copy of the writing groups, as this device keeps it, sealed (`applyGroups`); none for one that won't
+ * open. One kept by a Nib from before it was sealed is the groups as JSON, and read as that: taken for nothing, a
+ * group lost from this device was sent as gone from the server too (the check of the 30 November fixes).
+ */
+async function groupsKept(keys: SyncKeys, record: SyncRecord): Promise<Groups | undefined> {
+  try {
+    const payload = (await open(keys, record.k, record.sum!)) as Payload | null
+    return payload?.t === 'groups' ? asGroups(payload.v) : undefined
+  } catch {
+    try {
+      return asGroups(JSON.parse(record.sum!))
+    } catch {
+      return undefined
+    }
+  }
+}
+
+/** Groups in one order, whatever order a device keeps them in, to tell whether two are the same. */
+const inOrder = (groups: Groups) => JSON.stringify(Object.keys(groups).sort().map((id) => groups[id]))
 
 /** A document from another device, merged with this device's. Returns its id if that changed here. */
 async function applyItem({ k, seq, known, uncounted, forked, n }: Standing, value: ItemPayload, made: Made): Promise<string | null> {
@@ -660,10 +699,23 @@ async function* outgoing(keys: SyncKeys, now: number, known: SyncRecord[], docum
     }
   }
 
+  // The writing groups, the same way: once what this device keeps of them is read (groups/store), or none might seem to be.
+  await loadGroups()
+  const sentGroups = byPair.get(pairKey('groups', GROUPS))
+  const groupsOnServer = sentGroups?.sum ? await groupsKept(keys, sentGroups) : undefined
+  const groups = groupsOnServer ? mergeGroups(readGroups(), groupsOnServer) : readGroups()
+  // Each read as a membership is, so the order a device keeps their fields in sends nothing again.
+  if (Object.keys(groups).length > 0 && (!sentGroups || sentGroups.deleted || (groupsOnServer ? inOrder(groupsOnServer) : '') !== inOrder(asGroups(groups) ?? {}))) {
+    const k = sentGroups?.k ?? (await recordKey(keys, 'groups', GROUPS))
+    const p = await seal(keys, k, { t: 'groups', v: groups })
+    // Kept as it's sent, sealed (`applyGroups`).
+    yield { wire: { k, b: sentGroups?.seq ?? 0, p }, record: { k, type: 'groups', id: GROUPS, seq: 0, sum: p } }
+  }
+
   // Not read through, none here was seen: that's not to say any is gone.
   if (!documents) return
   for (const record of known) {
-    if (record.deleted || record.type === 'stamps' || record.type === 'folders' || record.type === 'looks' || record.type === 'submissions') continue
+    if (record.deleted || record.type === 'stamps' || record.type === 'folders' || record.type === 'looks' || record.type === 'submissions' || record.type === 'groups') continue
     if (record.type === 'item' ? localItems.has(record.id) : localRevisions.has(record.id)) continue
     yield gone(record)
   }
@@ -759,7 +811,7 @@ export async function syncOnce(keys: SyncKeys, api: Api, now = Date.now(), uncha
   for (let round = 0; round < MAX_ROUNDS; round++) {
     for (const id of await pull(keys, api, made, started)) changed.add(id)
     const documents = !unchanged || made.took
-    const known = documents ? await db.syncRecords.toArray() : await db.syncRecords.where('[type+id]').anyOf([['stamps', STAMPS], ['folders', FOLDERS], ['looks', LOOKS], ['submissions', SUBMISSIONS]]).toArray()
+    const known = documents ? await db.syncRecords.toArray() : await db.syncRecords.where('[type+id]').anyOf([['stamps', STAMPS], ['folders', FOLDERS], ['looks', LOOKS], ['submissions', SUBMISSIONS], ['groups', GROUPS]]).toArray()
     const waits = { settling: false }
     const result = await push(api, outgoing(keys, now, known, documents, waits), started)
     full ||= result.full

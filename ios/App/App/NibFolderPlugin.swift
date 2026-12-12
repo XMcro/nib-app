@@ -85,9 +85,11 @@ public class NibFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         call.resolve()
     }
 
-    /// A text file under the folder, by its path there: nothing if there's none.
+    /// The list of Nib's own files in the folder, the one file Nib reads there: nothing if there's none. Any text file
+    /// under the folder could be read before, and the folder may be one the writer keeps their own files in (the audit
+    /// of 2026-11-29).
     @objc func read(_ call: CAPPluginCall) {
-        guard let path = call.getString("path"), let parts = Self.parts(path) else { return call.reject("That isn’t a file Nib keeps.") }
+        guard let path = call.getString("path"), path == "Nib files.json", let parts = Self.parts(path) else { return call.reject("That isn’t a file Nib keeps.") }
         within(call) { folder in
             var text: String?
             var reading: Error?
@@ -112,14 +114,14 @@ public class NibFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
     @objc func write(_ call: CAPPluginCall) {
         var files: [(path: String, parts: [String], data: String, fresh: Bool)] = []
         for file in call.getArray("files", JSObject.self) ?? [] {
-            guard let path = file["path"] as? String, let parts = Self.parts(path), let data = file["data"] as? String else {
+            guard let path = file["path"] as? String, let parts = Self.parts(path), Self.nibs(parts), let data = file["data"] as? String else {
                 return call.reject("That isn’t a file Nib keeps.")
             }
             files.append((path, parts, data, file["fresh"] as? Bool ?? false))
         }
         var removing: [[String]] = []
         for path in call.getArray("remove", String.self) ?? [] {
-            guard let parts = Self.parts(path) else { return call.reject("That isn’t a file Nib keeps.") }
+            guard let parts = Self.parts(path), Self.nibs(parts) else { return call.reject("That isn’t a file Nib keeps.") }
             removing.append(parts)
         }
         within(call) { folder in
@@ -196,6 +198,16 @@ public class NibFolderPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDeleg
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         guard !parts.isEmpty, parts.count <= 16, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") && $0.utf8.count <= 255 }) else { return nil }
         return parts
+    }
+
+    /// Whether `parts` name a file Nib writes in the folder (src/lib/backupFolder.ts): the list of its own files there,
+    /// its backup, numbered if another file had the name, or a note's or a page's Markdown or a screenplay's Fountain
+    /// under Notes or Pages. The folder may be one the writer keeps their own files in, and nothing else of theirs is
+    /// written over or removed, whatever the page asks (the audit of 2026-11-29).
+    private static func nibs(_ parts: [String]) -> Bool {
+        guard let name = parts.last else { return false }
+        if parts.count == 1 { return name == "Nib files.json" || name.range(of: #"^Nib backup( [0-9]+)?\.json$"#, options: .regularExpression) != nil }
+        return ["Notes", "Pages"].contains(parts[0]) && ["md", "fountain"].contains((name as NSString).pathExtension)
     }
 
     private static func at(_ folder: URL, _ parts: [String]) -> URL {

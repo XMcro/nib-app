@@ -3,7 +3,7 @@ import { isBase64 } from './base64'
 import { handleFiles, sendsFile, type FileStore } from './files'
 import { handleInbox } from './inbox'
 import { json, MAX_RECEIPT, networksOf, parseJson, readBytes, sha256 } from './http'
-import type { Claims } from './jws'
+import { JwsError, type Claims } from './jws'
 import { findLibrary, type Asker, type Libraries, type LibraryRequests, type Proof } from './library'
 import { bodyHash, inSignedWindow, PUBLIC_KEY, signedMessage, verifySignature } from './signing'
 import type { QuotaRequests } from './quota'
@@ -135,7 +135,9 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
     try {
       claims = await deps.verify(body.jws)
     } catch (error) {
-      return json(request, 403, { error: `The App Store receipt was not accepted: ${(error as Error).message}.` })
+      // The check's own words are for the log, and never the receipt: they were sent back, and shown to the writer (the audit of 2026-11-29).
+      console.warn('Nib: an App Store receipt was refused', error instanceof JwsError ? error.message : error instanceof Error ? error.name : 'unknown')
+      return json(request, 403, { error: 'The App Store receipt was not accepted.' })
     }
     // Counted against the subscription first: at most MAX_LIBRARIES in use
     // each (renewed within LIBRARY_IDLE_MS), and none once refunded. Its own

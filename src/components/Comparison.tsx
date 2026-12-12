@@ -55,7 +55,7 @@ export function Comparison({
     const words = part.kind === 'changed' || part.kind === 'removed' ? part.then.text : ''
     return (
       <div className="mt-0.5 flex items-center gap-3 text-[11px]">
-        {part.kind === 'changed' && part.formatOnly && <span className="text-faint">Formatting only</span>}
+        {part.kind === 'changed' && part.formatOnly && <span className="text-muted">Formatting only</span>}
         {offered && (
           <button
             aria-label={`Bring back “${words.length > 40 ? `${words.slice(0, 40)}…` : words}”`}
@@ -78,7 +78,7 @@ export function Comparison({
         <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
           ← Back
         </button>
-        <span className="text-[11px] text-faint">History</span>
+        <span className="text-[11px] text-muted">History</span>
       </div>
       <div className="px-4 pt-1 pb-3">
         <h2 className="text-[15px] font-semibold tracking-[-0.01em]">
@@ -110,7 +110,7 @@ export function Comparison({
                 <button
                   aria-expanded={shown}
                   onClick={() => setOpened({ of: parts, open: shown ? open.filter((one) => one !== index) : [...open, index] })}
-                  className="nib-tap cursor-pointer self-start text-[11px] text-faint hover:text-muted"
+                  className="nib-tap cursor-pointer self-start text-[11px] text-muted hover:text-ink"
                 >
                   ⋯ {count === 1 ? '1 paragraph' : `${count} paragraphs`} unchanged
                 </button>

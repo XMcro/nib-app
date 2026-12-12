@@ -336,3 +336,28 @@ describe('a conversation with the writing buddy', () => {
     expect(below()).toBeLessThan(40)
   })
 })
+
+// Its field had autoFocus, which ran before the sheet could note what opened it, so closing left the focus on the page's body (the audit of 2026-11-29).
+describe('Inkwell opened from the keyboard', () => {
+  it('has the field ready, and gives the focus back to what opened it on closing', async () => {
+    const { BuddyPanel } = await import('./Buddy')
+    render(<button>Inkwell</button>)
+    const opener = screen.getByRole('button', { name: 'Inkwell' })
+    opener.focus()
+    const panel = render(<BuddyPanel onClose={() => {}} />)
+    await expect.poll(() => document.activeElement).toBe(field())
+    panel.unmount()
+    expect(document.activeElement).toBe(opener)
+  })
+})
+
+// Its parts read as "Writing101" (the audit of 2026-11-29): the count is said as answers, as the topics down the side are.
+describe('a topic’s parts', () => {
+  it('are named with how many answers each holds', async () => {
+    render(<BuddyAsk />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Using Nib' }))
+    const parts = within(await screen.findByRole('group', { name: 'Parts of Using Nib' })).getAllByRole('button')
+    expect(parts.length).toBeGreaterThan(1)
+    for (const part of parts) expect(part.getAttribute('aria-label')).toMatch(/^.+, [\d,]+ answers$/)
+  })
+})

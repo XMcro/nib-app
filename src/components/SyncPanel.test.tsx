@@ -34,7 +34,8 @@ function setup({
   status = undefined,
   inbox = undefined,
   here = 0,
-}: { code?: string | null; active?: boolean; native?: boolean; signing?: { device: boolean; required: boolean } | null; startChanging?: boolean; manual?: boolean; status?: Sync['status']; inbox?: string | null; here?: number } = {}) {
+  groups = 0,
+}: { code?: string | null; active?: boolean; native?: boolean; signing?: { device: boolean; required: boolean } | null; startChanging?: boolean; manual?: boolean; status?: Sync['status']; inbox?: string | null; here?: number; groups?: number } = {}) {
   platform.native = native
   const sync: Sync = {
     status: code ? { state: 'synced', at: Date.now() } : { state: 'off' },
@@ -57,7 +58,7 @@ function setup({
     ...(status ? { status } : {}),
   }
   const onOpenBilling = vi.fn()
-  render(<SyncPanel sync={sync} subscribed={active} startChanging={startChanging} onBack={vi.fn()} onOpenBilling={onOpenBilling} countHere={async () => here} />)
+  render(<SyncPanel sync={sync} subscribed={active} startChanging={startChanging} onBack={vi.fn()} onOpenBilling={onOpenBilling} countHere={async () => here} countGroups={async () => groups} />)
   return { sync, onOpenBilling }
 }
 
@@ -88,6 +89,43 @@ describe('SyncPanel', () => {
     expect(sync.join).toHaveBeenCalledWith(CODE)
   })
 
+  // The audit of 2026-11-29: a screen reader hears the field is wrong, and why, from the field itself.
+  it('marks a code that isn’t one, or opens no library, as wrong, with what’s wrong said from the field', async () => {
+    const { sync } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    const field = screen.getByRole('textbox', { name: 'Sync code' })
+    expect(field.getAttribute('aria-invalid')).toBeNull()
+    await userEvent.type(field, 'nope')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('textbox', { name: 'Sync code', description: /isn’t a sync code/ })).toBe(field)
+
+    vi.mocked(sync.join).mockRejectedValueOnce(new SyncHttpError(404, 'No library for that code.'))
+    await userEvent.clear(field)
+    await userEvent.type(field, CODE)
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('textbox', { name: 'Sync code', description: 'No library for that code.' })).toBe(field)
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+
+    // Not reached: nothing wrong with the code.
+    vi.mocked(sync.join).mockRejectedValueOnce(new TypeError('Load failed'))
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(await screen.findByRole('textbox', { name: 'Sync code', description: /Couldn’t reach the sync server/ })).toBe(field)
+    expect(field.getAttribute('aria-invalid')).toBeNull()
+  })
+
+  // The close of 2026-11-30: it stayed marked, put right, till the next Connect.
+  it('unmarks the code as it’s changed', async () => {
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    const field = screen.getByRole('textbox', { name: 'Sync code' })
+    await userEvent.type(field, 'nope')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect' }))
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    await userEvent.type(field, '{Backspace}')
+    expect(field.getAttribute('aria-invalid')).toBeNull()
+  })
+
   // Two lines now, so the whole code shows; Return still connects, and never
   // starts a new line in it.
   it('connects on Return', async () => {
@@ -115,6 +153,25 @@ describe('SyncPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Connect and send them' }))
     expect(sync.join).toHaveBeenCalledOnce()
     expect(sync.join).toHaveBeenCalledWith(CODE)
+  })
+
+  // The audit of 2026-11-29 (Low 8): joining sends this device's writing groups too, and their keys with them, and the
+  // question counted only notes and pages.
+  it('says this device’s writing groups go too, and what whoever has the code can do in them', async () => {
+    const { sync } = setup({ here: 12, groups: 2 })
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(screen.getByText(/all 12 notes and pages on this device/).textContent).toContain('Your 2 writing groups go too: whoever has the code can read them, and write in them as you. Use only a code from your own devices.')
+    cleanup()
+    // Groups and nothing else: asked about all the same.
+    const alone = setup({ groups: 1 })
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(alone.sync.join).not.toHaveBeenCalled()
+    expect(screen.getByText(/Your writing group goes too/).textContent).toBe('Your writing group goes too: whoever has the code can read it, and write in it as you. Use only a code from your own devices.')
+    await userEvent.click(screen.getByRole('button', { name: 'Connect and send it' }))
+    expect(alone.sync.join).toHaveBeenCalledWith(CODE)
+    expect(sync.join).not.toHaveBeenCalled()
   })
 
   it('says it of one document as one', async () => {

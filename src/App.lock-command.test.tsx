@@ -79,6 +79,13 @@ vi.mock('./share', async (importOriginal) => ({
   revokeShare: (...args: unknown[]) => sharing.revoke(...args),
 }))
 
+// Writing groups' server (groups/fakeServer), for a note shared in a group: every group the app asks goes to it.
+const groupServer = vi.hoisted(() => ({ fetcher: null as typeof fetch | null }))
+vi.mock('./groups/api', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./groups/api')>()
+  return { ...real, groupsApi: () => real.groupsApi('https://sync.test', ((...args: Parameters<typeof fetch>) => groupServer.fetcher!(...args)) as typeof fetch) }
+})
+
 const { App } = await import('./App')
 const { db } = await import('./db/db')
 const items = await import('./db/items')
@@ -270,7 +277,7 @@ describe('App changing the vault passcode', () => {
     await user.type(await screen.findByLabelText('New passcode'), 'new harbour')
     await user.type(screen.getByLabelText('The same again'), 'new harbour')
     await user.click(screen.getByRole('button', { name: 'Change' }))
-    expect(await screen.findByText('Something went wrong. Try again.')).toBeTruthy()
+    expect(await screen.findByText('Nib couldn’t change the passcode, so the one before still opens the vault. Try again.')).toBeTruthy()
     await user.keyboard('{Escape}')
 
     await user.type(screen.getByTestId('editor'), '!')
@@ -303,6 +310,39 @@ describe('App locking a shared note', () => {
     expect(ask).toHaveBeenCalledWith(expect.stringMatching(/^Stop sharing this draft\?/))
     expect(sharing.revoke).toHaveBeenCalledWith(live)
     expect((await items.get('mine'))!.shares).toEqual([])
+    ask.mockRestore()
+  })
+})
+
+// The audit of 2026-11-29 (Low 9): a lock left the note's piece in a writing group as it was shared, and said nothing.
+describe('App locking a note shared in a writing group', () => {
+  it('says it’s still shared in the group, and stops sharing it there when asked', async () => {
+    const { fakeGroupServer } = await import('./groups/fakeServer')
+    const { groupsApi } = await import('./groups/api')
+    const { createGroup } = await import('./groups/index')
+    const { sharedPieces, sharePiece } = await import('./groups/pieces')
+    const { keepMembership, replaceGroups } = await import('./groups/store')
+    groupServer.fetcher = fakeGroupServer().fetcher
+    const api = groupsApi()
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    await keepMembership(ada)
+    onTestFinished(() => replaceGroups({}))
+    await items.create('note', bodyOf('MINE'), { id: 'mine' })
+    await sharePiece(api, ada, { id: 'mine', kind: 'note', body: bodyOf('MINE') }, 'plus')
+    await vault.openVault('harbour lights', [])
+    locking.release()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByText('MINE'))
+    await user.keyboard(`{${MOD}>}k{/${MOD}}`)
+    await user.click(await screen.findByRole('button', { name: /^Lock this note/ }))
+
+    expect(await screen.findByText('Locked. It’s still shared in “Thursday writers”, as it was shared.')).toBeTruthy()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Stop sharing' }))
+    await waitFor(() => expect(screen.queryByText(/still shared in “Thursday writers”/)).toBeNull())
+    expect(ask).toHaveBeenCalledWith(expect.stringMatching(/^Stop sharing this piece\?/))
+    expect(await sharedPieces(api, ada)).toEqual([])
     ask.mockRestore()
   })
 })

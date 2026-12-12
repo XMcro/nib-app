@@ -242,6 +242,12 @@ describe('linkAction', () => {
     expect(linkAction('https://new-note')).toBeNull()
   })
 
+  it('opens an invite to a writing group by its code, read as one is typed, and nothing that isn’t a code', () => {
+    expect(linkAction('nib://group/ABCD-EFGH-JK01')).toEqual({ group: 'ABCD-EFGH-JK01' })
+    expect(linkAction('nib://group/abcdefghjk0l')).toEqual({ group: 'ABCD-EFGH-JK01' })
+    for (const odd of ['nib://group/', 'nib://group/ABCD-EFGH', 'nib://group/ABCD-EFGH-JK01/x', 'nib://group/ABCD-EFGH-JKU1']) expect(linkAction(odd)).toBeNull()
+  })
+
   it('opens a document by its id, or a book by its folder’s whole name, and nothing that isn’t one', () => {
     expect(linkAction(`nib://open/${ID}`)).toEqual({ open: ID })
     expect(linkAction(`nib://book/${encodeURIComponent('Novel/Part 2')}`)).toEqual({ book: 'Novel/Part 2' })

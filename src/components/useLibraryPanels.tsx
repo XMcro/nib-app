@@ -1,4 +1,4 @@
-import { useState, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import type { Editor as TiptapEditor } from '@tiptap/react'
 import type { Item } from '../db/db'
 import * as items from '../db/items'
@@ -26,6 +26,8 @@ import { NotesPanel } from './NotesPanel'
 import { NotesToSelfPanel } from './NotesToSelfPanel'
 import { SubmissionsPanel } from './SubmissionsPanel'
 import { FoldersPanel } from './Places'
+import { GroupsPanel } from './GroupsPanel'
+import type { GroupSprint } from '../groups/api'
 import { TrashList } from './TrashList'
 
 /**
@@ -34,7 +36,7 @@ import { TrashList } from './TrashList'
  * on the document, then folders, then History, then attachments, then the trash. Each flag
  * stays as it was under another, and shows when that one closes.
  */
-export function useLibraryPanels({ session, view, activeItem, documents, pages, trash, editorRef, setNotice, hideListOverText, showInLibrary, open, openAt, compile, listen, askPlus, onLimit, unlimited, features, keepsAll }: {
+export function useLibraryPanels({ session, view, activeItem, documents, pages, trash, editorRef, setNotice, hideListOverText, showInLibrary, open, openAt, compile, listen, askPlus, onLimit, unlimited, features, jws, joining, joinSprint }: {
   session: OpenDocument
   view: Pick<ReturnType<typeof useLibraryView>, 'viewingTrash' | 'setViewingTrash' | 'place' | 'setPlace' | 'library'>
   activeItem: Item | undefined
@@ -62,8 +64,12 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   unlimited: boolean
   /** Plus's features are open. */
   features: boolean
-  /** Nib Plus, or a synced library: History shows every version, not the last 30 days. */
-  keepsAll: boolean
+  /** The App Store's receipt for a current subscription, which making a writing group takes (worker/groups). */
+  jws: string | undefined
+  /** An invite to a writing group, opened from its link (lib/inbox `linkAction`): `at`, so the same one opened again is new. */
+  joining: { code: string; at: number } | null
+  /** A writing group's sprint joined (groups/useGroupSprint). */
+  joinSprint: (group: string, sprint: GroupSprint) => void
 }) {
   const { kind, activeId, guarded } = session
   const { viewingTrash, setViewingTrash, place, setPlace, library } = view
@@ -75,6 +81,11 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   // The submission tracker (lib/submissions): one piece's, or all of them.
   const [viewingSubmissions, setViewingSubmissions] = useState<Piece | 'all' | null>(null)
   const submissions = useSubmissions()
+  // Writing groups (components/GroupsPanel), opened at an invite's code when a link brought one.
+  const [viewingGroups, setViewingGroups] = useState<false | { join?: string }>(false)
+  useEffect(() => {
+    if (joining) setViewingGroups({ join: joining.code })
+  }, [joining])
 
   /** A piece as the library says it: a document's title, a locked one's as the vault lets it be said, a book's own. */
   function pieceTitle(piece: Piece): string {
@@ -145,7 +156,6 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
             onMore={history.showMore}
             now={activeItem?.body}
             version={activeItem?.version}
-            keepsAll={keepsAll}
             onBack={() => setViewingHistory(false)}
             onRestore={(revision) => void history.restore(revision)}
             onBringBack={(revision, basis, body) => void history.bringBack(revision, basis, body)}
@@ -157,6 +167,8 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
       </>
     ) : viewingSubmissions ? (
       <SubmissionsPanel piece={viewingSubmissions === 'all' ? undefined : viewingSubmissions} titleOf={pieceTitle} onBack={() => setViewingSubmissions(null)} onOpen={openPiece} onPlus={features ? undefined : () => askPlus(SUBMISSIONS_PLUS)} />
+    ) : viewingGroups ? (
+      <GroupsPanel joining={viewingGroups.join} jws={jws} onPlus={askPlus} onBack={() => setViewingGroups(false)} onJoinSprint={joinSprint} />
     ) : viewingAttachments ? (
       <AttachmentsPanel items={documents} trash={trash} onBack={() => setViewingAttachments(false)} onOpen={open} />
     ) : viewingTrash ? (
@@ -221,5 +233,6 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
     openAttachments: () => showInLibrary(() => setViewingAttachments(true)),
     /** One piece's submissions, or all of them. */
     openSubmissions: (piece?: Piece) => showInLibrary(() => setViewingSubmissions(piece ?? 'all')),
+    openGroups: () => showInLibrary(() => setViewingGroups({})),
   }
 }

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import '../index.css'
-import { cheer, hush } from '../lib/cheers'
+import { cheer, hush, SAY_MS } from '../lib/cheers'
 import { localDay } from '../lib/time'
-import { BuddyCorner, SAY_MS } from './Buddy'
+import { BuddyCorner } from './Buddy'
 
 beforeEach(() => localStorage.clear())
 afterEach(() => {

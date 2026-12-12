@@ -110,7 +110,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How does my writing streak work?',
     also: ['days in a row', 'goal streak', 'keep my streak going'],
-    a: 'Each day you meet your daily goal adds one to your run. Once today’s goal is met, the word count at the bottom right says so, as in Goal met · 5 days in a row; tap or click it to see the run any time.\n\nA run lasts until the end of the day after you last met the goal, so miss a whole day and it goes back to one. It’s counted on this device.\n\nCoins have a run of their own, of days of 500 words, whatever your goal.',
+    a: 'Each day you meet your daily goal adds one to your run. Once today’s goal is met, the word count at the bottom right says so, as in Goal met · 5 days in a row; tap or click it to see the run any time.\n\nA run lasts until the end of the day after you last met the goal, so miss a whole day and it goes back to one. It counts the words of all your devices.\n\nCoins have a run of their own, of days of 500 words, whatever your goal.',
     see: ['nib-daily-goal', 'nib-coin-streak', 'nib-widgets'],
   },
   {
@@ -125,14 +125,14 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Does my daily goal count words from my other devices?',
     also: ['daily goal on iphone and mac', 'words written on another device', 'streak on two devices'],
-    a: 'Each device counts what’s written on it. Words that arrive by sync were written elsewhere, so they don’t count here: the daily goal, the streak and the calendar of writing days are each this device’s own.',
+    a: 'Yes. Each device counts what’s written on it and tells your others how many words it wrote each day, through iCloud or Nib sync, so the daily goal, the streak and the calendar of writing days count them all: 300 words on your iPhone and 400 on your Mac meet a goal of 500.\n\nA note that arrives by sync counts only where it was written, never twice. A device’s words reach the others in fifties.',
   },
   {
     id: 'nib-calendar',
     topic: 'nib',
     q: 'Can I see which days I wrote?',
     also: ['writing calendar', 'words written each day', 'heatmap of my writing days'],
-    a: 'Yes, with Nib Plus. Open Settings → Goals: under Words each day is a square for each day of the last 26 weeks, a week to a column, darker the more you wrote, with the total under it.\n\nIt’s kept on this device, and it’s been counting all along, so the days before you had Plus are there too.',
+    a: 'Yes, with Nib Plus. Open Settings → Goals: under Words each day is a square for each day of the last 26 weeks, a week to a column, darker the more you wrote, with the total under it.\n\nIt counts the words of all your devices, and it’s been counting all along, so the days before you had Plus are there too.',
     see: ['nib-stats'],
   },
   {
@@ -140,7 +140,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Can I see stats about my writing?',
     also: ['writing statistics', 'my best writing day', 'which hour do i write most', 'words written in each book'],
-    a: 'Yes, with Nib Plus. Open Settings → Goals: under the calendar, Your year has this week, this month and the year so far, your best day, your longest run of writing days and the one going now, and your busiest hour. Under that, Books and folders says where the words went, a subfolder’s counted with its book.\n\nIt’s this device’s writing. The days go back to when the calendar began; the books, folders and hours are counted from the update that brought them.',
+    a: 'Yes, with Nib Plus. Open Settings → Goals: under the calendar, Your year has this week, this month and the year so far, your best day, your longest run of writing days and the one going now, and your busiest hour. Under that, Books and folders says where the words went, a subfolder’s counted with its book.\n\nThe days are your writing on all your devices, back to when the calendar began; the books, folders and hours are this device’s, counted from the update that brought them.',
     see: ['nib-year-card', 'nib-calendar'],
   },
   {
@@ -148,7 +148,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Can I share my year in writing?',
     also: ['year in review', 'writing year wrapped', 'share my writing stats', 'year card'],
-    a: 'Yes, each December, for free. Open Settings → Goals: at the top is your year as a card, with its words, writing days, longest run, best day, busiest hour and the book most of it went into, in your theme’s colours. Tap it to see the card, then Share… to send it or keep it, or Save… on a Mac. Nib offers it once in December too.\n\nIt’s made from this device’s writing and goes nowhere unless you share it. Until the calendar holds a whole year, it’s called Your writing so far.',
+    a: 'Yes, each December, for free. Open Settings → Goals: at the top is your year as a card, with its words, writing days, longest run, best day, busiest hour and the book most of it went into, in your theme’s colours. Tap it to see the card, then Share… to send it or keep it, or Save… on a Mac. Nib offers it once in December too.\n\nIt’s made from your writing on all your devices, with the book and the hour from this one, and goes nowhere unless you share it. Until the calendar holds a whole year, it’s called Your writing so far.',
     see: ['nib-stats'],
   },
   {
@@ -156,7 +156,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I set a goal for just this note or page?',
     also: ['word goal for one document', 'chapter word count target', 'goal for this piece'],
-    a: 'Open it and choose Set a goal… in Commands, or tap the word count at the bottom right and Set a goal for this. Give it the words, and a date in By if there’s a deadline, and press Save. Good for a chapter, a story or an essay.\n\nAfter that, the word count shows how far along it is, as in 1,240 of 5,000. With sync on, the goal goes with the piece to your other devices. A goal for each note and page is part of Nib Plus, in the Nib app on iPhone, iPad and Mac.',
+    a: 'Open it and choose Set a goal for this… in Commands, or tap the word count at the bottom right and Set a goal for this. Give it the words, and a date in By if there’s a deadline, and press Save. Good for a chapter, a story or an essay.\n\nAfter that, the word count shows how far along it is, as in 1,240 of 5,000. With sync on, the goal goes with the piece to your other devices. A goal for each note and page is part of Nib Plus, in the Nib app on iPhone, iPad and Mac.',
     see: ['nib-deadline', 'nib-goal-change'],
   },
   {
@@ -164,7 +164,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I set a deadline for a piece of writing?',
     also: ['due date for my draft', 'words per day to finish by a date', 'how many words a day to make my deadline'],
-    a: 'Give it a goal with Set a goal… in Commands, and fill in By with the date. The word count at the bottom right works out how many words a day would make it, counting today, as in 1,240 of 5,000 · 310/day to make Nov 30. Once the date has passed, it says so.\n\nDeadlines are part of Nib Plus.',
+    a: 'Give it a goal with Set a goal for this… in Commands, and fill in By with the date. The word count at the bottom right works out how many words a day would make it, counting today, as in 1,240 of 5,000 · 310/day to make Nov 30. Once the date has passed, it says so.\n\nDeadlines are part of Nib Plus.',
     see: ['nib-book-goal'],
   },
   {
@@ -428,14 +428,14 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I import my Google Keep notes?',
     also: ['google takeout', 'move from keep', 'takeout zip'],
-    a: 'Get your Keep notes from Google Takeout, as a .zip or a .tgz, and pick it with Import notes… in Settings → Import & export. Each note comes in once, with its checklists and pictures, pinned or archived as it was. With Nib Plus, its labels come in as categories.\n\nNotes in Keep’s trash, and voice recordings, stay behind.',
+    a: 'Get your Keep notes from Google Takeout, as a .zip or a .tgz, and pick it with Import notes… in Settings → Import & export. Each note comes in once, with its checklists and pictures, pinned or archived as it was. Its labels come in as categories.\n\nNotes in Keep’s trash, and voice recordings, stay behind.',
   },
   {
     id: 'nib-import-obsidian',
     topic: 'nib',
     q: 'How do I import from Obsidian?',
     also: ['obsidian', 'move my markdown folder from obsidian', 'wikilinks from obsidian'],
-    a: 'Zip the folder you keep in Obsidian, the one with .obsidian inside it, and pick the zip with Import notes… in Settings → Import & export. Its pictures come in, and [[links]] between its files become links in Nib. With Nib Plus, its folders and tags come too: each folder as a folder, each tag as a category.',
+    a: 'Zip the folder you keep in Obsidian, the one with .obsidian inside it, and pick the zip with Import notes… in Settings → Import & export. Its pictures come in, and [[links]] between its files become links in Nib. Its folders and tags come too: each folder as a folder, each tag as a category.',
   },
   {
     id: 'nib-import-bear',
@@ -449,7 +449,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I import from Joplin?',
     also: ['jex file', 'joplin export', 'move from joplin'],
-    a: 'Export from Joplin as JEX (a .jex file), or as Markdown and zip what it makes, and pick it with Import notes… in Settings → Import & export. Notes come in with their titles, dates, pictures and the links between them; with Nib Plus, notebooks become folders and tags categories.\n\nJoplin’s trash, its encrypted notes and attached files that aren’t pictures stay behind, and a to-do comes in as a note.',
+    a: 'Export from Joplin as JEX (a .jex file), or as Markdown and zip what it makes, and pick it with Import notes… in Settings → Import & export. Notes come in with their titles, dates, pictures and the links between them; notebooks become folders and tags categories.\n\nJoplin’s trash, its encrypted notes and attached files that aren’t pictures stay behind, and a to-do comes in as a note.',
   },
   {
     id: 'nib-import-simplenote',
@@ -463,7 +463,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Can I import from UpNote, Zoho Notebook, FuseBase, ColorNote or Notesnook?',
     also: ['upnote export', 'colornote backup', 'zoho notebook export', 'notesnook'],
-    a: 'Yes, with Import notes… in Settings → Import & export. Pick:\n- UpNote: its HTML export\n- Zoho Notebook: its HTML or ZNote export\n- FuseBase: a page exported as HTML\n- Notesnook: its HTML or Markdown export\n- ColorNote: its backup file (.backup); if it needs a password, Nib asks\n\nWith Nib Plus, UpNote’s and Zoho Notebook’s notebooks and tags come in as folders and categories.',
+    a: 'Yes, with Import notes… in Settings → Import & export. Pick:\n- UpNote: its HTML export\n- Zoho Notebook: its HTML or ZNote export\n- FuseBase: a page exported as HTML\n- Notesnook: its HTML or Markdown export\n- ColorNote: its backup file (.backup); if it needs a password, Nib asks\n\nUpNote’s and Zoho Notebook’s notebooks and tags come in as folders and categories.',
   },
   {
     id: 'nib-import-word',
@@ -491,7 +491,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Do my folders and tags come with my notes when I import?',
     also: ['import keeps tags', 'notebooks become folders', 'labels as categories'],
-    a: 'With Nib Plus they do, from the apps that have them: Obsidian’s folders and tags, Google Keep’s labels, and the notebooks and tags of Joplin, UpNote and Zoho Notebook. A folder or notebook becomes a folder, and a tag or label a category.\n\nWithout Plus the notes all come in still, and Nib says the folders and tags were left.',
+    a: 'They do, from the apps that have them, with Nib Plus or without: Obsidian’s folders and tags, Google Keep’s labels, and the notebooks and tags of Joplin, UpNote and Zoho Notebook. A folder or notebook becomes a folder, and a tag or label a category.\n\nWithout Plus, three folders and three categories are the most you can make yourself, but every one that comes in with your notes is kept.',
   },
   {
     id: 'nib-import-nib-export',
@@ -588,6 +588,64 @@ export const NIB_BOOKS: Answer[] = [
     also: ['is a shared link private', 'who can see my shared draft', 'shared draft encrypted'],
     a: 'Anyone with the link can read it, so give it only to those you mean to. Nib’s server stores it encrypted and can’t read it: the key is in the link. With Nib Plus you can add a password too, which isn’t in the link at all.',
     see: ['nib-share-password'],
+  },
+
+  // Writing groups
+  {
+    id: 'nib-groups',
+    topic: 'nib',
+    q: 'How do groups work in Nib?',
+    also: ['make a group in nib', 'a private group of writers in nib', 'what nib groups are for'],
+    a: 'A private group of up to eight writers you know, in the Nib app on iPhone, iPad and Mac. You share pieces, comment on each other’s passages, and write side by side in sprints. No one outside it can find it or read it, and there are no accounts.\n\nChoose Writing groups… in Commands, then New group, and give it a name and yours in it. Making one takes Nib Plus. Anyone you invite can join, read, comment and take part in sprints for free.',
+    see: ['nib-groups-join', 'nib-groups-share', 'nib-groups-sprint', 'nib-groups-private'],
+  },
+  {
+    id: 'nib-groups-join',
+    topic: 'nib',
+    q: 'How do I join a writing group?',
+    also: ['join with a code', 'open an invite link', 'invite someone to my group', 'invite code'],
+    a: 'Open the link you were sent, or choose Writing groups… in Commands, then Join with a code, and type the code. Give the name the others will know you by, and press Agree and join.\n\nTo invite someone to a group you own, open it and press Invite someone, then send them the link or the code. An invite lasts 7 days, until the group has eight. New code ends the old one, and End the invite ends it now.',
+    see: ['nib-groups'],
+  },
+  {
+    id: 'nib-groups-share',
+    topic: 'nib',
+    q: 'How do I share a piece with my group in Nib?',
+    also: ['comment on a passage in my group', 'feedback from my group in nib', 'group comments as notes to self', 'share a piece with my group'],
+    a: 'Open the note or page, choose Share with a writing group… in Commands, and pick the group. Members see it as it was then: share it again to bring it up to date, and its comments stay. Sharing takes Nib Plus.\n\nTo comment, open the piece in the group, choose a passage, and press Comment on the passage chosen. Comments on your pieces come back to you as notes to self at their passages, in your own document, with who left them. Stop sharing takes a piece and its comments out of the group.',
+    see: ['nib-groups', 'nib-note-to-self'],
+  },
+  {
+    id: 'nib-groups-sprint',
+    topic: 'nib',
+    q: 'How do group sprints work?',
+    also: ['group sprint', 'sprint with others in nib', 'weekly word total for my group', 'the same prompt of the day for everyone'],
+    a: 'On a group’s page, under Writing together, start a sprint of 15, 25 or 45 minutes. Starting one takes Nib Plus, and anyone in the group can join it. Everyone writes in their own Nib, and the group sees how many words each member wrote in it, never the words themselves.\n\nThe page also says how many words the group wrote this week, in all. The group’s owner can turn on Inkwell’s prompt of the day, the same for everyone.',
+    see: ['nib-groups'],
+  },
+  {
+    id: 'nib-groups-private',
+    topic: 'nib',
+    q: 'Can Nib read what’s in my group?',
+    also: ['is my group in nib private', 'group encryption', 'who can see my group'],
+    a: 'No. Everything written in a group, your names and the group’s too, is encrypted on the writer’s device with a key only its members have, and Nib’s server keeps only what it can’t read. No one outside the group can find it. Everyone in it can read what’s shared there, so share with people you trust.\n\nLeaving a group deletes your pieces and comments from it. When its owner deletes it, everything in it goes.',
+    see: ['nib-groups-safety'],
+  },
+  {
+    id: 'nib-groups-safety',
+    topic: 'nib',
+    q: 'How do I report someone in my group, or stop seeing what they share?',
+    also: ['block someone in my group', 'report a comment in my group', 'remove someone from my group', 'someone is being unkind in my group'],
+    a: 'Block, beside their name on the group’s page, hides their pieces and comments from you there, and stops them coming to you as notes. They aren’t told, and Unblock undoes it. Report, on a piece or a comment, writes an email to Nib from your mail app: leave Send what it says on, so Nib can see it, since the server can’t read the group.\n\nThe group’s owner can remove any member, piece or comment. You can always leave a group.',
+    see: ['nib-groups-private'],
+  },
+  {
+    id: 'nib-groups-notifications',
+    topic: 'nib',
+    q: 'Can my group in Nib send me notifications?',
+    also: ['writing group notifications', 'turn off notifications for my group', 'tell me when someone comments on my piece'],
+    a: 'Yes, group by group: turn on Notifications on the group’s page, on each device you want them on. You’re told when something’s shared, when someone comments on your piece, and when a sprint starts. They don’t name the group or anyone in it.\n\nIf Nib’s notifications are off in your device’s Settings, turn them on there first.',
+    see: ['nib-groups'],
   },
 
   // Sending to your blog

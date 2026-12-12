@@ -17,6 +17,19 @@ export const LIBRARY_IDLE_MS = 60 * 86_400_000
  */
 export const NEW_SHARES_PER_DAY = 200
 export const NEW_LIBRARIES_PER_DAY = 20
+/** Writing groups one subscription has made and not yet deleted (worker/groups), and how many it makes in a day. */
+export const MAX_GROUPS = 5
+export const NEW_GROUPS_PER_DAY = 10
+/**
+ * Members of writing groups whose sharing and sprints one subscription pays for (worker/groups): any receipt paid for
+ * any member of any group, and one subscriber's shared a piece for 21 strangers in three groups another subscription
+ * made (the audit of 2026-11-29, Low 3; the owner's decision of 30 November). A member is one writer in one group, so
+ * a writer counts once in each group they're in: four times the groups a subscription makes, so a writer in their own
+ * five and fifteen more, sharing in every one, doesn't meet it, nor do two people on one Apple ID in ten each.
+ */
+export const MAX_MEMBERS_PAID = 20
+/** A member's place unused this long, no piece shared and no sprint started on this subscription, holds none, as a library's: so a writer who leaves groups has theirs back. */
+export const MEMBER_IDLE_MS = LIBRARY_IDLE_MS
 const DAY_MS = 86_400_000
 /**
  * Past a refunded purchase's own date, and the newest one's, before the year they're kept is counted: a receipt
@@ -59,6 +72,11 @@ export class Subscriber {
     sql.run('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v)')
     sql.run('CREATE TABLE IF NOT EXISTS shares (slug TEXT PRIMARY KEY, expires INTEGER NOT NULL)')
     sql.run('CREATE TABLE IF NOT EXISTS libraries (id TEXT PRIMARY KEY, renewed INTEGER NOT NULL)')
+    // A group's place: the claim that took it, how many claims have counted on it since, and how many of those were refused (`releaseGroup`).
+    sql.run('CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, made INTEGER NOT NULL, took INTEGER NOT NULL, claims INTEGER NOT NULL, refused INTEGER NOT NULL)')
+    // A group member's place, by a hash of the group's id and the member's (`claimMember`): when it was last used, and its claims, as a group's.
+    // Made here, as every table is, so an object from before takes it the next time it's asked.
+    sql.run('CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, renewed INTEGER NOT NULL, took INTEGER NOT NULL, claims INTEGER NOT NULL, refused INTEGER NOT NULL, was INTEGER)')
     // Which claim a place was last counted by, and for a library's, when it was last renewed before that claim took
     // it afresh (`release`, `releaseLibrary`). Added to subscriptions from before them.
     const has = (table: string, column: string) => sql.all(`PRAGMA table_info(${table})`).some((one) => one.name === column)
@@ -118,7 +136,7 @@ export class Subscriber {
   }
 
   /** One more of `what` made today (UTC), refused with `refusal` past `most`. */
-  private madeToday(what: 'shares' | 'libraries', most: number, now: number, refusal: string) {
+  private madeToday(what: 'shares' | 'libraries' | 'groups', most: number, now: number, refusal: string) {
     const today = Math.floor(now / DAY_MS)
     const made = this.get(`${what} day`) === today ? Number(this.get(`${what} made`) ?? 0) : 0
     if (made >= most) throw new Refused(429, refusal)
@@ -250,6 +268,86 @@ export class Subscriber {
     return true
   }
 
+  /**
+   * A writing group made with this subscription (worker/groups): one more, up to MAX_GROUPS not yet deleted, and
+   * NEW_GROUPS_PER_DAY in a day. Its place is freed when it's deleted (`releaseGroup`), by its owner, by its last
+   * member leaving, or by a year with nothing asked of it; not by its maker leaving it while others keep it going. `added` if it took a place just now; `claim`, the claim that
+   * took it, for one refused to give back (`releaseGroup`). One it holds already is a group asked to be made again,
+   * counted on by this request too (the review of 2026-11-27).
+   */
+  claimGroup(id: string, now: number, purchasedAt: number, expiresAt: number): { added: boolean; claim: number } {
+    this.payingStill(purchasedAt)
+    this.paidTill(expiresAt)
+    const holding = this.sql.all('SELECT took FROM groups WHERE id = ?', id)[0]
+    if (holding) {
+      this.sql.run('UPDATE groups SET claims = claims + 1 WHERE id = ?', id)
+      return { added: false, claim: Number(holding.took) }
+    }
+    const held = Number(this.sql.all('SELECT COUNT(*) AS n FROM groups WHERE id != ?', id)[0].n)
+    if (held >= MAX_GROUPS) throw new Refused(403, `One Nib Plus subscription makes up to ${MAX_GROUPS} writing groups, each counted until it’s deleted, even once you’ve left it. Delete one you no longer use to make another.`)
+    this.madeToday('groups', NEW_GROUPS_PER_DAY, now, 'Too many new writing groups for one day. Try again tomorrow.')
+    const claim = Number(this.get('group claims') ?? 0) + 1
+    this.set('group claims', claim)
+    this.sql.run('INSERT INTO groups (id, made, took, claims, refused) VALUES (?, ?, ?, 1, 0)', id, now, claim)
+    return { added: true, claim }
+  }
+
+  /**
+   * A writing group's place, freed: it's been deleted. Or, for a `claim` of it refused, once every claim counting on
+   * it was: given back by the first, a group made at the same moment by a second was left with none, one more than
+   * the cap (the check of 2026-11-27). Never made, it isn't counted for its day either. A claim from before the place
+   * was given back and taken again has no say in it.
+   */
+  releaseGroup(id: string, claim?: number) {
+    // One forgotten (its alarm come): nothing made again to give back (the check of 2026-11-28).
+    if (!this.exists()) return
+    if (claim === undefined) return void this.sql.run('DELETE FROM groups WHERE id = ?', id)
+    const held = this.sql.all('SELECT made, took, claims, refused FROM groups WHERE id = ?', id)[0]
+    if (!held || Number(held.took) !== claim) return
+    if (Number(held.refused) + 1 < Number(held.claims)) return void this.sql.run('UPDATE groups SET refused = refused + 1 WHERE id = ?', id)
+    this.sql.run('DELETE FROM groups WHERE id = ?', id)
+    if (this.get('groups day') === Math.floor(Number(held.made) / DAY_MS)) this.set('groups made', Math.max(0, Number(this.get('groups made') ?? 0) - 1))
+  }
+
+  /**
+   * A piece shared or a sprint started in a writing group, paid for by this subscription (worker/groups): the member
+   * it's for, `id` (a hash of the group's id and the member's), takes one of MAX_MEMBERS_PAID places, or uses the one
+   * it holds again. Paid to, and refused, as `entitle` is, in the same call. A place unused for MEMBER_IDLE_MS is let
+   * go of. `claim`, the claim that took it, as a group's (`claimGroup`), for one refused to give back (`releaseMember`).
+   */
+  claimMember(id: string, now: number, purchasedAt: number, expiresAt: number): { added: boolean; claim: number } {
+    this.payingStill(purchasedAt)
+    this.paidTill(expiresAt)
+    this.sql.run('DELETE FROM members WHERE renewed <= ?', now - MEMBER_IDLE_MS)
+    const holding = this.sql.all('SELECT took FROM members WHERE id = ?', id)[0]
+    if (holding) {
+      // `was`: when it was last used before this claim, for a claim the group then refuses to put back (`releaseMember`).
+      this.sql.run('UPDATE members SET was = renewed, renewed = ?, claims = claims + 1 WHERE id = ?', now, id)
+      return { added: false, claim: Number(holding.took) }
+    }
+    if (Number(this.sql.all('SELECT COUNT(*) AS n FROM members')[0].n) >= MAX_MEMBERS_PAID) {
+      throw new Refused(
+        403,
+        `One Nib Plus subscription shares pieces and starts sprints for up to ${MAX_MEMBERS_PAID} members of writing groups at a time, and ${MAX_MEMBERS_PAID} others have used it in the last 60 days. Try again once one has gone 60 days unused.`,
+      )
+    }
+    const claim = Number(this.get('member claims') ?? 0) + 1
+    this.set('member claims', claim)
+    this.sql.run('INSERT INTO members (id, renewed, took, claims, refused) VALUES (?, ?, ?, 1, 0)', id, now, claim)
+    return { added: true, claim }
+  }
+
+  /** A member's place given back by a `claim` of it the group refused, once every claim counting on it was, as a group's (`releaseGroup`). */
+  releaseMember(id: string, claim: number) {
+    if (!this.exists()) return
+    const held = this.sql.all('SELECT took, claims, refused FROM members WHERE id = ?', id)[0]
+    if (!held || Number(held.took) !== claim) return
+    // Still held by a claim that was taken: counted as refused, and its last use put back to what it was before this
+    // one, which wasn't use. Left as it was, one sprint that never started held a place another 60 days (the check of the picks).
+    if (Number(held.refused) + 1 < Number(held.claims)) return void this.sql.run('UPDATE members SET refused = refused + 1, renewed = COALESCE(was, renewed) WHERE id = ?', id)
+    this.sql.run('DELETE FROM members WHERE id = ?', id)
+  }
+
   /** Which claim a library's place was last counted by (`claimLibrary`), for the one that took it to give back, and no other. */
   claimOf(id: string): number {
     return Number(this.sql.all('SELECT claim FROM libraries WHERE id = ?', id)[0]?.claim ?? 0)
@@ -343,6 +441,18 @@ export function subscriberRequests(subscriber: Subscriber, clock: () => number =
     releaseLibrary: (id: string, claim?: number) =>
       asked(() => {
         subscriber.releaseLibrary(id, claim)
+        return ok({ released: true })
+      }),
+    claimGroup: (id: string, purchasedAt: number, expiresAt: number) => asked(() => ok({ claimed: true, ...subscriber.claimGroup(id, clock(), purchasedAt, expiresAt) })),
+    releaseGroup: (id: string, claim?: number) =>
+      asked(() => {
+        subscriber.releaseGroup(id, claim)
+        return ok({ released: true })
+      }),
+    claimMember: (id: string, purchasedAt: number, expiresAt: number) => asked(() => ok({ claimed: true, ...subscriber.claimMember(id, clock(), purchasedAt, expiresAt) })),
+    releaseMember: (id: string, claim: number) =>
+      asked(() => {
+        subscriber.releaseMember(id, claim)
         return ok({ released: true })
       }),
     revoke: (through: number) => asked(() => ok(subscriber.revoke(through, clock()))),

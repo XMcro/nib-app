@@ -15,12 +15,18 @@ describe('reading a stored look', () => {
   it('is the default when nothing is stored, or nothing usable', () => {
     expect(parseLook(undefined)).toEqual(DEFAULT_LOOK)
     expect(parseLook('large')).toEqual(DEFAULT_LOOK)
-    expect(parseLook({ size: 'huge', side: 'top', accent: 'toString', wordCount: 'no', style: 'wobbly' })).toEqual(DEFAULT_LOOK)
+    expect(parseLook({ size: 'huge', side: 'top', accent: 'toString', wordCount: 'no', style: 'wobbly', wallpaper: 'tide' })).toEqual(DEFAULT_LOOK)
   })
 
   it('keeps what it knows', () => {
-    const look = parseLook({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false, style: 'bold' })
-    expect(look).toMatchObject({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false, style: 'bold' })
+    const look = parseLook({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false, style: 'bold', wallpaper: 'star-chart' })
+    expect(look).toMatchObject({ size: 'larger', notesFont: 'serif', accent: 'teal', outline: false, style: 'bold', wallpaper: 'star-chart' })
+  })
+
+  // A look kept, saved or synced before wallpapers existed has none.
+  it('has no wallpaper to begin with', () => {
+    expect(DEFAULT_LOOK.wallpaper).toBe('none')
+    expect(parseLook({ size: 'large' }).wallpaper).toBe('none')
   })
 
   // A toolbar is a list from storage: anything unknown, repeated or past the
@@ -145,6 +151,13 @@ describe('the look without Nib Plus', () => {
     expect(shownLook({ ...chosen, style: 'notebook' }, gate, ['notebook']).style).toBe('notebook')
     expect(shownLook({ ...chosen, style: 'pixel' }, gate, ['notebook']).style).toBe('plain')
     expect(shownLook({ ...chosen, style: 'notebook' }, gate, ['notebook']).accent).toBe('theme')
+  })
+
+  it('keeps the free wallpaper, Ridgeline, and draws none for the others', () => {
+    const gate = { active: false, known: true }
+    expect(shownLook({ ...chosen, wallpaper: 'ridgeline' }, gate).wallpaper).toBe('ridgeline')
+    expect(shownLook({ ...chosen, wallpaper: 'waves' }, gate).wallpaper).toBe('none')
+    expect(shownLook({ ...chosen, wallpaper: 'waves' }, { active: true, known: true }).wallpaper).toBe('waves')
   })
 
   // As with a Plus theme: a subscriber's look mustn't flicker through the

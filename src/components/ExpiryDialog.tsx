@@ -62,7 +62,7 @@ export function ExpiryDialog({
                 onClick={() => void attempt(() => onSet(choice.day))}
                 className="nib-tap cursor-pointer rounded-md border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-item-hover pointer-coarse:py-2.5"
               >
-                {choice.label} <span className="text-faint">{describeExpiry(choice.day, now)}</span>
+                {choice.label} <span className="text-muted">{describeExpiry(choice.day, now)}</span>
               </button>
             ))}
           </div>

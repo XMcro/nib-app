@@ -210,6 +210,35 @@ describe('Library', () => {
     expect(library.status(AUTH, NOW)).toMatchObject({ entitled: true, expiresAt: NOW + 30 * 86_400_000 })
   })
 
+  // A stranger with a subscription of their own and a library's id (it is in its inbox's address) could keep a
+  // claim on it in flight, so their own renewal reached it, and paid it on past its deletion (the audit of
+  // 2026-11-29, Low 18). The App Store's word pays a library only for a subscription that already pays for it.
+  it('is paid by the App Store’s word only for a subscription that already pays for it', () => {
+    const library = new Library(sqlite())
+    library.create(AUTH, NOW + 30 * 86_400_000, NOW, 'subscription-a')
+    library.paidTo(NOW + 400 * 86_400_000, 'a-stranger', 'the-library-id')
+    expect(library.status(AUTH, NOW).expiresAt).toBe(NOW + 30 * 86_400_000)
+    expect(library.payers()).toEqual(['subscription-a'])
+    expect(library.id()).toBeNull()
+    // A household's two Apple IDs, each paying: either one's renewal still reaches it, and one's refund takes back only its own.
+    library.entitle(AUTH, NOW + 30 * 86_400_000, NOW, 'subscription-b')
+    library.paidTo(NOW + 60 * 86_400_000, 'subscription-b')
+    library.paidTo(NOW + 400 * 86_400_000, 'subscription-a')
+    library.revoke('subscription-a', NOW)
+    expect(library.status(AUTH, NOW)).toMatchObject({ entitled: true, expiresAt: NOW + 60 * 86_400_000 })
+  })
+
+  it('is paid by the App Store’s word for the one subscription on record, in a library from before each one’s was kept', () => {
+    const sql = sqlite()
+    const library = new Library(sql)
+    library.create(AUTH, NOW + 30 * 86_400_000, NOW, 'subscription-a')
+    sql.run('DELETE FROM paid')
+    library.paidTo(NOW + 400 * 86_400_000, 'subscription-a')
+    expect(library.status(AUTH, NOW).expiresAt).toBe(NOW + 400 * 86_400_000)
+    library.paidTo(NOW + 800 * 86_400_000, 'a-stranger')
+    expect(library.status(AUTH, NOW).expiresAt).toBe(NOW + 400 * 86_400_000)
+  })
+
   it('gives the one subscription on record what was paid, in a library from before each one’s was kept', () => {
     const sql = sqlite()
     const library = new Library(sql)

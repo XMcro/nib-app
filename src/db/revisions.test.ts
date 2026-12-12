@@ -141,8 +141,7 @@ describe('duplicates', () => {
 })
 
 describe('keeping', () => {
-  // Without Plus, History shows the last 30 days (HistoryPanel); what's older
-  // is kept here, for Plus to show again.
+  // History shows every version, with Plus or without (HistoryPanel).
   it('never trims, however many versions or however old', async () => {
     for (let i = 0; i < 150; i++) {
       await revisions.record('doc', body(`v${i}`), { now: START + i * 24 * 60 * MINUTE })

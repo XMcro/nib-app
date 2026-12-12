@@ -6,6 +6,7 @@ import { attachedIn, hasAttachment, keptApart } from '../lib/attachment'
 import { letGo } from '../lib/fileUse'
 import { filesIn, originalsIn } from '../lib/image'
 import type { Status } from '../lib/manuscript'
+import { forgetPlace } from '../lib/places'
 import { oneLine } from '../lib/text'
 import { localDay } from '../lib/time'
 import * as vault from '../lib/vault'
@@ -476,10 +477,11 @@ export async function restore(id: string): Promise<void> {
   })
 }
 
-/** Irreversible, and takes the document's history with it. */
+/** Irreversible, and takes the document's history with it, and where it was left on this device (lib/places). */
 export async function purge(id: string): Promise<void> {
   await db.items.delete(id)
   await revisions.removeFor(id)
+  forgetPlace(id)
 }
 
 export async function purgeAll(): Promise<void> {

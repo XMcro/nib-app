@@ -53,10 +53,28 @@ describe('where a deploy runs from', () => {
   })
 
   it('is named in package.json, and asked of it by the deploy before anything is built or sent', () => {
-    expect((pkg as { deployFrom?: string }).deployFrom).toBe('release-1.10.16')
+    expect((pkg as { deployFrom?: string }).deployFrom).toBe('main')
     const script = readFileSync(new URL('../scripts/deploy.mjs', import.meta.url), 'utf8')
     const asked = script.indexOf("notTheDeployBranch(branch, JSON.parse(readFileSync('package.json', 'utf8')).deployFrom)")
     expect(asked).toBeGreaterThan(0)
+    for (const after of ['clearBuilt()', "run('npm'", "run('npx'"]) expect(script.indexOf(after)).toBeGreaterThan(asked)
+  })
+})
+
+// Without --config, wrangler builds from the first wrangler.json or wrangler.jsonc it finds in the folder or any
+// folder above it, or from where a .wrangler/deploy/config.json (git-ignored) points: none of which the check of
+// what's committed sees (the audit of 2026-11-29, Low 20).
+describe('what a deploy builds from', () => {
+  const script = readFileSync(new URL('../scripts/deploy.mjs', import.meta.url), 'utf8')
+
+  it('is the committed wrangler.jsonc, named', () => {
+    expect(script).toContain("run('npx', ['wrangler', 'deploy', '--config', 'wrangler.jsonc', ")
+    expect(script.match(/run\('npx'/g)).toHaveLength(1)
+  })
+
+  it('refuses a redirect left in .wrangler, before anything is built or sent', () => {
+    const asked = script.indexOf("existsSync('.wrangler/deploy/config.json')")
+    expect(asked).toBeGreaterThan(script.indexOf('process.chdir(ROOT)'))
     for (const after of ['clearBuilt()', "run('npm'", "run('npx'"]) expect(script.indexOf(after)).toBeGreaterThan(asked)
   })
 })

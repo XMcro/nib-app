@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { marked } from 'marked'
 import { toMarkdown } from './markdown'
 
 const doc = (...content: unknown[]) => ({ type: 'doc', content }) as never
@@ -47,6 +48,53 @@ describe('toMarkdown', () => {
   })
 
   // The editor refuses these; Markdown export wrote them out as links.
+  // The second check of the 29 November fixes: two more ways for words a writer can type, or bring in, to be read
+  // back by marked as a live link or as HTML.
+  it('writes a bracket straight after a link to another note so that the two aren’t one link', () => {
+    const out = toMarkdown(doc(para({ type: 'noteLink', attrs: { id: 'n', title: 'Ideas' } }, text('(javascript:alert(document.domain)) and more'))))
+    expect(out).toBe('[[Ideas]]\\(javascript:alert(document.domain)) and more')
+    expect(marked.parse(out, { async: false })).not.toMatch(/<a\b/)
+  })
+
+  it('fences code with more backticks than any formula beside it has, so a formula’s backtick can’t open the code', () => {
+    const formula = (tex: string) => ({ type: 'mathInline', content: [text(tex)] })
+    const code = text('<img src=x onerror=alert(1)>', [{ type: 'code' }])
+    for (const tex of ['`', '``x\'\'', 'a ` b `` c']) {
+      const out = toMarkdown(doc(para(formula(tex), text(' and '), code, text(' and '), formula(tex))))
+      expect(marked.parse(out, { async: false })).not.toMatch(/<img\b/)
+    }
+    // With no formula beside it, code is fenced as it always was.
+    expect(toMarkdown(doc(para(code)))).toBe('`<img src=x onerror=alert(1)>`')
+  })
+
+  it('still writes a link to a place in the page, or to a file beside it, which can’t be to anything else', () => {
+    for (const href of ['#the-ending', 'other.md', './ch2.md', '../b.pdf', 'notes/a.md?part=2#top']) {
+      expect(toMarkdown(doc(para(text('there', [{ type: 'link', attrs: { href } }]))))).toBe(`[there](${href})`)
+    }
+    for (const href of ['//evil.example/a.md', '/\\evil.example', 'a.md?x=&#58;', 'java&Tab;script&colon;alert(1)', 'a\\b.md', '']) {
+      expect(toMarkdown(doc(para(text('there', [{ type: 'link', attrs: { href } }]))))).toBe('there')
+    }
+  })
+
+  // No way to make one is known (a line's end in code comes in as a space), but a blank line ends a code span in
+  // Markdown, and what followed it was then read as HTML and links.
+  it('writes code that holds a blank line on one line, so nothing after it is read as anything else', () => {
+    const out = toMarkdown(doc(para(text('x\n\n<img src=x onerror=alert(1)>\n\n[a](javascript:alert(1))', [{ type: 'code' }]))))
+    expect(out).toBe('`x <img src=x onerror=alert(1)> [a](javascript:alert(1))`')
+    expect(marked.parse(out, { async: false })).not.toMatch(/<(a|img)\b/)
+  })
+
+  // The audit of 2026-11-29: the editor keeps these as harmless text, and marked, commonmark.js and Pandoc read the
+  // exported link back as javascript:, or as an address on another computer.
+  it('writes a link that isn’t to the web, to write to or to call as its words alone, however it’s spelled', () => {
+    for (const href of ['&#106;avascript:alert(document.domain)', 'javascript&colon;alert(1)', '&#x6A;avascript:alert(1)', '//evil.example/share', '\\\\host\\share', 'ftp://x.dev/file', 'x-app://open', ' https://x.dev']) {
+      expect(toMarkdown(doc(para(text('the notes', [{ type: 'link', attrs: { href } }]))))).toBe('the notes')
+    }
+    for (const href of ['https://x.dev/a?b=c#d', 'HTTP://x.dev', 'mailto:ada@x.dev', 'tel:+15551234']) {
+      expect(toMarkdown(doc(para(text('the notes', [{ type: 'link', attrs: { href } }]))))).toBe(`[the notes](${href})`)
+    }
+  })
+
   it('writes a link the editor wouldn’t allow as its words alone', () => {
     const odd = doc(para(text('share', [{ type: 'link', attrs: { href: 'file://attacker.example/x' } }]), text(' '), text('run', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }])))
     expect(toMarkdown(odd)).toBe('share run')
@@ -184,6 +232,17 @@ describe('a formula', () => {
       expect(out).not.toMatch(/<[A-Za-z/!?]/)
       expect(out).toContain('< img src=x onerror=alert(document.title)>')
     }
+  })
+
+  // The check of the 29 November fixes: Markdown's own links, written in a formula, were read back by marked as links.
+  it('can’t carry a Markdown link out in its LaTeX either, written in place or by reference', () => {
+    const live = (body: ReturnType<typeof doc>) => (marked.parse(toMarkdown(body), { async: false }) as string).match(/<(a|img)\b[^>]*>/g) ?? []
+    for (const tex of ['[x](javascript:alert(1))', '![x](javascript:alert(1))', '[x][r]\n\n[r]: javascript:alert(1)', '[x]\n\n[x]: javascript:alert(1)', '\n\n[x]: javascript:alert(1)\n\n[x]', '[x]:javascript:alert(1)\n\n[x]']) {
+      expect(live(doc(para(text('see '), formula('mathInline', tex))))).toEqual([])
+      expect(live(doc(para(text('see')), formula('mathBlock', tex)))).toEqual([])
+    }
+    // And LaTeX reads the space as nothing.
+    expect(toMarkdown(doc(para(formula('mathInline', 'f[a,b](c) = [0,1]: x'))))).toBe('$f[a,b] (c) = [0,1] : x$')
   })
 
   it('keeps what can’t open a tag as it is, and LaTeX reads the rest the same', () => {

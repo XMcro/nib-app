@@ -255,7 +255,8 @@ describe('setting a reminder by hand', () => {
     native.schedule = vi.fn(denied)
     const attempt = remind((await items.get('ferry'))!, Date.now() + 60_000)
     await expect(attempt).rejects.toBeInstanceOf(ReminderError)
-    await expect(attempt).rejects.toThrow('Turn them on in Settings, under Notifications.')
+    // The device's Settings, by the way there: Nib's own has no Notifications (the audit of 2026-11-29).
+    await expect(attempt).rejects.toThrow('Notifications are off for Nib. Turn them on in Settings → Notifications → Nib.')
     expect((await items.get('ferry'))!.reminder).toBeUndefined()
   })
 

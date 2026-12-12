@@ -115,7 +115,7 @@ export function linkPicker(editor: Editor, self: () => string | null) {
           title.className = 'truncate'
           title.textContent = item.part ? item.part.text : item.of.title
           const kind = document.createElement('span')
-          kind.className = 'flex-none text-[11px] text-faint'
+          kind.className = 'flex-none text-[11px] text-muted'
           kind.textContent = item.part ? (item.part.heading ? 'Heading' : 'Paragraph') : item.of.kind === 'page' ? 'Page' : 'Note'
           option.append(title, kind)
           option.addEventListener('click', () => choose(index))

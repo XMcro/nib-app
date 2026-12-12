@@ -128,3 +128,32 @@ describe('Settings, as a screen', () => {
   })
 })
 
+
+describe('Settings’ tiles in the browser', () => {
+  // The audit of 2026-11-29: six of them, without Goals and Privacy, left two cells of the grid empty, at four to a row and at two.
+  it.each([
+    [1280, 800],
+    [390, 844],
+  ])('fill their grid, at %ix%i', async (width, height) => {
+    await page.viewport(width, height)
+    render(<WithGear theme="system" canExportCurrent goal={0} subscription={{ active: false }} plus={false} sync={SYNC_OFF} onThemeChange={vi.fn()} onExport={vi.fn()} onExportCurrent={vi.fn()} onExportCurrentAs={vi.fn()} onGoalChange={vi.fn()} onImport={vi.fn()} onBackup={vi.fn()} onRestore={vi.fn()} onPlusChange={vi.fn()} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    const look = await screen.findByRole('button', { name: /^Look,/ })
+    const grid = look.parentElement!
+    const tiles = [...grid.children].map((tile) => tile.getBoundingClientRect())
+    const style = getComputedStyle(grid)
+    const columns = style.gridTemplateColumns.split(' ').map(parseFloat)
+    const rows = style.gridTemplateRows.split(' ').map(parseFloat)
+    const gap = parseFloat(style.columnGap)
+    const at = grid.getBoundingClientRect()
+    const empty: string[] = []
+    rows.forEach((height, row) =>
+      columns.forEach((across, column) => {
+        const x = at.left + columns.slice(0, column).reduce((sum, one) => sum + one + gap, 0) + across / 2
+        const y = at.top + rows.slice(0, row).reduce((sum, one) => sum + one + gap, 0) + height / 2
+        if (!tiles.some((tile) => x >= tile.left && x <= tile.right && y >= tile.top && y <= tile.bottom)) empty.push(`row ${row + 1}, column ${column + 1}`)
+      }),
+    )
+    expect(empty).toEqual([])
+  })
+})

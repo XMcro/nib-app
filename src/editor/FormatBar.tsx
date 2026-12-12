@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { type Editor, useEditorState } from '@tiptap/react'
-import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state'
 import { useKeyboard } from '../lib/keyboard'
 import { useLook } from '../lib/look'
 import { AlignIcon, ListIcon, TextGlyph } from './FormatGlyph'
@@ -46,6 +46,10 @@ const SETTLE_MS = 100
  *
  * In a screenplay (editor/Screenplay) its row is the elements instead, the
  * caret's line's lit, and Aa has only the text's styles.
+ *
+ * Whatever Customize chose, the row has Undo and Redo, which on a phone was a
+ * shake, and what its keyboard hasn't a key for: the caret a letter at a time,
+ * an em dash and curly quotes.
  */
 export function FormatBar({ editor, page, screenplay = false }: { editor: Editor; page: boolean; screenplay?: boolean }) {
   const [focused, setFocused] = useState(editor.isFocused)
@@ -53,6 +57,19 @@ export function FormatBar({ editor, page, screenplay = false }: { editor: Editor
   const { over, sliding } = useKeyboard()
   const { keyboardBar } = useLook()
   const bar = useRef<HTMLDivElement>(null)
+  // More keys in the row than fit, on a small iPhone: its end fades while there are, so it's seen to go on (the audit of 2026-11-29).
+  const keys = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const lookAtKeys = () => {
+    const row = keys.current
+    if (row) setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1)
+  }
+  useLayoutEffect(lookAtKeys)
+  useEffect(() => {
+    const watching = new ResizeObserver(lookAtKeys)
+    if (keys.current) watching.observe(keys.current)
+    return () => watching.disconnect()
+  }, [])
 
   // What the bar and the keyboard cover of the foot of the text, and where the bar's top is headed.
   const [room] = useState(() => ({ covered: 0, top: Infinity }))
@@ -120,6 +137,10 @@ export function FormatBar({ editor, page, screenplay = false }: { editor: Editor
     room.covered = covered
     room.top = top
     document.documentElement.style.setProperty('--nib-covered', `${covered}px`)
+    // And how far up from the foot of the screen the bar begins, for what's
+    // fixed to the screen rather than in the text (EditorStatus): on an iPhone
+    // the text ends above the home indicator, so the two differ.
+    document.documentElement.style.setProperty('--nib-above-bar', `${Math.round(innerHeight - top)}px`)
     // Not from under a finger still down, as a long press that raised the
     // keyboard is: the words it was choosing ran on to wherever the text had
     // gone beneath it. Once it lifts.
@@ -197,6 +218,38 @@ export function FormatBar({ editor, page, screenplay = false }: { editor: Editor
   const offered = (ids: string[]) => ids.filter((id) => formats.some((format) => format.id === id)).map((id) => formatById(id)!)
   const press = (format: Format) => format.run(editor)
 
+  const can = useEditorState({ editor, selector: ({ editor }) => ({ undo: editor.can().undo(), redo: editor.can().redo() }) })
+  // Typed at the caret, over any words chosen, as a key on the keyboard types.
+  const type = (text: string) => editor.view.dispatch(editor.state.tr.insertText(text).scrollIntoView())
+  // A pair with the caret between, or about the words chosen, which stay chosen.
+  const quote = () => {
+    const { selection, tr } = editor.state
+    if (selection instanceof TextSelection && !selection.empty) {
+      const { from, to } = selection
+      tr.insertText('”', to).insertText('“', from).setSelection(TextSelection.create(tr.doc, from + 1, to + 1))
+    } else {
+      tr.insertText('“”')
+      tr.setSelection(TextSelection.create(tr.doc, tr.selection.head - 1))
+    }
+    editor.view.dispatch(tr.scrollIntoView())
+  }
+  // As an arrow key takes it, the page's own way: by a letter as it's seen
+  // (an emoji is one), words chosen let go at that side. Read back at once,
+  // to be scrolled clear of the bar.
+  const step = (direction: 'left' | 'right') => {
+    const { view } = editor
+    const chosen = getSelection()
+    if (!chosen?.focusNode || !view.dom.contains(chosen.focusNode)) return
+    chosen.modify('move', direction, 'character')
+    let at: number
+    try {
+      at = view.posAtDOM(chosen.focusNode, chosen.focusOffset)
+    } catch {
+      return
+    }
+    view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(at))).scrollIntoView())
+  }
+
   return (
     <div
       ref={bar}
@@ -262,15 +315,23 @@ export function FormatBar({ editor, page, screenplay = false }: { editor: Editor
       <div className="flex items-center gap-1 px-2">
         <button
           aria-label="Text styles"
-          aria-pressed={open}
+          // It opens a row of styles: open, not pressed (the audit of 2026-11-29).
+          aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
           className={`h-11 cursor-pointer rounded-md px-3 text-[15px] font-semibold ${open ? 'bg-item-active text-ink' : 'text-muted'}`}
         >
           Aa
         </button>
-        {/* Lists, unless Customize chose others. More than fit a small
+        {/* Undo and Redo; the lists, unless Customize chose others; then the
+            caret's steps, the dash and the quotes. More than fit a small
             iPhone scroll sideways rather than push Hide keyboard off. */}
-        <div className="flex min-w-0 gap-1 overflow-x-auto">
+        <div ref={keys} onScroll={lookAtKeys} data-more={more || undefined} className="flex min-w-0 gap-1 overflow-x-auto data-more:[mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)]">
+          <Key label="Undo" disabled={!can.undo} onPress={() => editor.commands.undo()}>
+            <TurnIcon />
+          </Key>
+          <Key label="Redo" disabled={!can.redo} onPress={() => editor.commands.redo()}>
+            <TurnIcon mirrored />
+          </Key>
           {screenplay &&
             SETTABLE.map((one) => (
               <button
@@ -288,12 +349,24 @@ export function FormatBar({ editor, page, screenplay = false }: { editor: Editor
               {TEXT.includes(format.id) ? <TextGlyph id={format.id} /> : <ListIcon id={format.id} />}
             </Square>
           ))}
+          <Key label="Move left" onPress={() => step('left')}>
+            <ArrowIcon />
+          </Key>
+          <Key label="Move right" onPress={() => step('right')}>
+            <ArrowIcon mirrored />
+          </Key>
+          <Key label="Em dash" onPress={() => type('—')}>
+            <span className="text-[16px]">—</span>
+          </Key>
+          <Key label="Quotation marks" onPress={quote}>
+            <span className="text-[16px]">“”</span>
+          </Key>
         </div>
         <span className="flex-1" />
         <button
           aria-label="Hide keyboard"
           onClick={() => editor.commands.blur()}
-          className="flex size-11 cursor-pointer items-center justify-center rounded-md text-muted"
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
             <path d="M4 6.5 8 10.5l4-4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -339,5 +412,42 @@ function Square({
     >
       {children}
     </button>
+  )
+}
+
+/**
+ * A key that does something rather than styling, so it's never lit. One that
+ * can't be used yet lets a press through to the bar, which keeps the text in
+ * focus (a disabled button may not).
+ */
+function Key({ label, disabled = false, onPress, children }: { label: string; disabled?: boolean; onPress: () => void; children: ReactNode }) {
+  return (
+    <button
+      aria-label={label}
+      disabled={disabled}
+      onClick={onPress}
+      className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted disabled:pointer-events-none disabled:text-faint"
+    >
+      {children}
+    </button>
+  )
+}
+
+/** Undo's turning arrow, and Redo's the other way. */
+function TurnIcon({ mirrored = false }: { mirrored?: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden className={mirrored ? '-scale-x-100' : ''}>
+      <path d="M6 3.5 3 6.5l3 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M3.5 6.5h7a4 4 0 0 1 0 8H8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** The caret's step left, and right. */
+function ArrowIcon({ mirrored = false }: { mirrored?: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden className={mirrored ? '-scale-x-100' : ''}>
+      <path d="M7.5 5 3.5 9l4 4M4 9h10.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }

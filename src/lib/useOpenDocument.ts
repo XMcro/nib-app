@@ -5,12 +5,17 @@ import type { Item, Kind } from '../db/db'
 import * as items from '../db/items'
 import * as revisionStore from '../db/revisions'
 import { liveShare } from '../share'
+import { GroupHttpError, groupsApi, type GroupsApi } from '../groups/api'
+import type { Membership } from '../groups/index'
+import { sharedIn, STOP_SHARING_PIECE, unsharePiece } from '../groups/pieces'
+import { liveGroups, loadGroups, readGroups } from '../groups/store'
 import { count } from './counts'
 import type { filing } from './folders'
 import { notWrittenHere, startedHere } from './writtenHere'
 import { filterBodyImages } from './image'
-import { COPY_KEPT, type Notice } from './notices'
+import { CANT_OPEN, CANT_REACH, COPY_KEPT, type Notice } from './notices'
 import { aboutToType, caretInText } from './quiet'
+import { madeHere } from './review'
 import { createSaveQueue } from './saveQueue'
 import { written, type Typed } from './typed'
 import { countWords } from './stats'
@@ -18,6 +23,10 @@ import { plainText } from './text'
 import * as vault from './vault'
 
 const SAVE_DELAY = 400
+
+/** Writing groups' server (groups/api), asked of a note just locked: made once it's first needed. */
+let groupsAt: GroupsApi | undefined
+const groups = () => (groupsAt ??= groupsApi())
 
 /**
  * What the editor is keyed by, and so what remounts it: a draft by its
@@ -88,6 +97,8 @@ export function useOpenDocument({
   const [doc, showDoc] = useState<{ key: string; body?: JSONContent }>({ key: editorKey.draft(0) })
   // A note just locked whose shared draft is still online, by id (see lockCurrent).
   const [sharedLocked, setSharedLocked] = useState<string | null>(null)
+  // And one still shared in writing groups, by id, with the groups (see lockCurrent).
+  const [groupLocked, setGroupLocked] = useState<{ id: string; groups: Membership[] } | null>(null)
   // The vault (lib/vault): a locked document on screen while the vault is
   // shut, and the passcode dialog, with what to do once it is given.
   const [sealedOpen, setSealedOpen] = useState<string | null>(null)
@@ -211,6 +222,7 @@ export function useOpenDocument({
         const created = await items.create(writeKind, body, { ...filingRef.current, screenplay })
         createdDraft.current = { draft, id: created }
         startedHere(created) // for the daily goal: all of its words are today's
+        madeHere(created) // and for a review, whose moment its first words may be (lib/review)
         if (idRef.current === null && drafts.current === draft) {
           setId(created)
           versionRef.current = 1
@@ -418,7 +430,8 @@ export function useOpenDocument({
       seat(item, readable)
     } catch (error) {
       console.error('Nib: could not open item', error)
-      setSaveFailed(true)
+      // Not a save that failed: said as what it is, and the words on screen, if any, are as they were.
+      setNotice(CANT_OPEN)
     }
   }
 
@@ -532,8 +545,37 @@ export function useOpenDocument({
         if (liveShare(item)) setSharedLocked(id)
         // Its summary went with the lock (db/items lock): said, as it would otherwise just be missing from its card.
         else setNotice(`Locked. Only the vault’s passcode opens it now, and its past versions are gone${item.summary ? ', as is its summary on the corkboard' : ''}.`)
+        // Nor anything shared in a writing group: its piece is still there, as it was shared, which a lock said nothing
+        // of (the audit of 2026-11-29). Each group asked once it's locked; said, with the way to stop it, if so.
+        void inGroups(id).catch((error: unknown) => console.warn('Nib: could not ask the writing groups about a note just locked', error))
       }))
     }, () => setNotice('Write something first, then lock it.'))
+  }
+
+  /** The writing groups a note just locked is shared in, if any, said (`groupLocked`). */
+  async function inGroups(id: string) {
+    await loadGroups()
+    const memberships = liveGroups(readGroups())
+    if (memberships.length === 0) return
+    const shared = await sharedIn(groups(), memberships, id)
+    if (shared.length > 0) setGroupLocked({ id, groups: shared })
+  }
+
+  /** Its pieces taken out of those groups, once that's said again, as on a piece's own page (components/GroupsPanel). */
+  async function stopGroupLocked() {
+    const locked = groupLocked
+    if (!locked || !confirm(STOP_SHARING_PIECE)) return
+    try {
+      for (const membership of locked.groups) {
+        await unsharePiece(groups(), membership, locked.id).catch((error: unknown) => {
+          // Not shared there any more, by now: as good as stopped.
+          if (!(error instanceof GroupHttpError && error.status === 404)) throw error
+        })
+      }
+    } catch {
+      return setNotice(CANT_REACH)
+    }
+    setGroupLocked(null)
   }
 
   async function unlockCurrent() {
@@ -615,7 +657,7 @@ export function useOpenDocument({
     } else if (vault.checkPasscode(passcode)) {
       // Set before passcodes were asked to be longer and more than digits
       // (vault checkPasscode), it still opens the vault.
-      setNotice('The vault’s passcode could be guessed from a copy of your library. Change it from the palette.')
+      setNotice('The vault’s passcode could be guessed from a copy of your library. Change it in Commands.')
     }
   }
 
@@ -759,6 +801,9 @@ export function useOpenDocument({
     setConflict,
     sharedLocked,
     setSharedLocked,
+    groupLocked,
+    setGroupLocked,
+    stopGroupLocked,
     sealedOpen,
     vaultAsk,
     setVaultAsk,

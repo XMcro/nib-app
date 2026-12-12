@@ -58,12 +58,13 @@ describe('importing an UpNote export', () => {
     expect(tables.categories).toBeUndefined()
   })
 
-  it('without it, still links them, leaves them unfiled, and says so in UpNote’s words', async () => {
+  // Until the audit of 2026-11-29 they were left out without Nib Plus, for good, and the writer was told only afterwards.
+  it('without it, links and files them all the same, and leaves nothing out', async () => {
     await actions(false).importFiles([exported()])
     const stored = await db.items.toArray()
     const called = (title: string) => stored.find((one) => titleOf(one.body) === title)!
     expect(links(called('Log').body)).toEqual([called('Tide tables').id])
-    expect(stored.every((one) => one.folder === undefined && one.categories === undefined)).toBe(true)
-    expect(setImportReport).toHaveBeenLastCalledWith({ imported: ['note', 'note'], skipped: ['UpNote’s notebooks and tags, which come in with Nib Plus'] })
+    expect(stored.some((one) => one.folder !== undefined)).toBe(true)
+    expect(setImportReport).not.toHaveBeenCalled()
   })
 })

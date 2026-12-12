@@ -40,3 +40,27 @@ describe('a style kept with coins', () => {
     await expect.poll(() => offer.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom, { timeout: 2000 }).toBeLessThanOrEqual(1)
   })
 })
+
+// Its name is in the accent, which read at 3.1 to 4.5:1 in five themes (the audit of 2026-11-29): the shade of it that reads.
+describe('Blueprint’s tile', () => {
+  it('has its name in an accent that reads on the paper in every theme', async () => {
+    const { applyTheme, NAMED } = await import('../lib/theme')
+    const rgb = (color: string) => color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number)
+    const luminance = (color: string) => {
+      const [r, g, b] = rgb(color).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    setLookPlus({ active: true, known: true })
+    render(<StyleTiles plus onPlus={vi.fn()} />)
+    const name = screen.getByText('Blueprint')
+    try {
+      for (const theme of ['light', 'dark', ...NAMED.map((one) => one.id)] as const) {
+        applyTheme(theme)
+        const [hi, lo] = [luminance(getComputedStyle(name).color), luminance(getComputedStyle(name.closest('button')!).backgroundColor)].sort((x, y) => y - x)
+        expect((hi + 0.05) / (lo + 0.05), theme).toBeGreaterThanOrEqual(4.5)
+      }
+    } finally {
+      applyTheme('light')
+    }
+  })
+})

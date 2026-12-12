@@ -45,6 +45,12 @@ export function keptHere(words: number, device: (typeof DEVICES)[number]): strin
   return `${words.toLocaleString()} words, all on this ${device}. Nib Plus puts them on your ${one} and ${other} too, with an encrypted backup.`
 }
 
+/** Past someone's first days with Nib, when Plus may be named of Nib's own accord: the day's coins named it on day one (the audit of 2026-11-29). Not with storage off, as `due`. */
+export function pastFirstDays(now = Date.now()): boolean {
+  const state = read(now)
+  return state !== null && now - state.first >= SETTLE_DAYS * DAY
+}
+
 export function due(state: UpsellState, now: number): boolean {
   if (now - state.first < SETTLE_DAYS * DAY) return false
   if (state.last === undefined) return true

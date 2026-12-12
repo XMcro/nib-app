@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { parseInviteCode } from '../groups/crypto'
 import type { JSONContent } from '@tiptap/react'
 import type { Item, Kind } from '../db/db'
 import * as items from '../db/items'
@@ -207,7 +208,7 @@ async function drain(addToOpen: (id: string, content: JSONContent[]) => boolean,
   return saved.length + added
 }
 
-export type LinkAction = 'new-note' | 'new-page' | 'plus' | { open: string } | { book: string } | { sprint: number }
+export type LinkAction = 'new-note' | 'new-page' | 'plus' | { open: string } | { book: string } | { sprint: number } | { group: string }
 
 /**
  * What a nib:// link asks for, or null for one Nib does not know: a new note
@@ -224,6 +225,10 @@ export function linkAction(url: string): LinkAction | null {
   if (sprint && SPRINT_LENGTHS.includes(Number(sprint[1]))) return { sprint: Number(sprint[1]) }
   const opened = /^nib:\/\/open\/([\w-]{1,100})$/.exec(url)
   if (opened) return { open: opened[1] }
+  // An invite to a writing group, from its link's page (site/g): its code, read as one typed is.
+  const invite = /^nib:\/\/group\/([0-9A-Za-z-]{12,14})$/.exec(url)
+  const code = invite && parseInviteCode(invite[1])
+  if (code) return { group: code }
   const book = /^nib:\/\/book\/([^/?#]{1,2000})$/.exec(url)
   if (book) {
     try {

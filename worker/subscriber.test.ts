@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GRACE_MS, KEPT_MONTHS, keptTo } from './paid'
-import { NEW_LIBRARIES_PER_DAY, retireSubscriber, Subscriber, subscriberRequests, type SubscriberEffects } from './subscriber'
+import { MAX_MEMBERS_PAID, MEMBER_IDLE_MS, NEW_LIBRARIES_PER_DAY, retireSubscriber, Subscriber, subscriberRequests, type SubscriberEffects } from './subscriber'
 import { sqlite } from './testing'
 
 /**
@@ -222,5 +222,92 @@ describe('how many new libraries one subscription makes in a day', () => {
       await requests.releaseLibrary(ID, (claimed.body as { claim: number }).claim)
     }
     expect((await making(requests, idOf(1))).status).toBe(200)
+  })
+})
+
+// Any receipt paid for any member's sharing and sprints in any group: one subscriber's shared a piece for 21 strangers
+// in three groups another subscription made (the audit of 2026-11-29, Low 3; the owner's decision of 30 November).
+describe('the members of writing groups one subscription pays for', () => {
+  /** A member in a group, as worker/groups names one to a subscription: a hash of the two ids. */
+  const place = (n: number) => n.toString(16).padStart(64, '0')
+  const claim = (requests: ReturnType<typeof object>['requests'], n: number) => requests.claimMember(place(n), NOW - DAY, NOW + 400 * DAY)
+  const FULL = `One Nib Plus subscription shares pieces and starts sprints for up to ${MAX_MEMBERS_PAID} members of writing groups at a time, and ${MAX_MEMBERS_PAID} others have used it in the last 60 days. Try again once one has gone 60 days unused.`
+
+  it('are up to twenty at a time, one counted again keeping its place, and past that refused in Nib’s words', async () => {
+    const { requests } = object()
+    expect(MAX_MEMBERS_PAID).toBe(20)
+    for (let n = 0; n < MAX_MEMBERS_PAID; n++) expect((await claim(requests, n)).body).toMatchObject({ added: true })
+    expect((await claim(requests, 0)).body).toMatchObject({ added: false })
+    expect(await claim(requests, MAX_MEMBERS_PAID)).toEqual({ status: 403, body: { error: FULL } })
+  })
+
+  it('hold no place once unused for 60 days, as a library’s, so a writer who leaves groups has theirs back', async () => {
+    const { requests, clock } = object()
+    expect(MEMBER_IDLE_MS).toBe(60 * DAY)
+    for (let n = 0; n < MAX_MEMBERS_PAID; n++) await claim(requests, n)
+    clock.now += MEMBER_IDLE_MS - DAY
+    expect((await claim(requests, 0)).body).toMatchObject({ added: false })
+    expect((await claim(requests, MAX_MEMBERS_PAID)).status).toBe(403)
+    clock.now += DAY
+    // The other nineteen, unused since the first day, have lapsed; the one used again hasn't.
+    for (let n = MAX_MEMBERS_PAID; n < 2 * MAX_MEMBERS_PAID - 1; n++) expect((await claim(requests, n)).body).toMatchObject({ added: true })
+    expect((await claim(requests, 2 * MAX_MEMBERS_PAID)).status).toBe(403)
+    expect((await claim(requests, 1)).status).toBe(403)
+  })
+
+  // The check of the picks: a claim the group then refused counted as use, so a place last used two months ago
+  // was held another two by one sprint that never started.
+  it('aren’t kept longer by a claim the group refused', async () => {
+    const { requests, clock } = object()
+    for (let n = 0; n < MAX_MEMBERS_PAID; n++) await claim(requests, n)
+    clock.now += 59 * DAY
+    const tried = (await claim(requests, 0)).body as { claim: number }
+    await requests.releaseMember(place(0), tried.claim)
+    clock.now += 2 * DAY
+    // All twenty have lapsed, the one tried again among them: twenty more are taken, and no more.
+    for (let n = MAX_MEMBERS_PAID; n < 2 * MAX_MEMBERS_PAID; n++) expect((await claim(requests, n)).body).toMatchObject({ added: true })
+    expect((await claim(requests, 0)).status).toBe(403)
+  })
+
+  // A share or sprint the group refused, or a request not a member's at all, gives its place back; one sent at the
+  // same moment for the same member, which may have been taken, keeps it.
+  it('are given back once every claim on one was refused, and not by a claim from before it was taken again', async () => {
+    const { requests } = object()
+    const first = (await claim(requests, 0)).body as { claim: number }
+    expect((await claim(requests, 0)).body).toMatchObject({ added: false, claim: first.claim })
+    await requests.releaseMember(place(0), first.claim)
+    for (let n = 1; n < MAX_MEMBERS_PAID; n++) await claim(requests, n)
+    expect((await claim(requests, MAX_MEMBERS_PAID)).status).toBe(403)
+    await requests.releaseMember(place(0), first.claim)
+    const again = (await claim(requests, MAX_MEMBERS_PAID)).body as { added: boolean; claim: number }
+    expect(again.added).toBe(true)
+    await requests.releaseMember(place(MAX_MEMBERS_PAID), first.claim)
+    expect((await claim(requests, 0)).status).toBe(403)
+    await requests.releaseMember(place(MAX_MEMBERS_PAID), again.claim)
+    expect((await claim(requests, 0)).body).toMatchObject({ added: true })
+  })
+
+  it('aren’t paid for by a refunded purchase', async () => {
+    const { requests, subscriber } = object()
+    subscriber.revoke(NOW - DAY, NOW)
+    expect((await claim(requests, 0)).status).toBe(403)
+  })
+
+  // The subscription's object is deployed: one made before has its tables already, and takes the new one as it's
+  // next asked, as it took the groups' (`CREATE TABLE IF NOT EXISTS` each time an object starts).
+  it('are counted in an object from before, and nothing is made in one holding nothing', async () => {
+    const sql = sqlite()
+    sql.run('CREATE TABLE meta (k TEXT PRIMARY KEY, v)')
+    sql.run('CREATE TABLE shares (slug TEXT PRIMARY KEY, expires INTEGER NOT NULL, claim INTEGER NOT NULL DEFAULT 0)')
+    sql.run('CREATE TABLE libraries (id TEXT PRIMARY KEY, renewed INTEGER NOT NULL, claim INTEGER NOT NULL DEFAULT 0, was INTEGER, took INTEGER NOT NULL DEFAULT 0, refused INTEGER NOT NULL DEFAULT 0)')
+    sql.run('CREATE TABLE groups (id TEXT PRIMARY KEY, made INTEGER NOT NULL, took INTEGER NOT NULL, claims INTEGER NOT NULL, refused INTEGER NOT NULL)')
+    sql.run("INSERT INTO meta (k, v) VALUES ('expires', ?), ('group claims', 3)", NOW + 30 * DAY)
+    const requests = subscriberRequests(new Subscriber(sql), () => NOW)
+    expect((await requests.claimMember(place(0), NOW - DAY, NOW + 30 * DAY)).body).toMatchObject({ added: true })
+    expect((await requests.expiry()).body).toBe(NOW + 30 * DAY)
+
+    const { requests: empty, tables } = object()
+    await empty.releaseMember(place(0), 1)
+    expect(tables()).toEqual([])
   })
 })

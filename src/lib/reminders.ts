@@ -6,7 +6,7 @@ import { readFolderSettings } from './folderSettings'
 import { under } from './folders'
 import { readJson, writeJson } from './jsonStorage'
 import { bookOf } from './manuscript'
-import { nativeApp } from './platform'
+import { macApp, nativeApp } from './platform'
 import { pending as stillPending, readSubmissions, submissionsOf, useSubmissions, type Piece, type Submissions } from './submissions'
 import { isTime } from './time'
 import { isLocked } from './vault'
@@ -39,6 +39,8 @@ interface NibReminders {
   schedule(options: { id: string; at: number; title: string; ask?: boolean; repeat?: Repeat }): Promise<void>
   cancel(options: { ids: string[] }): Promise<void>
   list(): Promise<{ reminders: Waiting[] }>
+  /** Writing groups' notifications (groups/push): Nib's notifications allowed, asked if never asked, and this device's token for Apple's push service. Refused as `denied` if they're off. */
+  pushToken(): Promise<{ token: string; sandbox: boolean }>
   addListener(event: 'open', listener: (data: { id: string }) => void): Promise<PluginListenerHandle>
 }
 
@@ -256,6 +258,12 @@ export function snoozedFor(id: string, now = Date.now()): number | undefined {
 }
 
 /**
+ * Where Nib's notifications are turned on: the device's Settings, by the way there, as Nib's own Settings has no
+ * Notifications. "In Settings, under Notifications" didn't say whose (the audit of 2026-11-29).
+ */
+export const NOTIFICATIONS_ON = `${macApp ? 'System Settings' : 'Settings'} → Notifications → Nib`
+
+/**
  * A notification on this device, at `at`. `ask`: by the writer's own hand, so
  * the device may ask to be allowed; without, it's scheduled only where it
  * already is. Throws a ReminderError saying why not.
@@ -266,7 +274,7 @@ export async function setReminder(id: string, at: number, title: string, ask = t
   } catch (error) {
     const code = (error as { code?: string }).code
     if (code === 'denied') {
-      throw new ReminderError('denied', 'Notifications are off for Nib. Turn them on in Settings, under Notifications.')
+      throw new ReminderError('denied', `Notifications are off for Nib. Turn them on in ${NOTIFICATIONS_ON}.`)
     }
     if (code === 'past') throw new ReminderError('past', 'That time has passed.')
     throw new ReminderError('failed', 'Couldn’t set the reminder.')

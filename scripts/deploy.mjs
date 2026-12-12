@@ -9,7 +9,7 @@
  * the version, where the dashboard shows it.
  */
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { clearBuilt, keptByNpm, notTheDeployBranch, refuseInTests, refuseSecrets, refuseStrays, ROOT } from './public-files.mjs'
 
 refuseInTests()
@@ -52,6 +52,13 @@ if (changed) {
   console.error(`Refusing to deploy: these aren't committed, and a deploy ships the folder as it is.\n${[...new Set(changed.split('\n'))].join('\n')}`)
   process.exit(1)
 }
+// What ships is built from the committed wrangler.jsonc, named (below): without it, wrangler took the first
+// wrangler.json it found here or in any folder above, or where a .wrangler/deploy/config.json pointed, which git
+// passes over. That one is refused as well, should a wrangler ever heed it (the audit of 2026-11-29, Low 20).
+if (existsSync('.wrangler/deploy/config.json')) {
+  console.error('Refusing to deploy: .wrangler/deploy/config.json would send wrangler to another config. Delete it.')
+  process.exit(1)
+}
 const commit = git('rev-parse', 'HEAD')
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
 // Only from the branch releases are made from, as this checkout's own package.json names it.
@@ -71,4 +78,4 @@ run('npm', ['run', 'build:reader'])
 // As it's about to go: the reader page's build is in it now.
 refuseSecrets(['site'])
 refuseStrays()
-run('npx', ['wrangler', 'deploy', '--message', commit, '--tag', commit.slice(0, 12)])
+run('npx', ['wrangler', 'deploy', '--config', 'wrangler.jsonc', '--message', commit, '--tag', commit.slice(0, 12)])

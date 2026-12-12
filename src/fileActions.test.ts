@@ -42,6 +42,18 @@ describe('exporting everything', () => {
     expect(content).toContain('Put away for good')
     expect(content).toContain('A page put away')
   })
+
+  // A locked note stays locked, out of the file. Said as one, however many there were (the audit of 2026-11-29).
+  it('says how many locked notes it left out, one or more', async () => {
+    const lock = (id: string) => db.items.update(id, { vault: { v: 1, iv: 'a', data: 'b' } as never })
+    await items.create('note', body('In the open'))
+    await lock(await items.create('note', body('Under lock')))
+    await actions().exportAll()
+    await vi.waitFor(() => expect(setNotice).toHaveBeenLastCalledWith('One locked note isn’t in the export. Remove its lock to export it.'))
+    await lock(await items.create('page', body('Under lock too')))
+    await actions().exportAll()
+    await vi.waitFor(() => expect(setNotice).toHaveBeenLastCalledWith('2 locked notes aren’t in the export. Remove their locks to export them.'))
+  })
 })
 
 describe('exporting the ones picked', () => {

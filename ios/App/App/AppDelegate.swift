@@ -45,6 +45,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         completionHandler()
     }
 
+    /// This device's token for Apple's notifications, asked for by writing groups (NibRemindersPlugin `pushToken`).
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        NibRemindersPlugin.pushRegistered(deviceToken, nil)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        NibRemindersPlugin.pushRegistered(nil, error)
+    }
+
     func applicationWillResignActive(_ application: UIApplication) {
         // Sent when the application is about to move from active to inactive state. This can occur for certain types of temporary interruptions (such as an incoming phone call or SMS message) or when the user quits the application and it begins the transition to the background state.
         // Use this method to pause ongoing tasks, disable timers, and invalidate graphics rendering callbacks. Games should use this method to pause the game.
@@ -132,6 +141,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
             key("New Note", "new-note", "n", .command),
             key("New Page", "new-page", "n", [.command, .shift]),
         ]), atStartOfMenu: .file)
+        // A voice note, where the page can make one (src/lib/voiceNotes).
+        if #available(macCatalyst 26, *) {
+            builder.insertSibling(UIMenu(options: .displayInline, children: [item("New Voice Note", "voice-note")]), afterMenu: newOnes)
+        }
         builder.insertChild(UIMenu(options: .displayInline, children: [
             item("Share a Draft…", "share-draft"),
             item("Remind Me…", "remind"),
@@ -254,6 +267,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                 ]),
             ]),
         ]), atStartOfMenu: .view)
+
+        // Back to the document a link was followed from (src/components/useBack): with nowhere to go back to, it does nothing.
+        builder.insertSibling(UIMenu(title: "Go", children: [
+            // ⌃⌘←, Xcode's Go Back: ⌘[ has been Outdent's all along.
+            key("Back", "back", UIKeyCommand.inputLeftArrow, [.command, .control]),
+        ]), afterMenu: .view)
 
         // Only with tabs showing: with one document open, these do nothing.
         builder.insertChild(UIMenu(options: .displayInline, children: [

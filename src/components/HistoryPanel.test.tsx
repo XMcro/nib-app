@@ -29,9 +29,9 @@ const revision = (id: string, text: string, agoMs: number): Revision => ({
 
 const versions = () => within(screen.getByRole('list', { name: 'Versions' })).getAllByRole('listitem')
 
-function setup(revisions: Revision[], keepsAll = true) {
+function setup(revisions: Revision[]) {
   const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
-  render(<HistoryPanel revisions={revisions} keepsAll={keepsAll} {...handlers} />)
+  render(<HistoryPanel revisions={revisions} {...handlers} />)
   return handlers
 }
 
@@ -49,7 +49,7 @@ describe('HistoryPanel', () => {
 
   it('lets a read-only document’s versions be read, and none of them brought back', async () => {
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
-    render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)]} keepsAll {...handlers} readOnly />)
+    render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)]} {...handlers} readOnly />)
     await userEvent.click(screen.getByText('2h ago'))
     expect(screen.getByText('late').tagName).toBe('DEL')
     expect(screen.queryByRole('button', { name: /Restore this whole version/ })).toBeNull()
@@ -73,7 +73,7 @@ describe('HistoryPanel', () => {
   it('compares with the text as stored, when it is given', async () => {
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
     const now = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The boats came in at dawn.' }] }] }
-    render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)]} now={now} keepsAll {...handlers} />)
+    render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)]} now={now} {...handlers} />)
     await userEvent.click(screen.getByText('2h ago'))
     expect(screen.getByText('late').tagName).toBe('DEL')
     expect(screen.getByText('at dawn').tagName).toBe('INS')
@@ -85,7 +85,7 @@ describe('HistoryPanel', () => {
     const ahead = revision('r1', 'From a clock a day fast', -DAY)
     const here = { ...revision('r2', 'Written here since', 0), version: 7 }
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
-    render(<HistoryPanel revisions={[ahead, here, { ...revision('r3', 'Before', 2 * HOUR), version: 5 }]} version={7} keepsAll {...handlers} />)
+    render(<HistoryPanel revisions={[ahead, here, { ...revision('r3', 'Before', 2 * HOUR), version: 5 }]} version={7} {...handlers} />)
     const [first, second] = versions()
     expect(within(first).getByText('Current')).toBeTruthy()
     expect(within(first).getByText(/^3 words/)).toBeTruthy()
@@ -103,7 +103,7 @@ describe('HistoryPanel', () => {
   it('shows a version as it was without Plus, to restore whole, and asks for Plus to compare it', async () => {
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: false }
     const older = revision('r2', 'The boats came in late.', 2 * HOUR)
-    render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), older]} keepsAll {...handlers} />)
+    render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), older]} {...handlers} />)
     await userEvent.click(screen.getByText('2h ago'))
     expect(screen.getByRole('heading').textContent).toBe('Today, 10:00 AM')
     expect(screen.getByText('The boats came in late.')).toBeTruthy()
@@ -125,36 +125,24 @@ describe('HistoryPanel', () => {
   })
 
   describe('without Plus', () => {
-    it('counts the older ones by their times, read or not', () => {
-      const now = Date.now()
-      const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
-      render(<HistoryPanel revisions={[revision('r1', 'now', 0)]} times={[now, now - 7 * DAY, now - 40 * DAY, now - 60 * DAY]} keepsAll={false} {...handlers} />)
-      expect(screen.getByText('2 older versions, from before the last 30 days')).toBeTruthy()
-    })
-
-    it('shows the last 30 days, and counts what is older', () => {
-      setup([revision('r1', 'now', 0), revision('r2', 'last week', 7 * DAY), revision('r3', 'old', 40 * DAY), revision('r4', 'older', 60 * DAY)], false)
-      expect(screen.getByText('Current')).toBeTruthy()
-      expect(screen.getByText('last week')).toBeTruthy()
-      expect(versions()).toHaveLength(2)
-      expect(screen.getByText('2 older versions, from before the last 30 days')).toBeTruthy()
-    })
-
-    it('leads the older versions to Nib Plus', async () => {
-      const { onPlus } = setup([revision('r1', 'now', 0), revision('r2', 'old', 40 * DAY)], false)
-      await userEvent.click(screen.getByText('1 older version, from before the last 30 days'))
-      expect(onPlus).toHaveBeenCalledWith('1 older version is kept. Nib Plus shows every version, not just the last 30 days.')
-    })
-
-    it('still shows the text on screen when it was last changed long ago', () => {
-      setup([revision('r1', 'untouched', 90 * DAY), revision('r2', 'before', 100 * DAY)], false)
-      expect(screen.getByText('Current')).toBeTruthy()
-      expect(screen.getByText(/1 older version/)).toBeTruthy()
-    })
-
-    it('says nothing about Plus while everything is within the 30 days', () => {
-      setup([revision('r1', 'now', 0), revision('r2', 'before', 29 * DAY)], false)
+    // Until the audit of 2026-11-29 the ones from before the last 30 days were counted and led to Nib Plus, on a
+    // panel that says reading and restoring are free: a writer's own drafts, out of sight once a subscription lapsed.
+    it('shows every version, however old, to read and restore, and none of them leads to Nib Plus', async () => {
+      const old = revision('r4', 'older', 60 * DAY)
+      const { onPlus, onRestore } = setup([revision('r1', 'now', 0), revision('r2', 'last week', 7 * DAY), revision('r3', 'old', 40 * DAY), old])
+      expect(versions()).toHaveLength(4)
+      expect(screen.queryByText(/older version/)).toBeNull()
       expect(screen.queryByText(/Plus/)).toBeNull()
+      await userEvent.click(versions()[3].querySelector('button')!)
+      await userEvent.click(screen.getByText('Restore this whole version'))
+      expect(onRestore).toHaveBeenCalledWith(old)
+      expect(onPlus).not.toHaveBeenCalled()
+    })
+
+    it('still shows the text on screen when it was last changed long ago, and what came before it', () => {
+      setup([revision('r1', 'untouched', 90 * DAY), revision('r2', 'before', 100 * DAY)])
+      expect(screen.getByText('Current')).toBeTruthy()
+      expect(versions()).toHaveLength(2)
     })
   })
 
@@ -187,7 +175,7 @@ describe('a long history', () => {
     const onMore = vi.fn()
     const read = Array.from({ length: 40 }, (_, i) => revision(`r${i}`, `text ${i}`, i * HOUR))
     const now = Date.now()
-    const { container } = render(<HistoryPanel revisions={read} times={Array.from({ length: 90 }, (_, i) => now - i * HOUR)} keepsAll onMore={onMore} {...handlers} />)
+    const { container } = render(<HistoryPanel revisions={read} times={Array.from({ length: 90 }, (_, i) => now - i * HOUR)}  onMore={onMore} {...handlers} />)
     const list = container.firstElementChild as HTMLElement
     Object.defineProperties(list, { scrollHeight: { value: 3000, configurable: true }, clientHeight: { value: 800, configurable: true }, scrollTop: { value: 1800, writable: true, configurable: true } })
     fireEvent.scroll(list)
@@ -197,7 +185,7 @@ describe('a long history', () => {
   it('stops asking once all are read', () => {
     const onMore = vi.fn()
     const read = [revision('r0', 'now', 0), revision('r1', 'then', HOUR)]
-    const { container } = render(<HistoryPanel revisions={read} keepsAll onMore={onMore} {...handlers} />)
+    const { container } = render(<HistoryPanel revisions={read}  onMore={onMore} {...handlers} />)
     fireEvent.scroll(container.firstElementChild as HTMLElement)
     expect(onMore).not.toHaveBeenCalled()
   })

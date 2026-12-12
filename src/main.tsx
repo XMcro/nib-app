@@ -24,8 +24,10 @@ import { count, sendCounts } from './lib/counts.ts'
 import { sweepExports } from './lib/exportFile.ts'
 import { keepFilesSwept } from './lib/fileUse.ts'
 import { countLaunch } from './lib/feedback.ts'
+import { firstUse } from './lib/review.ts'
 import { restoreFromMirror } from './lib/mirror.ts'
-import { nativeApp } from './lib/platform.ts'
+import { macApp, nativeApp } from './lib/platform.ts'
+import { paintSelection } from './lib/selectionPaint.ts'
 import { keepStoragePersistent } from './lib/storage.ts'
 import { followLargerText } from './lib/textSize.ts'
 import { installTrustedTypes } from './lib/trustedTypes.ts'
@@ -44,6 +46,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 // iOS's Larger Text, before the first thing is drawn in it.
 followLargerText()
+
+// The Mac app draws a selection itself, and faintly: the chosen words are painted by the page as well.
+if (macApp) paintSelection()
 
 // Before anything renders, and deliberately not awaited: nothing on screen
 // depends on the answer, but the writing does.
@@ -69,6 +74,8 @@ keepFilesSwept()
 // And Vision readied a little after, so the first picture pasted isn't kept waiting for its words (lib/pictureText).
 if (nativeApp) {
   countLaunch()
+  // The first use on this device, for the review's first week (lib/review).
+  firstUse()
   count('opened')
   void sendCounts()
   warmUp()

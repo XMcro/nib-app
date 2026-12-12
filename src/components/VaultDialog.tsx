@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { checkPasscode, MAX_PASSCODE, VaultError, type VaultMode } from '../lib/vault'
 import { forgetPasscode, recallPasscode, rememberPasscode, vaultUnlock } from '../lib/vaultKey'
 import { Sheet } from './Sheet'
@@ -7,6 +7,16 @@ const TITLE: Record<VaultMode, string> = {
   create: 'Set a vault passcode',
   open: 'Open the vault',
   change: 'Change the vault passcode',
+}
+
+/**
+ * What didn't happen, when it failed for a reason the vault doesn't give: "Something went wrong" said neither what
+ * nor what to do (the audit of 2026-11-29). A changed passcode is taken up only once every note is sealed with it.
+ */
+const FAILED: Record<VaultMode, string> = {
+  create: 'Nib couldn’t set the passcode. Try again.',
+  open: 'Nib couldn’t open the vault. Try again.',
+  change: 'Nib couldn’t change the passcode, so the one before still opens the vault. Try again.',
 }
 
 const ACTION: Record<VaultMode, [idle: string, busy: string]> = {
@@ -23,6 +33,11 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
   const [passcode, setPasscode] = useState('')
   const [again, setAgain] = useState('')
   const [message, setMessage] = useState('')
+  // The field the message is about, marked so and saying it (the audit of 2026-11-29); unmarked once it's changed, the
+  // message still its own (the close of that audit).
+  const [wrong, setWrong] = useState<'passcode' | 'again' | null>(null)
+  const [changed, setChanged] = useState(false)
+  const said = useId()
   const [busy, setBusy] = useState(false)
   const choosing = mode !== 'open'
   // Face ID or Touch ID (lib/vaultKey): what's set up here, whether it has the
@@ -60,6 +75,8 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
     event.preventDefault()
     if (choosing) {
       const problem = checkPasscode(passcode)
+      setWrong(problem ? 'passcode' : passcode !== again ? 'again' : null)
+      setChanged(false)
       if (problem) return setMessage(problem)
       if (passcode !== again) return setMessage('The two don’t match.')
     }
@@ -71,6 +88,8 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
     trying.current = true
     setBusy(true)
     setMessage('')
+    setWrong(null)
+    setChanged(false)
     try {
       await onSubmit(given)
       // Asked for, or kept already and now typed (a changed passcode, say).
@@ -82,7 +101,11 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
         await forgetPasscode().catch(() => {})
         setUnlock({ ...found, stored: false })
         setMessage(`The passcode ${found.name} kept no longer opens the vault. Type the new one.`)
-      } else setMessage(error instanceof VaultError ? error.message : 'Something went wrong. Try again.')
+        setWrong('passcode')
+      } else {
+        setMessage(error instanceof VaultError ? error.message : FAILED[mode])
+        setWrong(error instanceof VaultError ? 'passcode' : null)
+      }
     } finally {
       trying.current = false
       setBusy(false)
@@ -111,7 +134,12 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
           placeholder={mode === 'change' ? 'New passcode' : 'Passcode'}
           maxLength={MAX_PASSCODE}
           value={passcode}
-          onChange={(event) => setPasscode(event.target.value)}
+          aria-invalid={(wrong === 'passcode' && !changed) || undefined}
+          aria-describedby={message && wrong !== 'again' ? said : undefined}
+          onChange={(event) => {
+            setPasscode(event.target.value)
+            if (wrong === 'passcode') setChanged(true)
+          }}
           className={`mt-3 ${field}`}
         />
         {choosing && (
@@ -122,7 +150,12 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
             placeholder="The same again"
             maxLength={MAX_PASSCODE}
             value={again}
-            onChange={(event) => setAgain(event.target.value)}
+            aria-invalid={(wrong === 'again' && !changed) || undefined}
+            aria-describedby={wrong === 'again' ? said : undefined}
+            onChange={(event) => {
+              setAgain(event.target.value)
+              if (wrong === 'again') setChanged(true)
+            }}
             className={`mt-2 ${field}`}
           />
         )}
@@ -133,7 +166,7 @@ export function VaultDialog({ mode, onSubmit, onClose }: { mode: VaultMode; onSu
           </label>
         )}
         {message && (
-          <p role="alert" className="mt-2 text-[12px] text-ink">
+          <p id={said} role="alert" className="mt-2 text-[12px] text-ink">
             {message}
           </p>
         )}

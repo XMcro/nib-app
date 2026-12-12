@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { frontDoor, type Routes } from './door'
 import { sha256 } from './http'
+import { JwsError } from './jws'
 import { Library, libraryRequests, type Region } from './library'
 import { bodyHash, signedMessage } from './signing'
 import { FreeQuota, quotaRequests } from './quota'
@@ -65,14 +66,27 @@ describe('sync API', () => {
     expect(await (await call('/v1/changes?since=0')).json()).toEqual({ records: [{ k: KEY, s: 1, p: 'Y2lwaGVydGV4dA==' }], seq: 1, more: false })
   })
 
+  // The check's own words went back with the refusal, and were shown to the writer: said in Nib's now, and the
+  // check's kept in the log, never the receipt (the audit of 2026-11-29).
   it('refuses a receipt the App Store check rejects, and creates nothing', async () => {
-    const call = server(async () => {
-      throw new Error('not signed by Apple')
-    })
-    const response = await call('/v1/library', post({ jws: 'forged' }))
-    expect(response.status).toBe(403)
-    expect(((await response.json()) as { error: string }).error).toMatch(/not signed by Apple/)
-    expect((await call('/v1/status')).status).toBe(404)
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const call = server(async (jws) => {
+        throw jws === 'forged' ? new JwsError('not signed by Apple') : new SyntaxError(`Unexpected token in "${jws}"`)
+      })
+      const response = await call('/v1/library', post({ jws: 'forged' }))
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({ error: 'The App Store receipt was not accepted.' })
+      expect((await call('/v1/status')).status).toBe(404)
+      const garbled = await call('/v1/library', post({ jws: 'the-receipt-itself' }))
+      expect(await garbled.json()).toEqual({ error: 'The App Store receipt was not accepted.' })
+      expect(logged.mock.calls).toEqual([
+        ['Nib: an App Store receipt was refused', 'not signed by Apple'],
+        ['Nib: an App Store receipt was refused', 'SyntaxError'],
+      ])
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('renews only a library that exists: a mistyped code is a 404, not a new library', async () => {

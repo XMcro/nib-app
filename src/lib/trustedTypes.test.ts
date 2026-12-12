@@ -19,10 +19,11 @@ describe('the page’s default Trusted Types policy', () => {
 
   // The tests' own page has no such policy: code that set HTML where it refuses would pass every one of them,
   // and throw in the app. (Google Keep's importer did, on the notes that carry their words as HTML.)
+  // React's dangerouslySetInnerHTML is the same: it sets innerHTML. (The wallpapers did, in a first draft.)
   it('is never asked for what it refuses: none of Nib’s code sets an element’s HTML or writes to the document', () => {
     const files = (readdirSync('src', { recursive: true }) as string[]).filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
     expect(files.length).toBeGreaterThan(100)
-    const setting = /\.(?:innerHTML|outerHTML)\s*=(?!=)|\.insertAdjacentHTML\(|\bdocument\.write(?:ln)?\(/
+    const setting = /\.(?:innerHTML|outerHTML)\s*=(?!=)|\.insertAdjacentHTML\(|\bdocument\.write(?:ln)?\(|\bdangerouslySetInnerHTML\b/
     expect(files.filter((path) => setting.test(readFileSync(join('src', path), 'utf8')))).toEqual([])
   })
 

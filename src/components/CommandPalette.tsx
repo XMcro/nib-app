@@ -144,7 +144,7 @@ export function CommandPalette({
         aria-expanded={rows.length > 0}
         aria-controls={listId}
         aria-activedescendant={rows.length > 0 ? rowId(cursor) : undefined}
-        className="w-full border-b border-line bg-transparent px-4 py-3 text-[14px] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+        className="w-full border-b border-line bg-transparent px-4 py-3 text-[14px] outline-none placeholder:text-muted pointer-coarse:text-[16px]"
       />
 
       <div ref={listRef} id={listId} role="listbox" aria-label={placeholder} className="max-h-[46vh] overflow-y-auto p-1">
@@ -164,7 +164,9 @@ export function CommandPalette({
                   : 'Page'
             return (
               <div key={keyOf(row)} id={rowId(index)} role="option" aria-selected={active}>
+              {/* For the pointer only: the field keeps the keyboard, and Tab stopped at each of these (the audit of 2026-11-29). */}
               <button
+                tabIndex={-1}
                 data-active={active}
                 onMouseMove={(event) => pointedAt(event, row)}
                 onClick={() => choose(row)}
@@ -172,9 +174,9 @@ export function CommandPalette({
                   active ? 'bg-item-active' : ''
                 }`}
               >
-                <span className="min-w-0 flex-1 truncate">{label}</span>
+                <span className={`min-w-0 flex-1 ${row.kind === 'command' ? '' : 'truncate'}`}>{label}</span>
                 {row.kind === 'command' && row.command.badge && (
-                  <span className="shrink-0 text-[10.5px] text-faint">{row.command.badge}</span>
+                  <span className="shrink-0 text-[10.5px] text-muted">{row.command.badge}</span>
                 )}
                 {hint && (
                   <span
@@ -191,7 +193,7 @@ export function CommandPalette({
       </div>
 
       {showsShortcuts && (
-        <div className="flex gap-3 border-t border-line px-4 py-2 font-mono text-[10.5px] text-faint touch-only:hidden">
+        <div className="flex gap-3 border-t border-line px-4 py-2 font-mono text-[10.5px] text-muted touch-only:hidden">
           <span>↑↓ move</span>
           <span>↵ open</span>
           <span>esc close</span>

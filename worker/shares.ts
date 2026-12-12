@@ -1,6 +1,6 @@
 import type { Call } from './answer'
 import { isJson, json, MAX_RECEIPT, networksOf, readJson as readCapped, sha256 } from './http'
-import type { Claims } from './jws'
+import { JwsError, type Claims } from './jws'
 import { paidThrough } from './paid'
 import { EVERYONE, spendEach, type QuotaRequests } from './quota'
 import {
@@ -113,7 +113,9 @@ export async function handleShares(request: Request, deps: ShareDeps): Promise<R
     try {
       claims = await deps.verify(jws)
     } catch (error) {
-      return json(request, 403, { error: `The App Store receipt was not accepted: ${(error as Error).message}.` })
+      // The check's own words are for the log, and never the receipt: they were sent back, and shown to the writer (the audit of 2026-11-29).
+      console.warn('Nib: an App Store receipt was refused', error instanceof JwsError ? error.message : error instanceof Error ? error.name : 'unknown')
+      return json(request, 403, { error: 'The App Store receipt was not accepted.' })
     }
     // A valid signature on a lapsed subscription is still a lapsed subscription.
     if (!paidThrough(claims.expiresAt, deps.now())) return json(request, 403, { error: 'Nib Plus is not active.' })
@@ -249,8 +251,17 @@ export async function handleShares(request: Request, deps: ShareDeps): Promise<R
       [deps.quota(around), NOTES_PER_WIDE_PER_DAY, allLeft],
     ])
     if ('refused' in spent) return reply(spent.refused)
-    const added = await share.addNote(note, deps.blocked)
-    if (added.status !== 201) await spent.refund()
+    // Given back only if the draft couldn't be reached, as a free share's place is: refused, with all the notes it
+    // can take say, it's refused again, and a place given back each time let one network's tries never run out (the
+    // audit of 2026-11-29, Low 19).
+    let added: Call
+    try {
+      added = await share.addNote(note, deps.blocked)
+    } catch (error) {
+      await spent.refund()
+      throw error
+    }
+    if (added.status >= 500) await spent.refund()
     return reply(added)
   }
 

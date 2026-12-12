@@ -62,6 +62,15 @@ describe('the library’s folders and categories', () => {
     await expect.poll(titles).toHaveLength(2)
   })
 
+  // At 60% it read at 2.1 to 3.0:1 (the audit of 2026-11-29): the muted colour at full strength reads at 4.5:1.
+  it('says how many in the muted colour at full strength', async () => {
+    const count = chip(/^Novel/).querySelector<HTMLElement>('.nib-count')!
+    expect(getComputedStyle(count).opacity).toBe('1')
+    const muted = Object.assign(document.createElement('span'), { className: 'text-muted' })
+    document.body.append(muted)
+    expect(getComputedStyle(count).color).toBe(getComputedStyle(muted).color)
+  })
+
   it('marks a row with its categories’ colours', async () => {
     const row = document.querySelector(`[data-id="${research}"]`)!
     expect(within(row as HTMLElement).getByRole('img', { name: 'Draft' })).toBeTruthy()
@@ -437,7 +446,8 @@ describe('folders in an order of one’s own', () => {
   })
 
   it('sorts a folder its own way from the sort button, the folders in it too, and leaves All as it was', async () => {
-    const sortButton = () => library().getByRole('button', { name: /^(Recent|Created|A–Z)$/ })
+    // Named for what it does, not only by the order it's in (the audit of 2026-11-29).
+    const sortButton = () => library().getByRole('button', { name: /^Sort: (Recent|Created|A–Z)$/ })
     await items.create('note', doc('Zebra'), { folder: 'Novel' })
     await items.create('note', doc('Apple'), { folder: 'Novel' })
     await items.create('note', doc('Bee'), { folder: 'Novel/Part 1' })

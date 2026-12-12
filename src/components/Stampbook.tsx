@@ -200,7 +200,7 @@ export function Stampbook({
             }
           }}
         >
-          <div className="flex items-center gap-3 border-b border-line py-3 pr-4 pl-4">
+          <div className="flex flex-wrap items-center gap-3 border-b border-line py-3 pr-4 pl-4">
             {view.kind === 'home' ? (
               <h2 className="flex-1 text-[17px] font-semibold tracking-[-0.01em]">Stampbook</h2>
             ) : (
@@ -393,12 +393,12 @@ function Home({
           </p>
         </div>
       </div>
-      {/* Wider than a phone's 320 points, the tabs scroll. */}
+      {/* Wider than a phone's 320 points, the tabs scroll. Room above and below them in it for a finger's 44 points, the row where it was (the audit of 2026-11-29). */}
       <div
         ref={tabs}
         role="tablist"
         aria-label="Parts of the book"
-        className="nib-tabs -mx-4 mt-4 mb-3 flex gap-1.5 overflow-x-auto px-4"
+        className="nib-tabs -mx-4 mt-2.5 mb-1.5 flex gap-1.5 overflow-x-auto px-4 py-1.5"
         onKeyDown={(event) => {
           if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
           event.stopPropagation()
@@ -549,7 +549,7 @@ function Row({ name, entries, found, rarity, how, onClick }: { name: string; ent
     >
       <Fan stamps={fan} />
       <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-2">
+        <span className="flex flex-wrap items-baseline justify-between gap-2">
           <span className="truncate text-[14.5px] font-semibold">{name}</span>
           <span className="shrink-0 text-[12px] text-muted tabular-nums">
             {have.length} of {entries.length}
@@ -618,27 +618,30 @@ function ShelfView({
   const series = 'series' in shelf ? shelf.series : null
   return (
     <>
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-[23px] font-semibold tracking-[-0.02em]">{shelfName(shelf)}</h3>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h3 className="flex-1 text-[23px] font-semibold tracking-[-0.02em]">{shelfName(shelf)}</h3>
         <span className="shrink-0 text-[12.5px] font-medium text-muted tabular-nums">
           {have} of {all.length} found
         </span>
       </div>
       {'rarity' in shelf && <p className="mt-0.5 text-[12px] text-muted">{HOW[shelf.rarity]}</p>}
       {series && (
+        // On the accent's shade for words where the theme has one (index.css --nib-accent-text): the paper on the accent
+        // itself read under 4.5:1 in five themes, its pages open at 85% in nine, and Read on a white tint in the light
+        // ones. Read's tint is the ink's, away from the paper its word is in (the close of the audit of 2026-11-29).
         <button
           data-opens={`tale:${series}`}
           aria-label={`Read ${TALES[series].title}, ${pagesOpen(have)} of ${TALE_OPENS.length} pages open`}
           onClick={() => onTale(series)}
-          className="nib-tap mt-3 flex w-full cursor-pointer items-center gap-3 rounded-xl bg-accent px-3.5 py-2.5 text-left text-white"
+          className="nib-tap mt-3 flex w-full cursor-pointer items-center gap-3 rounded-xl bg-[var(--nib-accent-text,var(--color-accent))] px-3.5 py-2.5 text-left text-paper"
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate font-[family-name:var(--nib-serif)] text-[14.5px]">{TALES[series].title}</span>
-            <span className="block text-[11.5px] opacity-85">
+            <span className="block text-[11.5px]">
               {pagesOpen(have)} of {TALE_OPENS.length} pages open
             </span>
           </span>
-          <span aria-hidden className="rounded-full bg-white/20 px-2.5 py-0.5 text-[12px] font-semibold">
+          <span aria-hidden className="rounded-full bg-ink/20 px-2.5 py-0.5 text-[12px] font-semibold">
             Read
           </span>
         </button>

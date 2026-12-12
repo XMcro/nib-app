@@ -45,6 +45,31 @@ describe('useLibraryView', () => {
     expect(shown()).toEqual(['kept away'])
   })
 
+  it('finds every word searched, in any order, whatever their capitals, accents or quotes', () => {
+    const written = (id: string, ...lines: string[]): Item => ({ ...note(id), body: { type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) } })
+    const library = [written('café', 'Café society', 'We met at the café.'), written('quote', 'Notes', 'She said “don’t go”.'), written('lamp', 'The lamp', 'Lit at dusk.')]
+    const { result } = renderHook(() => useLibraryView({ ...props(true), notes: library }))
+    const found = (query: string) => {
+      act(() => result.current.setQuery(query))
+      return result.current.visible.map((item) => item.id)
+    }
+    expect(found('CAFE')).toEqual(['café'])
+    expect(found('society met')).toEqual(['café'])
+    expect(found('society lamp')).toEqual([])
+    expect(found('"don\'t go"')).toEqual(['quote'])
+    expect(found('“don’t')).toEqual(['quote'])
+    expect(found('dusk  the')).toEqual(['lamp'])
+    expect(result.current.searched).toBe('dusk  the')
+  })
+
+  it('keeps what it finds in the list’s sort', () => {
+    const older = { ...note('lamp in the title'), updatedAt: 1 }
+    const newer = { ...note('a lamp further in'), updatedAt: 2 }
+    const { result } = renderHook(() => useLibraryView({ ...props(true), notes: [older, newer] }))
+    act(() => result.current.setQuery('lamp'))
+    expect(result.current.visible.map((item) => item.id)).toEqual(['a lamp further in', 'lamp in the title'])
+  })
+
   it('shows only the kind on its tab in the archive', () => {
     const { result } = renderHook(() => useLibraryView({ ...props(true), archived: [{ ...note('a page'), kind: 'page' as const, archivedAt: 5 }] }))
     act(() => result.current.setPlace({ archive: true }))

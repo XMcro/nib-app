@@ -54,7 +54,7 @@ export function NotesPanel({
         <button onClick={onBack} className={quiet}>
           ← Back
         </button>
-        <span className="text-[11px] text-faint">Notes from readers</span>
+        <span className="text-[11px] text-muted">Notes from readers</span>
       </div>
 
       {state === 'loading' ? (
@@ -80,11 +80,11 @@ export function NotesPanel({
                         className="block w-full cursor-pointer border-l-2 border-line pl-2 text-left text-[11px] leading-[1.45] text-muted disabled:cursor-default"
                       >
                         <span className="line-clamp-3">{note.quote}</span>
-                        {!current && <span className="mt-0.5 block text-faint">On an earlier draft</span>}
+                        {!current && <span className="mt-0.5 block text-muted">On an earlier draft</span>}
                       </button>
                     )}
                     <p className="mt-1.5 text-[13px] leading-[1.45] whitespace-pre-wrap">{note.text}</p>
-                    <div className="mt-1 flex items-center gap-2 text-[11px] text-faint">
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-muted">
                       <span className="flex-1 truncate">
                         {note.name ? `${note.name} · ` : ''}
                         {relativeTime(note.at)}

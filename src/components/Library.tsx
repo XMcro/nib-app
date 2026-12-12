@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import badge from '../assets/plus-badge.png'
 import type { Item, Kind } from '../db/db'
 import { setArchived, setCategories, setFolder, setPinned } from '../db/items'
-import { canMake, filingHidden, filingOf, lookOf, makeFolder, saidAs, sameName, within, type Library as Filing, type Look, type Place } from '../lib/folders'
+import { apart, canMake, filingHidden, filingOf, lookOf, makeFolder, saidAs, sameName, within, type Library as Filing, type Look, type Place } from '../lib/folders'
 import { motion } from '../lib/motion'
 import { CANT_SAVE, type NoticeAction } from '../lib/notices'
 import { drawn } from '../lib/rewards'
@@ -13,9 +13,10 @@ import type { Sync } from '../sync'
 import { describeSync } from '../sync/status'
 import { NEW_NOTE_SHORTCUT, NEW_PAGE_SHORTCUT, showsShortcuts } from '../lib/platform'
 import { describeExpiry } from '../lib/expiry'
+import { useLook } from '../lib/look'
 import { describeReminder, reminderOf, remindersAvailable, repeatWord } from '../lib/reminders'
 import { SORTS, SORT_LABEL } from '../lib/sort'
-import { previewOf } from '../lib/text'
+import { passageOf, previewOf } from '../lib/text'
 import { relativeTime } from '../lib/time'
 import { isScreenplay, scriptPreview } from '../lib/fountain'
 import { isLocked, shownTitle, vaultOpen } from '../lib/vault'
@@ -26,6 +27,7 @@ import { FilingDialog } from './FilingDialog'
 import { InkLine } from './InkLine'
 import { NibMark } from './NibMark'
 import { StampArt } from './StampArt'
+import { Wallpaper } from './Wallpaper'
 import { heldAt, useCardDrag } from './cardDrag'
 import { around, covers, FIRST_DRAWN, measure, newShape, runsOf, span, type Drawn } from './cardWindow'
 import { CategoryDot, FolderMark, PlaceChips } from './Places'
@@ -36,6 +38,8 @@ type LibraryProps = {
   query: string
   onQueryChange: (query: string) => void
   searching: boolean
+  /** What the list is searched for (lib/useLibraryView): each card shows where it's found. */
+  searched?: string
   items: Item[]
   activeId: string | null
   onSelect: (id: string) => void
@@ -103,8 +107,10 @@ type LibraryProps = {
 export const Library = memo(LibraryScreen, (before, after) => !before.open && !after.open)
 
 function LibraryScreen(props: LibraryProps) {
-  const { kind, query, searching, items, trash, place, manuscript } = props
+  const wallpaper = useLook().wallpaper
+  const { kind, query, searching, searched = '', items, trash, place, manuscript } = props
   const noun = kind === 'note' ? 'note' : 'page'
+  const unsearched = apart(place) ? '' : [props.archived > 0 && 'the archive', trash.length > 0 && 'the trash'].filter(Boolean).join(' or ')
   const [arranging, setArranging] = useState(false)
   if (arranging && !manuscript) setArranging(false)
   const elsewhere = Boolean(props.panel) || (arranging && Boolean(manuscript))
@@ -192,6 +198,18 @@ function LibraryScreen(props: LibraryProps) {
     onUse: (id: string) => latest.current.props.onUseTemplate?.(id),
   }))
 
+  // The round New of a phone floats over the list just above the footer, however tall a notice in it makes it (its
+  // bottom, below, from --nib-foot): over the footer's right end it covered a notice's words, Dismiss and Trash (the close
+  // of the audit of 2026-11-29). The footer alone, 41 high, leaves it where it was.
+  const foot = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const footer = foot.current
+    if (!footer || typeof ResizeObserver !== 'function') return
+    const watch = new ResizeObserver(() => footer.parentElement?.style.setProperty('--nib-foot', `${footer.offsetHeight}px`))
+    watch.observe(footer)
+    return () => watch.disconnect()
+  }, [])
+
   // Cards rise in, one after another, on each return to the library (CardGrid)
   // and each change of tab or folder: a new grid each time.
   const [arrivals, setArrivals] = useState({ open: props.open, count: 0 })
@@ -199,22 +217,36 @@ function LibraryScreen(props: LibraryProps) {
 
   return (
     <div
-      className="nib-library fixed inset-0 z-30 flex flex-col bg-shell pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+      // On a phone, the whole of it scrolls when its title, search, chips and footer are taller than the screen: with
+      // larger text on a phone on its side, or the keyboard up, the footer (Trash, the storage line, a failed save's
+      // warning) was under the screen, out of reach (the audit of 2026-11-29). A place standing in for the list keeps
+      // 9rem of it, the rest scrolling.
+      className="nib-library fixed inset-0 z-30 flex flex-col bg-shell pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] phone:overflow-y-auto"
       data-open={props.open || covering}
       inert={!props.open}
     >
+      {wallpaper !== 'none' && <Wallpaper id={wallpaper} />}
       {/* A bar across the top on a wider screen. On a phone the same controls
           stack under a title, and New is a button under the thumb: one of
           each, laid out twice, rather than two copies. Just wider than a
           phone (an iPhone Duo open), search gives way, not New's label. */}
       <header
-        className={`grid h-14 shrink-0 items-center gap-4 border-b border-line px-5 phone:h-auto phone:gap-1 phone:border-0 phone:px-4 phone:pt-2 ${props.stamps ? 'grid-cols-[auto_1fr_minmax(0,230px)_auto_auto_auto] phone:grid-cols-[1fr_auto_auto]' : 'grid-cols-[auto_1fr_minmax(0,230px)_auto_auto] phone:grid-cols-[1fr_auto]'}`}
+        className={`grid h-14 shrink-0 items-center gap-4 border-b border-line px-5 phone:h-auto phone:gap-1 phone:border-0 phone:px-4 phone:pt-2 ${props.stamps ? 'grid-cols-[auto_1fr_minmax(0,230px)_auto_auto_auto] phone:grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[auto_1fr_minmax(0,230px)_auto_auto] phone:grid-cols-[minmax(0,1fr)_auto]'}`}
       >
         <span className="flex items-center gap-[7px] text-[15px] font-semibold tracking-[-0.012em] phone:hidden">
           <NibMark className="h-[18px] w-[11px]" />
           Nib
         </span>
-        <h1 className="hidden text-[30px] leading-tight font-bold tracking-[-0.02em] phone:block">{kind === 'note' ? 'Notes' : 'Pages'}</h1>
+        {/* As large as Larger Text makes it while its place is wide enough, and no larger than fits there: "Pages", the
+            wider word, is 2.9 of its own size across, and has 3 here. Its place is what the buttons leave, and its
+            height the title's line in rem, which iOS's Larger Text grows (lib/textSize) though it leaves a font size
+            given in rem alone: so the size is asked of the place both ways (cqb, cqi), and is the title's own to set,
+            not iOS's to double again. At 200% it read "N…" (the check of 2026-12-11). Never under iOS's body text,
+            17px: cut again there, where the coins leave it next to no room. Where the web view knows no such sizes
+            (iOS 15), 30px as it was, grown by iOS. */}
+        <span className="hidden h-[2.34375rem] min-w-0 items-center [container-type:size] phone:flex">
+          <h1 className="min-w-0 flex-1 truncate text-[30px] leading-tight font-bold tracking-[-0.02em] supports-[width:1cqi]:text-[length:max(17px,min(80cqb,33cqi))] supports-[width:1cqi]:[-webkit-text-size-adjust:100%]">{kind === 'note' ? 'Notes' : 'Pages'}</h1>
+        </span>
         <KindSwitch kind={kind} onChange={props.onKindChange} className="justify-self-center phone:order-3 phone:col-span-full phone:mt-2 phone:justify-self-stretch" />
         <input
           value={query}
@@ -227,7 +259,8 @@ function LibraryScreen(props: LibraryProps) {
         <button
           aria-label={`New ${noun}`}
           onClick={(event) => create(event.currentTarget)}
-          className="nib-tap nib-new flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-ink px-3.5 text-[13px] font-semibold whitespace-nowrap text-paper phone:fixed phone:right-[calc(env(safe-area-inset-right)+1.25rem)] phone:bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] phone:z-10 phone:size-14 phone:rounded-full phone:px-0 phone:shadow-[0_8px_20px_rgba(0,0,0,0.22)]"
+          // Not over a panel standing in for the list on a phone: at 320 points it covered Folders and categories' Add (the audit of 2026-11-29).
+          className={`nib-tap nib-new flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-ink px-3.5 text-[13px] font-semibold whitespace-nowrap text-paper phone:fixed phone:right-[calc(env(safe-area-inset-right)+1.25rem)] phone:bottom-[calc(env(safe-area-inset-bottom)+max(3.5rem,var(--nib-foot,0px)+15px))] phone:z-10 phone:size-14 phone:rounded-full phone:px-0 phone:shadow-[0_8px_20px_rgba(0,0,0,0.22)] ${elsewhere ? 'phone:hidden' : ''}`}
         >
           <span className="relative phone:hidden">
             New {noun}
@@ -240,7 +273,7 @@ function LibraryScreen(props: LibraryProps) {
         </button>
         {props.stamps && (
           <span className="flex items-center gap-1 phone:order-2">
-            <button aria-label="Stampbook" title="Stampbook" onClick={props.stamps.onStampbook} className="nib-tap flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:size-11">
+            <button aria-label="Stampbook" title="Stampbook" onClick={props.stamps.onStampbook} className="nib-tap flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:h-11 phone:w-[44px]">
               <StampbookIcon />
             </button>
             <button
@@ -254,13 +287,14 @@ function LibraryScreen(props: LibraryProps) {
             </button>
           </span>
         )}
-        <button aria-label="Settings" onClick={props.onOpenSettings} className="nib-tap nib-gear flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:order-2 phone:size-11">
+        <button aria-label="Settings" onClick={props.onOpenSettings} // 44 points across whatever the text's size: in rem it doubled with Larger Text, and with the Stampbook's took the title's room.
+          className="nib-tap nib-gear flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:order-2 phone:h-11 phone:w-[44px]">
           <Gear />
         </button>
       </header>
 
       {!elsewhere && (
-        <div className="mx-auto flex w-full max-w-[1100px] shrink-0 items-start gap-3 px-5 pt-5 pb-3 phone:px-4 phone:pt-3 phone:pb-2">
+        <div className="mx-auto flex w-full max-w-[1100px] shrink-0 items-start gap-3 px-5 pt-5 pb-3 phone:flex-wrap phone:px-4 phone:pt-3 phone:pb-2">
           <PlaceChips
             place={place}
             library={props.library}
@@ -275,7 +309,7 @@ function LibraryScreen(props: LibraryProps) {
             onName={(inside) => startNaming(undefined, inside)}
             onNamed={named}
           />
-          <div className="ml-auto flex shrink-0 items-center gap-4">
+          <div className="ml-auto flex shrink-0 items-center gap-4 phone:max-w-full phone:flex-wrap phone:justify-end">
             {selected ? (
               <>
                 {items.length > 0 && (
@@ -302,7 +336,7 @@ function LibraryScreen(props: LibraryProps) {
                 {kind === 'page' && props.onNewScreenplay && (
                   <button onClick={props.onNewScreenplay} aria-label="New screenplay" className={controlClass}>
                     + Screenplay
-                    {props.screenplayPlus && <span className="ml-1 text-[10.5px] text-faint">Plus</span>}
+                    {props.screenplayPlus && <span className="ml-1 text-[10.5px] text-muted">Plus</span>}
                   </button>
                 )}
                 {manuscript && (
@@ -315,7 +349,8 @@ function LibraryScreen(props: LibraryProps) {
                     Select
                   </button>
                 )}
-                <button onClick={() => props.onSortChange(nextSort)} className={controlClass}>
+                {/* Named for what it does too, not only by the order it's in (the audit of 2026-11-29). */}
+                <button onClick={() => props.onSortChange(nextSort)} aria-label={`Sort: ${SORT_LABEL[props.sort]}`} className={controlClass}>
                   {SORT_LABEL[props.sort]}
                 </button>
               </>
@@ -326,7 +361,7 @@ function LibraryScreen(props: LibraryProps) {
 
       {elsewhere ? (
         // Panels made for a column, kept to one.
-        <div className="mx-auto flex min-h-0 w-full max-w-[440px] flex-1 flex-col pt-3">
+        <div className="mx-auto flex min-h-0 w-full max-w-[440px] flex-1 flex-col pt-3 phone:min-h-[9rem]">
           {props.panel ?? manuscript!(() => setArranging(false))}
         </div>
       ) : items.length > 0 ? (
@@ -336,6 +371,7 @@ function LibraryScreen(props: LibraryProps) {
           arrivals={arrivals.count}
           activeId={props.activeId}
           showKind={searching}
+          searched={searched}
           heldId={drag.held?.item.id}
           selected={selected}
           handlers={handlers}
@@ -344,9 +380,10 @@ function LibraryScreen(props: LibraryProps) {
       ) : (
         <div key={kind} className="nib-swap mx-auto flex w-full max-w-[1100px] flex-1 flex-col items-start gap-[5px] px-5 py-4 phone:px-4">
           <span className="text-[13px] text-muted">
-            {searching ? 'No matches.' : place && 'templates' in place ? `No ${noun} templates yet.` : place ? `No ${noun}s in ${'archive' in place ? 'the archive' : 'folder' in place ? saidAs(place.folder) : place.category} yet.` : `No ${noun}s yet.`}
+            {/* Where search doesn't look, if anything's there: the archive (searched only while it's open) and the trash. "No matches." alone left a note there unfound (the audit of 2026-11-29). */}
+            {searching ? `No matches.${unsearched ? ` Search doesn’t look in ${unsearched}.` : ''}` : place && 'templates' in place ? `No ${noun} templates yet.` : place ? `No ${noun}s in ${'archive' in place ? 'the archive' : 'folder' in place ? saidAs(place.folder) : place.category} yet.` : `No ${noun}s yet.`}
           </span>
-          {!searching && showsShortcuts && <span className="font-mono text-[11px] whitespace-pre text-faint touch-only:hidden">{`${kind === 'note' ? NEW_NOTE_SHORTCUT : NEW_PAGE_SHORTCUT}  new ${noun}`}</span>}
+          {!searching && showsShortcuts && <span className="font-mono text-[11px] whitespace-pre text-muted touch-only:hidden">{`${kind === 'note' ? NEW_NOTE_SHORTCUT : NEW_PAGE_SHORTCUT}  new ${noun}`}</span>}
         </div>
       )}
 
@@ -363,8 +400,12 @@ function LibraryScreen(props: LibraryProps) {
         </div>
       )}
 
-      {/* Selecting on a narrow phone, the five don't always fit beside the count: they go under it whole, not a word of one. */}
-      <footer className={`flex shrink-0 items-center gap-[7px] border-t border-line px-5 py-[11px] phone:px-4 ${selected && !elsewhere ? 'flex-wrap gap-y-2' : ''}`}>
+      {/* Selecting on a narrow phone, the five don't always fit beside the count: they go under it whole, not a word of one.
+          A notice on an upright phone has a line of its own, what can be done and Trash under it (Banner `foot`). */}
+      <footer
+        ref={foot}
+        className={`flex shrink-0 items-center gap-[7px] border-t border-line px-5 py-[11px] phone:px-4 ${selected && !elsewhere ? 'flex-wrap gap-y-2' : props.notice !== null || props.saveFailed ? 'max-sm:flex-wrap max-sm:gap-y-2' : ''}`}
+      >
         {selected && !elsewhere ? (
           <>
             <span role="status" className="text-[12px] whitespace-nowrap text-muted">
@@ -443,7 +484,7 @@ function KindSwitch({ kind, onChange, className = '' }: { kind: Kind; onChange: 
           role="tab"
           aria-selected={option === kind}
           onClick={() => onChange(option)}
-          className={`nib-tap relative h-7 cursor-pointer rounded-[7px] text-[13px] font-medium transition-colors phone:h-[34px] phone:text-[14px] ${option === kind ? 'text-ink' : 'text-muted hover:text-ink'}`}
+          className={`nib-tap relative h-7 cursor-pointer rounded-[7px] text-[13px] font-medium transition-colors phone:h-auto phone:min-h-[34px] phone:text-[14px] ${option === kind ? 'text-ink' : 'text-muted hover:text-ink'}`}
         >
           {option === 'note' ? 'Notes' : 'Pages'}
         </button>
@@ -564,7 +605,7 @@ async function openOut(button: HTMLElement, ms: number, covered: () => void): Pr
  * of thousands costs what a screenful does. It stays between returns to the
  * library, and so keeps its place; the first cards in sight rise in again.
  */
-function CardGrid({ items, library, arrivals, activeId, showKind, heldId, selected, handlers }: {
+function CardGrid({ items, library, arrivals, activeId, showKind, searched, heldId, selected, handlers }: {
   items: Item[]
   /** For each card's folder, its colour and icon. */
   library: Filing
@@ -572,6 +613,7 @@ function CardGrid({ items, library, arrivals, activeId, showKind, heldId, select
   arrivals: number
   activeId: string | null
   showKind: boolean
+  searched: string
   heldId: string | undefined
   selected: ReadonlySet<string> | null
   handlers: Pick<Parameters<typeof Card>[0], 'onPress' | 'onSelect' | 'onDelete' | 'onTogglePin' | 'onUse'>
@@ -717,6 +759,7 @@ function CardGrid({ items, library, arrivals, activeId, showKind, heldId, select
           index={index}
           active={item.id === activeId}
           showKind={showKind}
+          searched={searched}
           held={heldId === item.id}
           selecting={selected !== null}
           marked={selected?.has(item.id) ?? false}
@@ -795,6 +838,7 @@ const Card = memo(function Card({
   index,
   active,
   showKind,
+  searched,
   held,
   selecting,
   marked,
@@ -816,6 +860,8 @@ const Card = memo(function Card({
   index: number
   active: boolean
   showKind: boolean
+  /** What the list is searched for, if it is: where it's found shows in place of what follows the title. */
+  searched: string
   /** Picked up, to be dropped on a folder or category (components/cardDrag). */
   held: boolean
   /** The library is in its select mode: a tap marks this card rather than opening it. */
@@ -843,6 +889,8 @@ const Card = memo(function Card({
   const { folder, categories } = filingOf(item)
   // A locked note's text is sealed with it, so it has no preview.
   const preview = locked ? '' : isScreenplay(item) ? scriptPreview(item.body) : previewOf(item.body)
+  // Searched, where it's found after the title, the words marked (lib/text passageOf); found in the title alone, the preview as ever.
+  const passage = !locked && searched ? passageOf(item.body, searched) : null
   // The pin and ×, each its own width, unseen under a pointer till it's over the card or one has the focus; seen always by touch. What's in use while
   // they're unseen (Use, a pin that's in) slides to the card's edge, into their room, and back as they come (index.css .nib-card-tool).
   const tool = 'nib-tap nib-card-tool flex w-7 cursor-pointer items-center justify-center rounded text-[12px] text-muted hover:text-ink pointer-coarse:size-11 pointer-coarse:opacity-100'
@@ -910,9 +958,11 @@ const Card = memo(function Card({
       >
         {/* Room on its right for what's showing there: under a pointer only what's in use (Use, a pin that's in) till the pointer's over the card, the
             title giving way as the pin and × open out (index.css .nib-card-tool); by touch all of them, always; the tick while choosing. */}
+        {/* dir="auto": a title or preview in a right-to-left script starts at the right and is cut at its end, not its start (the audit of 2026-11-29). */}
         <div
           data-title
-          className={`w-full truncate text-[15px] font-semibold tracking-[-0.005em] ${
+          dir="auto"
+          className={`w-full truncate text-start text-[15px] font-semibold tracking-[-0.005em] ${
             selecting
               ? 'pr-8'
               : item.template === true
@@ -923,7 +973,7 @@ const Card = memo(function Card({
           {locked ? (
             // Its title is sealed with it, and known only while the vault is open.
             <>
-              <svg role="img" aria-label="Locked" width="9" height="11" viewBox="0 0 9 11" fill="none" className="mr-1.5 inline-block align-[-1px] text-faint">
+              <svg role="img" aria-label="Locked" width="9" height="11" viewBox="0 0 9 11" fill="none" className="mr-1.5 inline-block align-[-1px] text-muted">
                 <path d="M2 4.6V3a2.5 2.5 0 0 1 5 0v1.6" stroke="currentColor" strokeWidth="1" />
                 <rect x=".5" y="4.6" width="8" height="5.9" rx="1.5" stroke="currentColor" strokeWidth="1" />
               </svg>
@@ -933,7 +983,19 @@ const Card = memo(function Card({
             shownTitle(item)
           )}
         </div>
-        {preview && <div className="line-clamp-3 flex-1 text-[13px] leading-[1.5] wrap-break-word text-muted phone:line-clamp-2">{preview}</div>}
+        {(passage ?? preview) && (
+          <div dir="auto" className="line-clamp-3 flex-1 text-start text-[13px] leading-[1.5] wrap-break-word text-muted phone:line-clamp-2">
+            {passage?.map((piece, at) =>
+              piece.marked ? (
+                <mark key={at} className="rounded-[2px] bg-[var(--color-highlight)] px-px font-medium text-ink">
+                  {piece.text}
+                </mark>
+              ) : (
+                piece.text
+              ),
+            ) ?? preview}
+          </div>
+        )}
         <div className="mt-auto flex w-full items-center gap-2 text-[12px] text-muted">
           {/* A screenplay says so, in Pages too (lib/fountain). */}
           {(showKind || isScreenplay(item)) && (
@@ -995,7 +1057,8 @@ const Card = memo(function Card({
           aria-label={`${pinned ? 'Unpin' : 'Pin'} ${shownTitle(item)}`}
           data-pinned={pinned || undefined}
           onClick={() => onTogglePin(item.id)}
-          className={`nib-pin relative ${tool} ${pinned ? slid('translate-x-7') : tucked}`}
+          // 24 tall with a mouse, the box grown round the pin and nothing moved: its ::after is the ring it's pressed in with, so not .nib-tap's (the audit of 2026-11-29).
+          className={`nib-pin relative ${tool} pointer-fine:-my-[5px] pointer-fine:py-[5px] ${pinned ? slid('translate-x-7') : tucked}`}
         >
           <PinIcon pinned={pinned} />
         </button>
@@ -1045,13 +1108,13 @@ export function Gear() {
 
 /** Where the writing is kept, or that it can't be: the foot of the library. */
 function StorageStatus({ saveFailed, plus, sync }: Pick<LibraryProps, 'saveFailed' | 'plus' | 'sync'>) {
-  if (saveFailed) return <Banner foot text={CANT_SAVE} />
+  if (saveFailed) return <Banner urgent foot text={CANT_SAVE} />
   return (
     <>
       {plus || (sync.code && sync.status.state !== 'inactive') ? (
         <img src={badge} alt="Nib Plus" data-plus-badge className="size-3.5 shrink-0" />
       ) : (
-        <svg width="9" height="11" viewBox="0 0 9 11" fill="none" className="shrink-0 text-muted">
+        <svg aria-hidden="true" width="9" height="11" viewBox="0 0 9 11" fill="none" className="shrink-0 text-muted">
           <path d="M2 4.6V3a2.5 2.5 0 0 1 5 0v1.6" stroke="currentColor" strokeWidth="1" />
           <rect x=".5" y="4.6" width="8" height="5.9" rx="1.5" stroke="currentColor" strokeWidth="1" />
         </svg>

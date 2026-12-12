@@ -105,6 +105,48 @@ describe('Word, PDF and HTML export in the app', () => {
   })
 })
 
+// Read aloud is Nib Plus, and the voice it reads in comes with it (lib/voices).
+// Writing groups were reached only from Commands, which an iPhone's library doesn't have (the audit of 2026-11-29).
+describe('Writing groups', () => {
+  it('are a row in Import & export, beside your blog, that opens them in the library', async () => {
+    const onGroups = vi.fn()
+    render(<WithGear {...props({ active: false })} onGroups={onGroups} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    expect(screen.getByRole('button', { name: /^Import & export,/ }).textContent).toContain('Export, import, your blog, writing groups')
+    await userEvent.click(screen.getByRole('button', { name: /^Import & export,/ }))
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: /^Writing groups/ }))
+    expect(onGroups).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+  })
+
+  it('are found by search', async () => {
+    render(<WithGear {...props({ active: false })} onGroups={vi.fn()} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    await userEvent.type(screen.getByRole('searchbox'), 'groups')
+    expect(screen.getByRole('button', { name: /^Writing groups/ })).toBeTruthy()
+  })
+})
+
+describe('Read aloud’s voice', () => {
+  it('is chosen in Writing with Plus, on a page of its own', async () => {
+    await open({ active: true })
+    await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Voice/ }))
+    expect(await screen.findByRole('heading', { name: 'Read aloud' })).toBeTruthy()
+    expect(await screen.findByRole('radio', { name: /^Automatic/ })).toBeTruthy()
+  })
+
+  it('without Plus, is marked Plus and leads to Nib Plus', async () => {
+    await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
+    const row = screen.getByRole('button', { name: /^Voice/ })
+    expect(row.textContent).toContain('Plus')
+    await userEvent.click(row)
+    expect(await screen.findByText('Restore purchases')).toBeTruthy()
+  })
+})
+
 describe('Goals', () => {
   it('shows today’s words toward the goal on its tile, and only the goal with none set', async () => {
     await open({ active: true }, { goal: 500, written: 312 })
@@ -163,6 +205,24 @@ describe('Goals', () => {
     expect(row('Busiest hour')).toMatch(/9.*to.*10/)
     expect(row('Novel')).toBe('300 words')
     expect(row('In no folder')).toBe('250 words')
+    localStorage.clear()
+  })
+
+  // Every device's words (lib/dayWords calendarEverywhere): the books, folders and hours are this device's alone.
+  it('counts every device’s words in the calendar and the stats, and says so', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-20T12:00:00') })
+    onTestFinished(() => void vi.useRealTimers())
+    localStorage.setItem('nib-goal-calendar', JSON.stringify({ '2026-11-19': 300 }))
+    localStorage.setItem('nib-day-words', JSON.stringify({ macmacmacmac0002: { '2026-11-19': 200, '2026-11-20': 650 } }))
+    await open({ active: true })
+    await userEvent.click(screen.getByRole('button', { name: /Goals/ }))
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('1,150 words on 2 days in the last 26 weeks')
+    const row = (name: string) => screen.getByText(name).nextElementSibling?.textContent
+    expect(row('2026 so far')).toBe('1,150 words on 2 days')
+    expect(row('Best day')).toMatch(/: 650 words$/)
+    expect(row('Run going now')).toBe('2 days')
+    expect(screen.getByText(/^1,150 words on 2 days in the last 26 weeks\. From all your devices\.$/)).toBeTruthy()
+    expect(screen.getByText(/^Words from all your devices\. Books, folders and hours/)).toBeTruthy()
     localStorage.clear()
   })
 
@@ -239,7 +299,8 @@ describe('the style check rules', () => {
     localStorage.clear()
     await open({ active: true })
     await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
-    expect(screen.getByText('Checked on this device. Turn it on for a document from the palette.')).toBeTruthy()
+    // Commands, as Nib calls it everywhere else: not "the palette" (the audit of 2026-11-29).
+    expect(screen.getByText('Checked on this device. Turn it on for a document with Check style in Commands.')).toBeTruthy()
     const passive = screen.getByLabelText('Passive voice') as HTMLInputElement
     expect(passive.checked).toBe(true)
     await userEvent.click(passive)

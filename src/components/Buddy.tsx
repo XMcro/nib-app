@@ -1,5 +1,5 @@
-import { useEffect, useId, useState } from 'react'
-import { spoke, useCheer } from '../lib/cheers'
+import { useEffect, useId, useRef, useState } from 'react'
+import { SAY_MS, spoke, useCheer } from '../lib/cheers'
 import { touchApp } from '../lib/platform'
 import { NibMark } from './NibMark'
 import { BuddyAsk } from './BuddyAsk'
@@ -63,9 +63,6 @@ function useWritingOnTouch() {
   return writing
 }
 
-/** How long a cheer stays by the corner before it fades. */
-export const SAY_MS = 6000
-
 /**
  * A cheer waiting (lib/cheers), said once the screen is clear: no card or
  * sheet up, and the corner showing. It fades by itself.
@@ -102,6 +99,10 @@ function useSaying(showing: boolean) {
  * screen (components/Library, z-30), and under every sheet. Not drawn while
  * the writing has the keyboard on an iPhone or iPad; the App leaves it out in
  * focus mode. Now and then it has something to say (lib/cheers), just above.
+ * On a phone its face sits in the margin, short of where the writing starts
+ * (App's px-8), with its button at the edge of the screen, or of the safe
+ * area on its side: drawn from 23.6 to 48.4, it lay 16 over the words as they
+ * scrolled under it (the audit of 2026-11-29, decided 30 November).
  */
 export function BuddyCorner({ onOpen, plus = false }: { onOpen: () => void; plus?: boolean }) {
   const writing = useWritingOnTouch()
@@ -126,14 +127,14 @@ export function BuddyCorner({ onOpen, plus = false }: { onOpen: () => void; plus
             className="nib-pop relative block max-w-[min(260px,70vw)] cursor-pointer rounded-lg border border-line bg-paper px-3 py-2 text-left text-[12.5px] leading-[1.45] text-ink shadow-[0_8px_20px_rgba(0,0,0,0.12)] transition-opacity duration-500"
           >
             {saying.text}
-            <span aria-hidden className="absolute -bottom-[5px] left-5 size-2.5 rotate-45 border-r border-b border-line bg-paper" />
+            <span aria-hidden className="absolute -bottom-[5px] left-5 size-2.5 rotate-45 border-r border-b border-line bg-paper phone:left-1.5" />
           </button>
         )}
       </div>
       <button
         aria-label="Inkwell"
         onClick={open}
-        className="nib-tap fixed bottom-[calc(env(safe-area-inset-bottom)+3rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-[35] flex size-12 cursor-pointer items-center justify-center rounded-full text-ink opacity-85 transition-opacity hover:opacity-100"
+        className="nib-tap fixed bottom-[calc(env(safe-area-inset-bottom)+3rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-[35] flex size-12 cursor-pointer items-center justify-center rounded-full text-ink opacity-85 transition-opacity hover:opacity-100 phone:left-[env(safe-area-inset-left)] phone:justify-start phone:pl-1.5"
       >
         <BuddyFace className="h-[40px]" mood={mood} onSettled={() => setMood(null)} plus={plus} />
       </button>
@@ -151,15 +152,20 @@ export function BuddyPanel({ onClose, plus = false, wrote = false, onFinish }: {
   const heading = useId()
   // Opened, it perks up; then it's moved by what's asked (components/BuddyAsk).
   const [mood, setMood] = useState<Mood>('perk')
+  // The field, ready to type in, but not on an iPhone or iPad, where the keyboard waits to be asked for. Taken by the
+  // sheet once it has noted what opened it: the field's own autoFocus came first, and closing left the focus nowhere (the audit of 2026-11-29).
+  const field = useRef<HTMLInputElement>(null)
   return (
     <Sheet
       aria-labelledby={heading}
       onClose={onClose}
       overlay="z-50 flex items-center justify-center bg-black/30 phone:items-stretch"
+      focus={touchApp ? undefined : field}
       focusOnTouch
       className="nib-pop flex h-[min(720px,calc(100dvh-4rem))] w-[min(820px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_30px_80px_rgba(10,20,40,0.25)] phone:h-auto phone:w-full phone:rounded-none phone:border-0 phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)]"
     >
       <BuddyAsk
+        field={field}
         onMood={setMood}
         wrote={wrote}
         onFinish={onFinish}

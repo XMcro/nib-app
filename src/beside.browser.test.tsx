@@ -17,6 +17,8 @@ import { plainText } from './lib/text'
 
 const state = vi.hoisted(() => ({ active: true }))
 vi.mock('./lib/platform', async (importOriginal) => ({ ...(await importOriginal<typeof import('./lib/platform')>()), nativeApp: true, macApp: true, touchApp: false }))
+// In the app Read aloud speaks in the app's voice: here, the test's stand-in voice (speech.test.helper).
+vi.mock('@capacitor/core', async (original) => (await import('./speech.test.helper')).withAppVoice(await original()))
 vi.mock('./lib/plus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/plus')>()),
   usePlus: () => [...useState({ active: state.active }), true],

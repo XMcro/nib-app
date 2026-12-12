@@ -40,7 +40,7 @@ export function ExportDialog({
             className="nib-tap flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] hover:bg-item-hover disabled:cursor-default disabled:text-faint disabled:hover:bg-transparent pointer-coarse:py-2.5"
           >
             {MANY_NAMES[format]}
-            {forPlus(format) && !plus && <span className="text-[10.5px] text-faint">Plus</span>}
+            {forPlus(format) && !plus && <span className="text-[10.5px] text-muted">Plus</span>}
           </button>
         ))}
       </div>

@@ -136,7 +136,8 @@ export function TrashList({
 
   return (
     <div className="nib-swap flex flex-1 flex-col overflow-y-auto">
-      <div className="flex items-center justify-between px-4 pb-2">
+      {/* Room above Back on touch, inside what scrolls, for a finger's 44 points (the audit of 2026-11-29). */}
+      <div className="flex items-center justify-between px-4 pb-2 pointer-coarse:pt-[13px]">
         <button
           onClick={onBack}
           className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink"

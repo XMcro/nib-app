@@ -52,6 +52,12 @@ export function cardCame() {
 /** Two have come up unasked, the first of them not long ago. */
 export const twoInARow = () => cards.length === 2 && Date.now() - cards[0] < ROW_MS
 
+/** One has come up unasked not long ago, as two in a row are timed: the review waits it out (lib/useUnprompted). Not one "later", with the clock set back. */
+export function cardLately(now = Date.now()): boolean {
+  const last = cards.at(-1)
+  return last !== undefined && now - last >= 0 && now - last < ROW_MS
+}
+
 export const caretInText = () => document.activeElement?.closest('.ProseMirror') != null
 
 /** A sheet is up (components/Sheet). Commands and the Mac's menu wait for it: under it they'd take the keyboard, unseen. */

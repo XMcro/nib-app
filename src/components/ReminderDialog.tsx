@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Repeat } from '../db/db'
-import { describeReminder, ReminderError, REPEATS, repeatWord, suggestedTimes, toLocalInput } from '../lib/reminders'
+import { describeReminder, NOTIFICATIONS_ON, ReminderError, REPEATS, repeatWord, suggestedTimes, toLocalInput } from '../lib/reminders'
 import { Sheet } from './Sheet'
 
 const WORDS: Record<Repeat, string> = { day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' }
@@ -68,7 +68,7 @@ export function ReminderDialog({
         {current ? `Set for ${describeReminder(current, now)}${repeat ? `, ${repeatWord({ at: current, repeat })}` : ''}.` : 'A notification with this note’s title.'} It rings on every device your library is on.
       </p>
       {snoozed && <p className="mt-2 text-[12px] leading-[1.5] text-muted">Snoozed on this device until {describeReminder(snoozed, now)}.</p>}
-      {silentHere && <p className="mt-2 text-[12px] leading-[1.5] text-muted">Not on this one: notifications are off for Nib here. Turn them on in Settings, under Notifications.</p>}
+      {silentHere && <p className="mt-2 text-[12px] leading-[1.5] text-muted">Not on this one: notifications are off for Nib here. Turn them on in {NOTIFICATIONS_ON}.</p>}
 
       {/* Chosen first: it goes with whichever time is set below. */}
       <label className="mt-3 flex items-center gap-2 text-[12px] text-muted">
@@ -101,7 +101,7 @@ export function ReminderDialog({
             onClick={() => void attempt(() => onSet(choice.at, again))}
             className="nib-tap cursor-pointer rounded-md border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-item-hover pointer-coarse:py-2.5"
           >
-            {choice.label} <span className="text-faint">{describeReminder(choice.at, now)}</span>
+            {choice.label} <span className="text-muted">{describeReminder(choice.at, now)}</span>
           </button>
         ))}
       </div>

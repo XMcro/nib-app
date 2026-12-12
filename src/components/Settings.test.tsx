@@ -113,6 +113,8 @@ describe('Settings', () => {
     setup()
     await openPanel()
     expect(screen.getByText(/Markdown export is free forever/)).toBeTruthy()
+    // Every way writing leaves, as the welcome says them: writing groups weren't named (the audit of 2026-11-29).
+    expect(screen.getByText(/never leaves this device unless you share a draft, turn on sync, post it to a writing group, send it to your blog or back it up to a folder elsewhere,/)).toBeTruthy()
     expect(screen.queryByText('Planned')).toBeNull()
     // The lock is native; a browser has nothing to lock it with.
     expect(screen.queryByRole('switch', { name: 'Lock Nib' })).toBeNull()
@@ -225,6 +227,32 @@ describe('Settings', () => {
     expect(fetch).toHaveBeenCalledWith('/licences.txt')
     await userEvent.click(screen.getByRole('button', { name: 'Help & about' }))
     expect(screen.getByRole('switch', { name: 'Inkwell' })).toBeTruthy()
+  })
+
+  it('shares Nib with a friend from Help & about, where the app can', async () => {
+    const onShareNib = vi.fn()
+    setup({ onShareNib })
+    await openPlace('Help & about')
+    await userEvent.click(screen.getByRole('button', { name: 'Share Nib with a friend' }))
+    expect(onShareNib).toHaveBeenCalledOnce()
+    cleanup()
+    setup()
+    await openPlace('Help & about')
+    expect(screen.queryByRole('button', { name: 'Share Nib with a friend' })).toBeNull()
+  })
+
+  it('rates Nib on the App Store from Help & about, where the app can, below sharing it', async () => {
+    const onRateNib = vi.fn()
+    setup({ onFeedback: vi.fn(), onShareNib: vi.fn(), onRateNib })
+    await openPlace('Help & about')
+    const rows = screen.getAllByRole('button').map((button) => button.textContent?.replace('›', '').trim())
+    expect(rows.indexOf('Rate Nib on the App Store')).toBe(rows.indexOf('Share Nib with a friend') + 1)
+    await userEvent.click(screen.getByRole('button', { name: 'Rate Nib on the App Store' }))
+    expect(onRateNib).toHaveBeenCalledOnce()
+    cleanup()
+    setup()
+    await openPlace('Help & about')
+    expect(screen.queryByRole('button', { name: 'Rate Nib on the App Store' })).toBeNull()
   })
 
   // The dev server answers with the app's page.

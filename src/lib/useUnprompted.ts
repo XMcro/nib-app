@@ -1,20 +1,24 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Sync } from '../sync'
+import { saying } from './cheers'
 import { keepInCloud } from './cloud'
 import { dailyAsked } from './dailyReminder'
 import { askDue, rememberOffered } from './feedback'
 import { rememberCardOffered } from './yearCard'
 import type { useFirsts } from './firsts'
 import { nativeApp, touchApp } from './platform'
-import { cardCame, caretInText, quiet, twoInARow, watchTyping } from './quiet'
+import { store } from './plus'
+import { cardCame, cardLately, caretInText, quiet, twoInARow, watchTyping } from './quiet'
+import { reviewAsked, reviewDue, useGoodMoment } from './review'
 
 const clearToAsk = () => quiet() && !caretInText()
 
 /**
  * What Nib brings up without being asked, one at a time and in this order:
- * today's coins, today's pack, first steps' card, then what Nib asks once.
- * The Plus offer looks for itself, at moments of its own (lib/upsell), by the
- * same idea of quiet.
+ * today's coins, today's pack, first steps' card, then what Nib asks once,
+ * and last, in a launch where that asked nothing, Apple's prompt for a review
+ * (lib/review). The Plus offer looks for itself, at moments of its own
+ * (lib/upsell), by the same idea of quiet.
  */
 export function useUnprompted({
   listed,
@@ -26,6 +30,7 @@ export function useUnprompted({
   today,
   firsts,
   held,
+  sealed,
 }: {
   /** The library, once read. */
   listed: readonly unknown[] | undefined
@@ -39,6 +44,8 @@ export function useUnprompted({
   firsts: ReturnType<typeof useFirsts>
   /** Something is up that holds all this back: the welcome, Plus's, the Plus sheet, focus mode. */
   held: boolean
+  /** The document open is locked and the vault shut, as its screen says: the review doesn't come over that. */
+  sealed: boolean
 }) {
   /** Open, or 'offered': come up of its own accord rather than asked for. */
   const [packOpen, setPackOpen] = useState<boolean | 'offered'>(false)
@@ -85,6 +92,10 @@ export function useUnprompted({
     if (listed && wroteBefore.current === null) wroteBefore.current = writing
   }, [listed, writing])
   const askedThisLaunch = useRef(false)
+  // What Nib asks once looked, and asked nothing: the review may come, after a good moment this session, as one comes.
+  const [askedNothing, setAskedNothing] = useState(false)
+  const moment = useGoodMoment()
+  const reviewNow = useEffectEvent(() => reviewDue(Date.now()))
 
   const bring = useEffectEvent((next: 'coins' | 'pack' | 'daily' | 'earned' | 'firsts') => {
     // Set in Settings while it waited its turn: nothing left to offer.
@@ -115,6 +126,8 @@ export function useUnprompted({
   // pack offered or opened.
   // Then what Nib asks once (lib/feedback): at most one a launch, after the day's coins and pack, a few seconds in, at a
   // pause, and not with the caret in the text. Looked at again once the Keychain has answered: something may have come up.
+  // Then, if that asked nothing, the review (lib/review), after a good moment this session, as long after it: not over
+  // the buddy's line, nor a locked note's screen, nor within ROW_MS of anything else that came up unasked.
   // Each started afresh as what was up goes, so the next never comes in less than a tick.
   // The library read, not the library: it's read again with every save, and each began the wait below afresh.
   const read = listed !== undefined
@@ -137,7 +150,9 @@ export function useUnprompted({
               ? 'firsts'
               : plusKnown && !askedThisLaunch.current && !asking && !offeringDaily && !firsts.celebrating
                 ? 'ask'
-                : null
+                : askedNothing && !sealed && !offeringDaily && !firsts.celebrating && reviewNow()
+                  ? 'review'
+                  : null
     if (!next) return
     // Come back to the front, iOS puts the caret and the keyboard back where they were left, and with the caret in the
     // text nothing comes up: a new day's coins and pack never came. Coming back is as good as opening Nib, where they come
@@ -148,13 +163,24 @@ export function useUnprompted({
     // The pack after the day's coins is the one arrival with them: not held as a third, whatever came up before the coins.
     const arrival = next === 'pack' && coinsOffered.current === today
     const timer = setInterval(() => {
-      if (next === 'ask' ? ++ticks < 5 || !clearToAsk() : !quiet(arrival)) return
+      // The review not over the buddy's line either, nor straight after anything else.
+      if (next === 'ask' || next === 'review' ? ++ticks < 5 || !clearToAsk() || (next === 'review' && (saying() || cardLately())) : !quiet(arrival)) return
       clearInterval(timer)
+      // Kept as asked only once it's gone to Apple: not behind Lock Nib's cover, nor with Nib away (NibStore review).
+      if (next === 'review')
+        return void store.review().then(
+          ({ asked }) => {
+            if (!asked) return
+            cardCame()
+            reviewAsked()
+          },
+          () => {},
+        )
       if (next !== 'ask') return bring(next)
       void askDue().then((due) => {
         if (!live) return
         askedThisLaunch.current = true
-        if (!due || !clearToAsk()) return
+        if (!due || !clearToAsk()) return setAskedNothing(true)
         if (due === 'feedback') void rememberOffered()
         if (due === 'card') rememberCardOffered(Date.now())
         cardCame()
@@ -165,7 +191,7 @@ export function useUnprompted({
       live = false
       clearInterval(timer)
     }
-  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts])
+  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment])
 
   return {
     coinsOpen,

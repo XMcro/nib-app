@@ -1,8 +1,23 @@
 import { attachedName, NOT_INCLUDED } from './attachment'
-import { isAllowedUri } from '@tiptap/extension-link'
 import type { JSONContent } from '@tiptap/react'
 import { wikiTarget } from './links'
 import { asCalloutKind } from './callouts'
+
+/**
+ * Only a link to the web, to write to or to call goes into a file. The editor
+ * keeps more: a share on another computer, `\\host\share`, and an address
+ * with no scheme of its own, `//host/x`, which a page opened from the disk
+ * takes as one on another computer too; Word, or a browser on Windows, opens
+ * those, saying who's asking. The rest are their words alone.
+ */
+export const outward = (href: unknown): href is string => typeof href === 'string' && /^(https?|mailto|tel):/i.test(href)
+
+/**
+ * A link to a place in the page (`#the-ending`) or to a file beside it (`ch2.md`), which Markdown from a vault is
+ * full of and its export wrote until `outward` was all it wrote. Nothing with a colon, an entity or a backslash, or
+ * that begins `//`: without those it can name no scheme and no other computer, however it's read.
+ */
+const beside = (href: unknown): href is string => typeof href === 'string' && href !== '' && !/[:&\\\s]/.test(href) && !href.startsWith('//')
 
 /**
  * Serialiser for our own schema only — hand-rolled because prosemirror-markdown
@@ -153,22 +168,26 @@ const WRAP: Record<string, (text: string, attrs?: Record<string, unknown>) => st
   // read back as the same marks; other Markdown apps show or drop them.
   underline: (t) => `<u>${t}</u>`,
   highlight: (t) => `<mark>${t}</mark>`,
-  code: (t) => {
-    const fence = '`'.repeat(backtickRun(t) + 1)
+  code: (given, attrs) => {
+    // On one line: a blank line ends the span in Markdown, and what follows it is then read as HTML and links.
+    const t = given.replace(/\s*\n\s*/g, ' ')
+    // Longer than any run of backticks in it, and than any in a formula beside it (`past`, from `inline`): a
+    // formula's own backtick, LaTeX's opening quote, paired with a fence of its length, and the code was read as HTML.
+    const fence = '`'.repeat(Math.max(backtickRun(t), Number(attrs?.past ?? 0)) + 1)
     // A span that begins or ends with a backtick needs a space of its own.
     const pad = t.startsWith('`') || t.endsWith('`') ? ' ' : ''
     return `${fence}${pad}${t}${pad}${fence}`
   },
-  // Only what the editor allows: a stored file: or javascript: link is its words alone.
-  link: (t, attrs) => {
-    const href = String(attrs?.href ?? '')
-    return href && isAllowedUri(href) ? `[${t}](${encodeHref(href)})` : t
-  },
+  // Only a link outward: a stored file: or javascript: link, one spelled with an entity (`&#106;avascript:`, which the
+  // editor keeps as harmless text and other Markdown apps read back as javascript:), or one to a share, is its words alone.
+  link: (t, attrs) => (outward(attrs?.href) || beside(attrs?.href) ? `[${t}](${encodeHref(attrs.href)})` : t),
 }
 
 function inline(node: JSONContent, hardBreak = '  \n'): string {
+  // The longest run of backticks in the formulas here, for the code beside them to be fenced past (WRAP.code).
+  const past = Math.max(0, ...(node.content ?? []).filter((child) => child.type === 'mathInline').map((child) => backtickRun(texOut(child))))
   return (node.content ?? [])
-    .map((child) => {
+    .map((child, at, all) => {
       if (child.type === 'hardBreak') return hardBreak
       // An inline atom holding its own text: there is no `text` property to
       // fall through to, so without a case here every footnote silently leaves
@@ -189,11 +208,13 @@ function inline(node: JSONContent, hardBreak = '  \n'): string {
       // Code spans are literal — a backslash inside one would be shown, not read.
       const literal = marks.some((mark) => mark.type === 'code')
       let text = literal ? (child.text ?? '') : escapeText(child.text ?? '')
+      // Straight after a link to another note, `[[Ideas]]`, a bracket would make the two one link, to whatever's in it.
+      if (!literal && all[at - 1]?.type === 'noteLink' && text.startsWith('(')) text = `\\${text}`
       // Code first, so it's innermost: bold or a link wrapped inside the backticks would be read as the code's own characters.
       for (const mark of literal ? [...marks].sort((a, b) => Number(b.type === 'code') - Number(a.type === 'code')) : marks) {
         // Own keys only: a mark named `hasOwnProperty` found Object's, and threw.
         const wrap = Object.hasOwn(WRAP, mark.type ?? '') ? WRAP[mark.type!] : undefined
-        if (wrap) text = wrap(text, mark.attrs)
+        if (wrap) text = wrap(text, mark.type === 'code' ? { past } : mark.attrs)
       }
       return text
     })
@@ -212,7 +233,13 @@ const texOf = (node: JSONContent) => (node.content ?? []).map((child) => child.t
  * HTML in Markdown (the audit of 25 November, M3). Chemistry's `<=>` and
  * `<-`, and `x < y`, are no tag, and go as they are.
  */
-const texOut = (node: JSONContent) => texOf(node).replace(/<(?=[A-Za-z/!?])/g, '< ')
+const texOut = (node: JSONContent) =>
+  texOf(node)
+    .replace(/<(?=[A-Za-z/!?])/g, '< ')
+    // And Markdown's own links, which a formula's brackets can spell: `[x](javascript:…)` in place, or `[x]: …` on
+    // a line of its own for an `[x]` elsewhere, read back as a link by marked, which knows no formulas (the check
+    // of the 29 November fixes). A space after the bracket, and neither is one.
+    .replace(/\](?=[(:])/g, '] ')
 
 /**
  * Written as HTML rather than as a marker, because `Footnote.parseHTML` already

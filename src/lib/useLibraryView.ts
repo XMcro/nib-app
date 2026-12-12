@@ -3,11 +3,17 @@ import type { Item, Kind } from '../db/db'
 import { setOwn, useFolderSettings } from './folderSettings'
 import { filing, inPlace, libraryOf, sameName, stillThere, useMade, type Place } from './folders'
 import { readSort, sortItems, writeSort, type Sort } from './sort'
-import { searchable } from './text'
+import { searchable, searchWords } from './text'
 import { vaultOpen } from './vault'
 
 /** One empty list while the library is put away. */
 const NOTHING: Item[] = []
+
+/** Whether a document has every word searched for (lib/text searchWords), anywhere in it. */
+function hasAll(item: Item, words: string[]): boolean {
+  const text = searchable(item.body)
+  return words.every((word) => text.includes(word))
+}
 
 /** What the library is showing: the search, the sort, the folder or category, the trash, and the list that makes. */
 export function useLibraryView({ notes, pages, archived, templates = NOTHING, kind, open, filingRef, newIn = null }: {
@@ -59,7 +65,8 @@ export function useLibraryView({ notes, pages, archived, templates = NOTHING, ki
   const shownSort = shownFolder?.sort ?? sort
 
   // The list waits for the field: a letter typed shows at once, its matches when they can.
-  const needle = useDeferredValue(query).trim().toLowerCase()
+  const searched = useDeferredValue(query).trim()
+  const words = useMemo(() => searchWords(searched), [searched])
   // Search reaches across both tabs and every folder; browsing stays within
   // the current tab, and the folder or category shown. The archive is apart
   // from both: its documents show, and are searched, only while it's open.
@@ -70,9 +77,9 @@ export function useLibraryView({ notes, pages, archived, templates = NOTHING, ki
     if (!open) return lastList.current
     // The templates, as the archive, apart: shown, and searched, only while they're open.
     const own = place !== null && 'archive' in place ? archived : place !== null && 'templates' in place ? templates : null
-    const pool = needle ? (own ?? [...notes, ...pages]) : own ? own.filter((item) => item.kind === kind) : (kind === 'note' ? notes : pages).filter((item) => inPlace(item, place))
-    return sortItems(needle ? pool.filter((item) => searchable(item.body).includes(needle)) : pool, shownSort)
-  }, [open, needle, notes, pages, archived, templates, kind, place, shownSort, opened])
+    const pool = words.length ? (own ?? [...notes, ...pages]) : own ? own.filter((item) => item.kind === kind) : (kind === 'note' ? notes : pages).filter((item) => inPlace(item, place))
+    return sortItems(words.length ? pool.filter((item) => hasAll(item, words)) : pool, shownSort)
+  }, [open, words, notes, pages, archived, templates, kind, place, shownSort, opened])
   lastList.current = visible
 
   /** The sort of the folder shown (lib/folderSettings), or the library's. */
@@ -85,7 +92,9 @@ export function useLibraryView({ notes, pages, archived, templates = NOTHING, ki
   return {
     query,
     setQuery,
-    searching: needle.length > 0,
+    searching: words.length > 0,
+    /** What the list is searched for, as typed: each card shows where it's found (lib/text passageOf), and opens there (editor/searchSeed). */
+    searched,
     visible,
     /** The library's, which a backup keeps. */
     sort,

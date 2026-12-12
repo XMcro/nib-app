@@ -69,7 +69,7 @@ export function FocusSoundsSheet({ choice, playing, failed, onChoose, onPlaying,
         </p>
       )}
 
-      <p className="mt-3 text-[10.5px] leading-[1.5] text-faint">
+      <p className="mt-3 text-[10.5px] leading-[1.5] text-muted">
         They play on this device, never by themselves when Nib opens, and stop while it’s off the screen.
         {touchApp && ' Rain, the café and the fire play with the ring switch on silent, and pause music from other apps; typewriter keys on their own follow the switch.'}
       </p>

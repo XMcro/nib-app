@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { takeBackup } from '../lib/backup'
+import { nativeApp } from '../lib/platform'
+import { recorder } from '../lib/voiceNotes'
 
 /**
  * Something Nib couldn't show, caught, where it left a blank window, on every
@@ -16,6 +18,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode; save: (conte
 
   componentDidCatch(error: unknown) {
     console.error('Nib: something couldn’t be shown', error)
+    // A voice note recording: stopped, and kept to be offered again. This screen takes the place of the app, its
+    // recording bar and Stop with it, and the app's recorder would go on behind it (the check of the 29 November fixes).
+    if (nativeApp) void recorder.stop().catch(() => {})
   }
 
   private async backUp() {

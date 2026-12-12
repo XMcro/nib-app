@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { frontDoor, type Routes } from './door'
 import { networkOf, sha256 } from './http'
 import type { Claims } from './jws'
@@ -10,6 +10,7 @@ import {
   FREE_PER_DAY,
   FREE_PER_DAY_EVERYONE,
   FREE_PER_DAY_WIDE,
+  MAX_NOTES,
   NOTES_PER_READER_PER_DAY,
   NOTES_PER_MINUTE,
   NOTES_PER_WIDE_PER_DAY,
@@ -103,6 +104,19 @@ describe('creating a share', () => {
     expect((await request('/v1/shares/entitlement', post({ jws: `valid-until-${until}` }))).status).toBe(403)
     expect((await create({ jws: `valid-until-${until}-bought-${PURCHASED + 1}` })).status).toBe(201)
     expect((await request('/v1/shares/entitlement', post({ jws: `valid-until-${until}-bought-${PURCHASED + 1}` }))).status).toBe(200)
+  })
+
+  // As the sync server's: the check's own words were sent back, and kept only in the log now (the audit of 2026-11-29).
+  it('refuses a receipt the App Store check rejects in Nib’s own words', async () => {
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const { create } = server()
+      const refused = await create({ jws: 'forged' })
+      expect(refused).toMatchObject({ status: 403, body: { error: 'The App Store receipt was not accepted.' } })
+      expect(logged.mock.calls).toEqual([['Nib: an App Store receipt was refused', 'Error']])
+    } finally {
+      logged.mockRestore()
+    }
   })
 
   it('needs an owner token, and a slug, a length and a sealed document of the right shapes', async () => {
@@ -459,6 +473,29 @@ describe('notes', () => {
     expect((await leave('198.51.100.9')).status).toBe(201)
     clock.now += DAY
     expect((await leave('2001:db8:5:6::99')).status).toBe(201)
+  })
+
+  // A draft with all the notes it can take refuses every one after: a place given back each time let one network's
+  // tries never run out, each reaching three objects (the audit of 2026-11-29, Low 19).
+  it('count a try the draft refuses, so one network’s tries end with its day’s notes', async () => {
+    const { create, request, shareOf, clock } = server()
+    await create()
+    for (let i = 0; i < MAX_NOTES; i++) shareOf(SLUG).addNote('bm90ZQ', (clock.now += 120_000))
+    clock.now += DAY
+    const said = []
+    for (let i = 0; i < NOTES_PER_READER_PER_DAY + 2; i++) said.push((await request(`/v1/shares/${SLUG}/notes`, post({ note: 'bm90ZQ' }, { 'CF-Connecting-IP': '203.0.113.9' }))).body.error)
+    expect(said).toEqual([...Array(NOTES_PER_READER_PER_DAY).fill('This draft has all the notes it can take.'), ...Array(2).fill('You’ve left all the notes you can on this draft today. Try again tomorrow.')])
+  })
+
+  // As a free share's place is: given back when the draft couldn't be reached at all.
+  it('give the day’s place back when the draft couldn’t be reached', async () => {
+    const { create, request, deps } = server()
+    await create()
+    const real = deps.share
+    deps.share = (slug) => ({ ...real(slug), addNote: async () => Promise.reject(new Error('away')) })
+    for (let i = 0; i < NOTES_PER_READER_PER_DAY + 2; i++) await expect(request(`/v1/shares/${SLUG}/notes`, post({ note: 'bm90ZQ' }))).rejects.toThrow('away')
+    deps.share = real
+    expect((await request(`/v1/shares/${SLUG}/notes`, post({ note: 'bm90ZQ' }))).status).toBe(201)
   })
 
   // Ten /64s from one /48 filled all 200 places in under half an hour.

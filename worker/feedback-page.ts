@@ -50,6 +50,7 @@ export const INBOX_PAGE = `<!doctype html>
       ;(() => {
         const STORED = 'nib-feedback-key'
         const NAMES = { iphone: 'iPhone', ipad: 'iPad', mac: 'Mac' }
+        const SYSTEMS = { iphone: 'iOS', ipad: 'iPadOS', mac: 'macOS' }
         const byId = (id) => document.getElementById(id)
         const remembered = () => { try { return localStorage.getItem(STORED) } catch { return null } }
         const remember = (value) => { try { localStorage.setItem(STORED, value) } catch {} }
@@ -59,13 +60,22 @@ export const INBOX_PAGE = `<!doctype html>
         const say = (words) => { byId('state').textContent = words }
         const authorised = () => ({ Authorization: 'Bearer ' + key })
 
-        // The newest message on the page, so that deleting all of them spares one that came since.
-        let newest = 0
+        // Ideas and bugs are kept and deleted apart (worker/feedback), each at its own address.
+        const IDEAS = '/v1/feedback/messages'
+        const BUGS = '/v1/feedback/bug-reports'
+        // The newest of each on the page, so that deleting all of them spares any that came since.
+        let newest = { [IDEAS]: 0, [BUGS]: 0 }
+
+        // Counts loads, and moves on when the key is forgotten, so an answer that comes late is dropped.
+        let loads = 0
+
+        // Whether the server gave no list of bugs: one from before them, or a key that stopped working between the two reads.
+        let noBugList = false
 
         function counted() {
           const n = byId('messages').children.length
           byId('clear').hidden = n < 2
-          say(n === 0 ? 'No messages.' : n === 1 ? '1 message.' : n + ' messages.')
+          say((n === 0 ? 'No messages.' : n === 1 ? '1 message.' : n + ' messages.') + (noBugList ? ' Bug reports couldn’t be loaded: reload to try again.' : ''))
         }
 
         function asking(wrong) {
@@ -77,7 +87,7 @@ export const INBOX_PAGE = `<!doctype html>
           byId('wrong').hidden = !wrong
         }
 
-        function row(message) {
+        function row(message, base) {
           const item = document.createElement('li')
           const text = document.createElement('p')
           text.className = 'text'
@@ -86,14 +96,17 @@ export const INBOX_PAGE = `<!doctype html>
           const about = document.createElement('div')
           about.className = 'about'
           const from = document.createElement('span')
-          from.textContent = NAMES[message.device] + ', Nib ' + message.version + ', ' + message.day
+          const told = [base === BUGS ? 'Bug' : 'Idea', NAMES[message.device], 'Nib ' + message.version]
+          if (message.os) told.push(SYSTEMS[message.device] + ' ' + message.os)
+          if (message.sync === 0 || message.sync === 1) told.push(message.sync ? 'sync on' : 'sync off')
+          from.textContent = told.concat(message.day).join(', ')
           const remove = document.createElement('button')
           remove.type = 'button'
           remove.textContent = 'Delete'
           remove.addEventListener('click', async () => {
             if (!confirm('Delete this message for good?')) return
             remove.disabled = true
-            const done = await fetch('/v1/feedback/messages/' + message.id, { method: 'DELETE', headers: authorised() }).catch(() => null)
+            const done = await fetch(base + '/' + message.id, { method: 'DELETE', headers: authorised() }).catch(() => null)
             if (!done || !done.ok) {
               remove.disabled = false
               say('That didn’t delete. Please try again.')
@@ -108,8 +121,11 @@ export const INBOX_PAGE = `<!doctype html>
         }
 
         async function load() {
+          // Only the newest load is shown: forgetting the key, or starting another load, leaves this one's answer unshown.
+          const asked = ++loads
           say('Loading…')
-          const response = await fetch('/v1/feedback/messages', { headers: authorised(), cache: 'no-store' }).catch(() => null)
+          const response = await fetch(IDEAS, { headers: authorised(), cache: 'no-store' }).catch(() => null)
+          if (loads !== asked) return
           if (response && response.status === 404) {
             forget()
             key = null
@@ -121,22 +137,41 @@ export const INBOX_PAGE = `<!doctype html>
             return
           }
           const { messages } = await response.json()
+          const bugsResponse = await fetch(BUGS, { headers: authorised(), cache: 'no-store' }).catch(() => null)
+          if (loads !== asked) return
+          if (!bugsResponse || (!bugsResponse.ok && bugsResponse.status !== 404)) {
+            say('Can’t reach the server. Reload to try again.')
+            return
+          }
+          noBugList = !bugsResponse.ok
+          const bugs = bugsResponse.ok ? (await bugsResponse.json()).messages : []
+          if (loads !== asked) return
           remember(key)
           byId('key').value = ''
           byId('unlock').hidden = true
           byId('lock').hidden = false
-          newest = Math.max(0, ...messages.map((message) => message.id))
-          byId('messages').replaceChildren(...messages.map(row))
+          newest = { [IDEAS]: Math.max(0, ...messages.map((message) => message.id)), [BUGS]: Math.max(0, ...bugs.map((bug) => bug.id)) }
+          const all = bugs.map((bug) => [bug, BUGS]).concat(messages.map((message) => [message, IDEAS]))
+          all.sort((a, b) => (a[0].day < b[0].day ? 1 : a[0].day > b[0].day ? -1 : 0))
+          byId('messages').replaceChildren(...all.map(([message, base]) => row(message, base)))
           counted()
+          return true
         }
 
         byId('clear').addEventListener('click', async () => {
           if (!confirm('Delete every message shown here for good?')) return
           byId('clear').disabled = true
-          const done = await fetch('/v1/feedback/messages?through=' + newest, { method: 'DELETE', headers: authorised() }).catch(() => null)
+          const asked = loads
+          const done = await Promise.all(
+            [IDEAS, BUGS].filter((base) => newest[base] > 0).map((base) => fetch(base + '?through=' + newest[base], { method: 'DELETE', headers: authorised() }).catch(() => null)),
+          )
           byId('clear').disabled = false
-          if (!done || !done.ok) say('That didn’t delete. Please try again.')
-          else void load()
+          // The key forgotten meanwhile, or another load begun: nothing of this one's to show, and no key to ask with.
+          if (!key || loads !== asked) return
+          // Ideas and bugs are deleted apart, so one can go and not the other: show what's left either way, and say so
+          // only if it is shown.
+          const shown = await load()
+          if (shown && done.some((one) => !one || !one.ok)) say('Not all of them deleted. What’s still here is shown: please try again.')
         })
 
         byId('unlock').addEventListener('submit', (event) => {
@@ -145,6 +180,7 @@ export const INBOX_PAGE = `<!doctype html>
           if (key) void load()
         })
         byId('lock').addEventListener('click', () => {
+          loads++
           forget()
           key = null
           asking(false)

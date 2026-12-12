@@ -1,5 +1,5 @@
 import { CLIPPER_OUT } from '../lib/clipperOut'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { copyText } from '../lib/clipboard'
 import { nativeApp } from '../lib/platform'
 import { INBOX_HELP_URL, PRIVACY_URL } from '../lib/plus'
@@ -8,6 +8,13 @@ import { SyncHttpError } from '../sync/api'
 import type { InboxAt } from '../sync/inbox'
 import { describeSync } from '../sync/status'
 import { parseCode } from '../sync/crypto'
+import { liveGroups, loadGroups, readGroups } from '../groups/store'
+
+/** The writing groups this device is in (groups/store): joining a code's library sends them too, their keys with them. */
+async function groupsHere() {
+  await loadGroups()
+  return liveGroups(readGroups()).length
+}
 
 export function SyncPanel({
   sync,
@@ -16,6 +23,7 @@ export function SyncPanel({
   startChanging = false,
   onOpenBilling,
   countHere,
+  countGroups = groupsHere,
 }: {
   sync: Sync
   subscribed: boolean
@@ -28,6 +36,8 @@ export function SyncPanel({
   onOpenBilling: () => void
   /** How many notes and pages this device holds: joining sends them all to the code's library. */
   countHere: () => Promise<number>
+  /** And how many writing groups it's in, which go too (the audit of 2026-11-29). */
+  countGroups?: () => Promise<number>
 }) {
   const [fresh, setFresh] = useState<string | null>(null)
   const [showCode, setShowCode] = useState(false)
@@ -36,15 +46,20 @@ export function SyncPanel({
   const [confirm, setConfirm] = useState<'off' | 'wipe' | 'change' | 'fetch' | 'join' | null>(startChanging ? 'change' : null)
   // What joining would send, as last counted for the question.
   const [here, setHere] = useState(0)
+  const [groups, setGroups] = useState(0)
   const [changing, setChanging] = useState(false)
   const [changed, setChanged] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  // The message is about the code typed: it isn't one, or it opens no library. Said from the field (the audit of 2026-11-29).
+  const [wrongCode, setWrongCode] = useState(false)
+  const said = useId()
   const [copied, setCopied] = useState(false)
 
   async function run(action: () => Promise<void>, failure: string) {
     setBusy(true)
     setMessage(null)
+    setWrongCode(false)
     try {
       await action()
     } catch (error) {
@@ -74,21 +89,26 @@ export function SyncPanel({
     const code = parseCode(entry)
     if (!code) {
       setMessage('That isn’t a sync code. It’s six groups of four letters and numbers.')
+      setWrongCode(true)
       return
     }
     void run(async () => {
       // Writing here goes to whoever holds the code, who can then change or delete it here: asked about first.
       // A code can be someone else's, passed on as yours to type in (the audit of 25 November, M2).
       if (confirm !== 'join') {
-        const count = await countHere()
-        if (count > 0) {
+        const [count, inGroups] = await Promise.all([countHere(), countGroups()])
+        if (count > 0 || inGroups > 0) {
           setHere(count)
+          setGroups(inGroups)
           setConfirm('join')
           return
         }
       }
       setConfirm(null)
-      await sync.join(code)
+      await sync.join(code).catch((error: unknown) => {
+        setWrongCode(error instanceof SyncHttpError && error.status === 404)
+        throw error
+      })
       setEntry('')
       setJoining(false)
     }, 'Couldn’t reach the sync server. Try again when you’re online.')
@@ -135,6 +155,8 @@ export function SyncPanel({
         onChange={(event) => {
           setEntry(event.target.value)
           if (confirm === 'join') setConfirm(null)
+          // Unmarked as it's changed, not at the next Connect (the close of the audit of 2026-11-29).
+          setWrongCode(false)
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Enter') return
@@ -144,21 +166,29 @@ export function SyncPanel({
         rows={2}
         placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
         aria-label="Sync code"
+        aria-invalid={wrongCode || undefined}
+        aria-describedby={message ? said : undefined}
         autoCapitalize="characters"
         autoCorrect="off"
         spellCheck={false}
-        className="w-full resize-none rounded-md border border-line bg-paper px-[9px] py-[5px] font-mono text-[14px] leading-[1.5] outline-none placeholder:text-faint pointer-coarse:text-[16px]"
+        className="w-full resize-none rounded-md border border-line bg-paper px-[9px] py-[5px] font-mono text-[14px] leading-[1.5] outline-none placeholder:text-muted pointer-coarse:text-[16px]"
       />
       {confirm === 'join' && (
         <p className="text-[12.5px] leading-[1.5] text-muted">
-          {here === 1
-            ? 'Connecting sends the one note or page on this device, with its history, to that code’s library. Whoever has the code can read it, change it and delete it.'
-            : `Connecting sends all ${here.toLocaleString()} notes and pages on this device, with their history, to that code’s library. Whoever has the code can read them, change them and delete them.`}{' '}
+          {here === 0
+            ? ''
+            : here === 1
+              ? 'Connecting sends the one note or page on this device, with its history, to that code’s library. Whoever has the code can read it, change it and delete it.'
+              : `Connecting sends all ${here.toLocaleString()} notes and pages on this device, with their history, to that code’s library. Whoever has the code can read them, change them and delete them.`}
+          {/* Each group's key and this writer's own key in it go with the library (sync/engine). */}
+          {groups === 0
+            ? ''
+            : `${here === 0 ? '' : ' '}${groups === 1 ? 'Your writing group goes too: whoever has the code can read it, and write in it as you.' : `Your ${groups.toLocaleString()} writing groups go too: whoever has the code can read them, and write in them as you.`}`}{' '}
           Use only a code from your own devices.
         </p>
       )}
       <button type="submit" disabled={busy || !entry.trim()} className={confirm === 'join' ? primary : secondary}>
-        {confirm === 'join' ? (here === 1 ? 'Connect and send it' : 'Connect and send them') : 'Connect'}
+        {confirm === 'join' ? (here + groups === 1 ? 'Connect and send it' : 'Connect and send them') : 'Connect'}
       </button>
     </form>
   )
@@ -186,9 +216,9 @@ export function SyncPanel({
               <input type="checkbox" checked={sync.manual} onChange={(event) => sync.setManual(event.target.checked)} />
               Sync only when I ask
             </label>
-            <p className="text-[12.5px] leading-[1.5] text-faint">On this device, Nib then sends and fetches your writing only when you choose Sync now.</p>
+            <p className="text-[12.5px] leading-[1.5] text-muted">On this device, Nib then sends and fetches your writing only when you choose Sync now.</p>
             {/* What a card's "This device only" is, and where it's set (App's toggleDeviceOnly). */}
-            <p className="text-[12.5px] leading-[1.5] text-faint">
+            <p className="text-[12.5px] leading-[1.5] text-muted">
               To keep one note or page off your other devices and the server, open it and choose Commands → Keep on this device only. Its card then says This device only.
             </p>
           </div>
@@ -234,7 +264,7 @@ export function SyncPanel({
                       {changing ? 'Changing the code…' : confirm === 'change' ? 'Change the code for every device?' : 'Change the sync code'}
                     </button>
                     {confirm === 'change' && (
-                      <p className="text-[12.5px] leading-[1.5] text-faint">
+                      <p className="text-[12.5px] leading-[1.5] text-muted">
                         Everything moves to a new library under a new code, and the old library is deleted. Pictures and attached files that aren’t on this device yet are downloaded first, so none is left behind. If you use the inbox, its address stops working: turn it on again afterwards for a new one. Your other devices stop syncing until you enter the new code on them.
                       </p>
                     )}
@@ -249,7 +279,7 @@ export function SyncPanel({
                   {confirm === 'fetch' ? 'Fetch it all again?' : 'Fetch everything again'}
                 </button>
                 {confirm === 'fetch' && (
-                  <p className="text-[12.5px] leading-[1.5] text-faint">
+                  <p className="text-[12.5px] leading-[1.5] text-muted">
                     This device reads the whole library from the server again and merges it with what’s here. Where the two differ, the newer stays and the other goes into that note’s history. Nothing is deleted.
                   </p>
                 )}
@@ -275,7 +305,7 @@ export function SyncPanel({
                 >
                   {confirm === 'wipe' ? 'Delete it all from the server?' : 'Delete everything on the server'}
                 </button>
-                <p className="text-[12.5px] leading-[1.5] text-faint">
+                <p className="text-[12.5px] leading-[1.5] text-muted">
                   Either way, the writing on this device stays.
                 </p>
               </div>
@@ -322,12 +352,12 @@ export function SyncPanel({
       )}
 
       {message && (
-        <p role="status" className="mt-2 text-[13px] leading-[1.5] text-ink">
+        <p id={said} role="status" className="mt-2 text-[13px] leading-[1.5] text-ink">
           {message}
         </p>
       )}
 
-      <p className="mt-3 text-[12.5px] leading-[1.5] text-faint">
+      <p className="mt-3 text-[12.5px] leading-[1.5] text-muted">
         The server stores only encrypted copies it cannot read.{' '}
         <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="underline">
           Privacy Policy
@@ -378,7 +408,7 @@ function SignedSync({ sync }: { sync: Sync }) {
         <input type="checkbox" checked={state.required} disabled={busy} onChange={(event) => void toggle(event.target.checked)} />
         Require signed sync
       </label>
-      <p className="mt-1 text-[12.5px] leading-[1.5] text-faint">
+      <p className="mt-1 text-[12.5px] leading-[1.5] text-muted">
         This device signs what it sends with a key from your code, so nothing in it can be sent again by someone who catches it. Required, the server
         takes nothing else. Turn it on once every device that syncs this library is updated, on iOS 17 or macOS 14 or later.
       </p>
@@ -440,7 +470,7 @@ function Inbox({ sync }: { sync: Sync }) {
 
   const quiet = 'nib-tap cursor-pointer text-[13px] text-muted hover:text-ink disabled:cursor-default'
   const asked = (which: typeof confirm) => `${quiet} ${confirm === which ? 'font-medium text-ink' : ''}`
-  const note = 'text-[12.5px] leading-[1.5] text-faint'
+  const note = 'text-[12.5px] leading-[1.5] text-muted'
 
   return (
     <div className="mt-3 flex flex-col items-start gap-2 border-t border-line pt-2.5">

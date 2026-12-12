@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { cdp, userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { Editor } from '@tiptap/core'
 import { TextSelection } from '@tiptap/pm/state'
@@ -661,5 +661,41 @@ describe('finding in a document', () => {
     expect(pane.scrollTop).toBeGreaterThan(0)
     expect(match.top).toBeGreaterThan(box.top + 64)
     expect(match.bottom).toBeLessThan(box.bottom)
+  })
+})
+
+// The close of 2026-11-30: the touch width meant for Previous and Next went on all seven buttons, and the field shrank
+// by 48 (76 to 28 at 320 wide). Previous and Next a finger apart, and the field as wide as it was before them, in the
+// text's column of a phone of 320, 375 and 390, and on an iPad.
+describe('on a touch screen', () => {
+  it.each([256, 311, 326, 352, 600])('has Previous and Next 44 apart, the rest as they were, and the field as wide as before, in a column %i wide', async (width) => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+    onTestFinished(() => void cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false }))
+    const column = document.createElement('div')
+    column.style.cssText = `width: ${width}px; margin-left: 40px; padding-top: 60px`
+    document.body.append(column)
+    wrappers.push(column)
+    const element = document.createElement('div')
+    document.body.append(element)
+    wrappers.push(element)
+    editor = new Editor({ element, extensions: nibExtensions(true), content: LAMPS, editorProps: { attributes: { class: 'nib-editor' } } })
+    render(<FindBar editor={editor} readOnly={false} />, { container: column })
+    await ask(editor)
+    await type('lamp')
+    await waitFor(() => expect(status()).toBe('1 of 3'))
+    const box = (element: Element) => element.getBoundingClientRect()
+    const button = (name: string) => box(screen.getByRole('button', { name }))
+    const middle = (name: string) => button(name).left + button(name).width / 2
+    expect(middle('Next match') - middle('Previous match')).toBeGreaterThanOrEqual(44)
+    for (const name of ['Show replace', 'Close find']) expect(button(name).width, name).toBe(28)
+    // Before: the bar as wide as the column, to 340 at most, inside its edge (1) and padding (4); the four buttons 28
+    // wide, five gaps of 4, and the count.
+    const before = Math.min(340, width) - 2 - 8 - 4 * 28 - 5 * 4 - box(screen.getByRole('status')).width
+    expect(box(field()).width).toBeGreaterThanOrEqual(before - 0.5)
+    // Over the column, its right edge at the column's where the column is wide, and no more than 12 out each side.
+    const bar = box(screen.getByRole('search'))
+    expect(bar.right).toBeGreaterThanOrEqual(box(column).right - 0.5)
+    expect(bar.right).toBeLessThanOrEqual(box(column).right + (width >= 364 ? 0 : 12) + 0.5)
+    expect(bar.left).toBeGreaterThanOrEqual(box(column).left - 12 - 0.5)
   })
 })

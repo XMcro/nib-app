@@ -234,14 +234,14 @@ export function BookFind({
             {said}
           </span>
         </div>
-        {locked > 0 && <p className="mt-1 text-[11px] text-faint">{locked === 1 ? 'One locked chapter isn’t looked in.' : `${locked} locked chapters aren’t looked in.`} Open the vault to find in them.</p>}
+        {locked > 0 && <p className="mt-1 text-[11px] text-muted">{locked === 1 ? 'One locked chapter isn’t looked in.' : `${locked} locked chapters aren’t looked in.`} Open the vault to find in them.</p>}
       </div>
       {found && found.length > 0 && !replaced && (
         <ol aria-label="Matches" className="mt-3 flex flex-col gap-3 pb-6 phone:pb-24">
           {found.map(({ chapter, matches }) => (
             <li key={chapter.item.id}>
               <h3 className="flex items-baseline gap-2.5 text-[13px]">
-                <span className="w-5 shrink-0 text-right text-[11px] text-faint tabular-nums">{chapter.number}</span>
+                <span className="w-5 shrink-0 text-right text-[11px] text-muted tabular-nums">{chapter.number}</span>
                 <span className="min-w-0 flex-1 truncate">{shownTitle(chapter.item)}</span>
                 <span className="shrink-0 text-[11px] text-muted tabular-nums">{matches.length.toLocaleString()}</span>
               </h3>
@@ -255,7 +255,7 @@ export function BookFind({
                     </button>
                   </li>
                 ))}
-                {matches.length > LISTED && <li className="px-1.5 py-1 text-[11px] text-faint">and {(matches.length - LISTED).toLocaleString()} more in this chapter</li>}
+                {matches.length > LISTED && <li className="px-1.5 py-1 text-[11px] text-muted">and {(matches.length - LISTED).toLocaleString()} more in this chapter</li>}
               </ul>
             </li>
           ))}

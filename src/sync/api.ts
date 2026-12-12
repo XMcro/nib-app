@@ -60,9 +60,9 @@ export const MOST_ANSWER = 32_000_000
 /**
  * An answer's bytes, read only as far as `most`. Read whole whatever its size, one of gigabytes, from a server gone
  * wrong or from whoever sat between, ended the page; which loaded again, asked again, and ended again (the red-team
- * review of 2026-11-17).
+ * review of 2026-11-17). `onPart`: told as each part of it comes, by whoever is timing how long it has gone quiet.
  */
-export async function within(response: Response, most: number): Promise<Uint8Array<ArrayBuffer>> {
+export async function within(response: Response, most: number, onPart?: () => void): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () => new Error('The sync server’s answer was too large.')
   if (Number(response.headers.get('Content-Length')) > most) throw tooLarge()
   const reader = response.body?.getReader()
@@ -72,6 +72,7 @@ export async function within(response: Response, most: number): Promise<Uint8Arr
   for (;;) {
     const { done, value } = await reader.read()
     if (done) break
+    onPart?.()
     size += value.length
     if (size > most) {
       void reader.cancel().catch(() => {})

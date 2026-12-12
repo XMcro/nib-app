@@ -45,7 +45,7 @@ export function nodeText(node: JSONContent): string {
 let known = new WeakMap<JSONContent, string>()
 /** The same for its title, which an A-to-Z sort asks for at every comparison. */
 let knownTitles = new WeakMap<JSONContent, string>()
-/** And what a search looks in, lower-cased. */
+/** And what a search looks in, folded (`fold`). */
 let knownSearches = new WeakMap<JSONContent, string>()
 
 export function setInVault(ids: ReadonlySet<string>) {
@@ -90,17 +90,121 @@ export function searchText(body: JSONContent): string {
   return [plainText(body), ...footnotes(body), ...attached(body)].join('\n')
 }
 
-/** `searchText` in lower case, worked out once a body. */
+/**
+ * Text as the library's search reads it, what's typed and what's written
+ * alike: in lower case, without accents, and with curly quotes as straight
+ * ones, so cafe finds Café and don't finds don’t. Put together again after,
+ * so a Korean syllable isn't found by a part of it.
+ */
+export function fold(text: string): string {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+}
+
+/** `searchText` folded, worked out once a body. */
 export function searchable(body: JSONContent): string {
   let text = knownSearches.get(body)
-  if (text === undefined) knownSearches.set(body, (text = searchText(body).toLowerCase()))
+  if (text === undefined) knownSearches.set(body, (text = fold(searchText(body))))
   return text
+}
+
+/** What's typed in the library's search, as the words to find: every one of them, in any order. */
+export const searchWords = (query: string): string[] => fold(query).split(/\s+/).filter(Boolean)
+
+/** Where any of `words` (`searchWords`) is in `text`, as it's written: from and to, in order, those that touch as one. None if it isn't there. */
+export function foundIn(text: string, words: string[]): [number, number][] {
+  const folded = fold(text)
+  if (!words.some((word) => folded.includes(word))) return []
+  // Folded a letter at a time, to know which of the text's letters each folded one came from.
+  let read = ''
+  const from: number[] = []
+  const to: number[] = []
+  let at = 0
+  for (const letter of text) {
+    const as = fold(letter)
+    for (let i = 0; i < as.length; i++) {
+      from.push(at)
+      to.push(at + letter.length)
+    }
+    read += as
+    at += letter.length
+  }
+  const found: [number, number][] = []
+  for (const word of words) {
+    for (let i = read.indexOf(word); i !== -1; i = read.indexOf(word, i + word.length)) found.push([from[i], to[i + word.length - 1]])
+  }
+  found.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const joined: [number, number][] = []
+  for (const [start, end] of found) {
+    const last = joined.at(-1)
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end)
+    else joined.push([start, end])
+  }
+  return joined
+}
+
+/** Letters either side of a match, about: cut at a space, so no word is broken. */
+const AROUND = 40
+
+/** What's before a match, as much as AROUND letters of it, said to go on before that (editor/bookFind, `passageOf`). */
+export function lead(text: string): string {
+  if (text.length <= AROUND) return text
+  const cut = text.slice(-AROUND)
+  const space = cut.indexOf(' ')
+  return `…${space >= 0 && space < AROUND - 1 ? cut.slice(space + 1) : cut}`
+}
+
+/** What's after a match, as much as AROUND letters of it, said to go on after that (editor/bookFind). */
+export function trail(text: string): string {
+  if (text.length <= AROUND) return text
+  const cut = text.slice(0, AROUND)
+  const space = cut.lastIndexOf(' ')
+  return `${space > 0 ? cut.slice(0, space) : cut}…`
 }
 
 /** The first line after the title: what Preview rows show under it. */
 export function previewOf(body: JSONContent): string {
   const lines = plainText(body).split('\n').map((line) => line.trim()).filter(Boolean)
   return lines[1] ?? ''
+}
+
+/**
+ * What a card shows under its title while the library's search has found it
+ * (components/Library), in place of `previewOf`: the line after the title
+ * it's first found on, from a little before, in pieces, the words searched
+ * marked. None if it's found in the title alone, or only in a footnote or a
+ * file's name, which the lines don't show.
+ */
+export function passageOf(body: JSONContent, query: string): { text: string; marked: boolean }[] | null {
+  const words = searchWords(query)
+  if (words.length === 0) return null
+  // What a search looks in has the same lines, folded already: looked through first, as it's quicker.
+  const lines = plainText(body).split('\n')
+  const read = searchable(body).split('\n')
+  let titled = false
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+    if (!titled) {
+      titled = true
+      continue
+    }
+    if (!words.some((word) => read[i].includes(word))) continue
+    const found = foundIn(line, words)
+    if (found.length === 0) continue
+    const before = lead(line.slice(0, found[0][0]))
+    const shift = before.length - found[0][0]
+    const text = before + line.slice(found[0][0])
+    const pieces: { text: string; marked: boolean }[] = []
+    let at = 0
+    for (const [from, to] of found) {
+      if (from + shift > at) pieces.push({ text: text.slice(at, from + shift), marked: false })
+      pieces.push({ text: text.slice(from + shift, to + shift), marked: true })
+      at = to + shift
+    }
+    if (at < text.length) pieces.push({ text: text.slice(at), marked: false })
+    return pieces
+  }
+  return null
 }
 
 export function titleOf(body: JSONContent): string {

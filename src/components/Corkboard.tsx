@@ -221,7 +221,7 @@ function Card({ item, number, held, first, last, onGrab, onNudge, onMove, onOpen
           aria-label={`Move ${title}`}
           onPointerDown={onGrab}
           onKeyDown={onNudge}
-          className="nib-tap -m-1 flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-faint hover:text-muted active:cursor-grabbing"
+          className="nib-tap -m-1 flex size-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted hover:text-ink active:cursor-grabbing"
         >
           <Grip />
         </button>
@@ -236,7 +236,7 @@ function Card({ item, number, held, first, last, onGrab, onNudge, onMove, onOpen
             {title}, move later
           </button>
         )}
-        <span className="flex-1 text-[11px] text-faint tabular-nums">{number}</span>
+        <span className="flex-1 text-[11px] text-muted tabular-nums">{number}</span>
         <StatusChip item={item} onStatus={onStatus} />
       </div>
       <button onClick={onOpen} className="mt-1.5 line-clamp-2 cursor-pointer text-left text-[13px] leading-[1.3] font-medium hover:underline">
@@ -313,7 +313,7 @@ export function Summary({ item, lines, onSummary }: { item: Item; lines: 1 | 3; 
     />
   ) : (
     <button onClick={write} aria-label={item.summary ? `Change the summary of ${title}: ${item.summary}` : `Add a summary of ${title}`} className="block w-full min-w-0 cursor-text text-left text-[11.5px] leading-[1.4]">
-      {item.summary ? <span className={`block text-muted ${lines === 1 ? 'truncate' : 'line-clamp-3'}`}>{item.summary}</span> : <span className="text-faint">Add a summary</span>}
+      {item.summary ? <span className={`block text-muted ${lines === 1 ? 'truncate' : 'line-clamp-3'}`}>{item.summary}</span> : <span className="text-muted">Add a summary</span>}
     </button>
   )
 }

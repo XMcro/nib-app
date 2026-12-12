@@ -127,19 +127,6 @@ describe('ahead: the week’s invitations', () => {
     expect(LINES.find((line) => line.id === later.invitation.id)!.prompt).toBe('away')
   })
 
-  it('counts no days with sync on: this device knows only its own, and the writer may have written on another', () => {
-    const known = { now: at('2026-11-23', '10:00'), calendar: { '2026-11-15': 600 }, streak: { last: '2026-11-22', count: 5 }, goal: 500, locked: false }
-    const prompts = (week: ReturnType<typeof ahead>) => week.map((one) => LINES.find((line) => line.id === one.invitation.id)!.prompt)
-    expect(prompts(ahead(known))).toContain('streak')
-    expect(prompts(ahead({ ...known, streak: { last: '', count: 0 }, goal: 0 }))).toContain('away')
-    tellInvitations({ documents: [], plus: false, inkwell: false, wrote: false, synced: true })
-    for (const week of [ahead(known), ahead({ ...known, streak: { last: '', count: 0 }, goal: 0 })]) {
-      expect(prompts(week)).not.toContain('streak')
-      expect(prompts(week)).not.toContain('away')
-      expect(week).toHaveLength(7)
-    }
-  })
-
   it('never has the same line two days running, and starts from the one set for yesterday', () => {
     const known = { now: at('2026-11-23', '10:00'), calendar: {}, streak: { last: '', count: 0 }, goal: 500, locked: false }
     const week = ahead(known)

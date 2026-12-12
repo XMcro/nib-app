@@ -33,7 +33,7 @@ function WithGear(props: ComponentProps<typeof Settings>) {
 const SYNC_OFF: Sync = { status: { state: 'off' }, code: null, known: true, create: async () => '', join: async () => {}, turnOff: async () => {}, wipe: async () => {}, changeCode: async () => '', signing: async () => null, requireSigned: async () => {}, filesRoom: async () => null, manual: false, setManual: () => {}, syncNow: () => {}, refetch: async () => {}, inboxAddress: async () => undefined, newInboxAddress: async () => ({ address: '', clipper: '' }), endInbox: async () => {} }
 const OFF: LockStatus = { enabled: false, after: 0, available: true, biometry: 'faceID', device: 'iPhone' }
 
-async function open() {
+async function open(more: Partial<ComponentProps<typeof Settings>> = {}) {
   render(
     <WithGear
       theme="system"
@@ -51,6 +51,7 @@ async function open() {
       onBackup={vi.fn()}
       onRestore={vi.fn()}
       onPlusChange={vi.fn()}
+      {...more}
     />,
   )
   await userEvent.click(screen.getByLabelText('Settings'))
@@ -65,6 +66,15 @@ beforeEach(() => {
 })
 
 describe('Lock Nib', () => {
+  // "Locked" is also what a locked note says, which is the vault's and Plus's: the tile says it's Lock Nib (the audit of 2026-11-29).
+  it('is named on Privacy’s tile, on or off, not "Locked"', async () => {
+    lock.status.mockResolvedValue({ ...OFF, enabled: true })
+    render(<WithGear theme="system" canExportCurrent subscription={{ active: false }} plus={false} sync={SYNC_OFF} onThemeChange={vi.fn()} onExport={vi.fn()} onExportCurrent={vi.fn()} onExportCurrentAs={vi.fn()} goal={0} onGoalChange={vi.fn()} onImport={vi.fn()} onBackup={vi.fn()} onRestore={vi.fn()} onPlusChange={vi.fn()} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    const tile = await screen.findByRole('button', { name: 'Privacy, Lock Nib on' })
+    expect(tile.textContent).toContain('Lock Nib, privacy mode, usage counts')
+  })
+
   it('is off to begin with, and says what unlocks it', async () => {
     const toggle = await open()
     expect(toggle.getAttribute('aria-checked')).toBe('false')
@@ -150,5 +160,20 @@ describe('Privacy mode', () => {
   it('isn’t offered where the app says nothing of it', async () => {
     await open()
     expect(screen.queryByRole('switch', { name: 'Privacy mode' })).toBeNull()
+  })
+})
+
+describe('the reminder before a voice note', () => {
+  it('is there to read again, where this device can make voice notes', async () => {
+    await open({ voiceNotes: true })
+    const group = screen.getByRole('heading', { name: 'Voice notes' }).closest('section')!
+    expect(group.textContent).toContain('Before you record')
+    expect(group.textContent).toContain('Let everyone know you’re recording. Some places require everyone’s permission.')
+    expect(group.textContent).toContain('It’s turned into text on this device: nothing is sent anywhere to do it.')
+  })
+
+  it('isn’t, where it can’t', async () => {
+    await open()
+    expect(screen.queryByRole('heading', { name: 'Voice notes' })).toBeNull()
   })
 })

@@ -1,8 +1,8 @@
 {
   "name": "nib",
   "private": true,
-  "version": "1.10.16",
-  "deployFrom": "release-1.10.16",
+  "version": "1.10.17",
+  "deployFrom": "main",
   "type": "module",
   "scripts": {
     "dev": "vite",

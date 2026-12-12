@@ -122,7 +122,7 @@ export function Customize({
           chosen={look.toolbar}
           onChange={(toolbar) => setLook({ toolbar })}
         />
-        <p className="mt-1 text-[13px] leading-[1.5] text-faint">The rest are under its ••• button.</p>
+        <p className="mt-1 text-[13px] leading-[1.5] text-muted">The rest are under its ••• button.</p>
         {touchApp && (
           <Tools
             title="Above the keyboard"
@@ -295,7 +295,7 @@ export function Customize({
       >
         <span className="flex-1 text-[14px] font-medium">Toolbar buttons</span>
         {!plus && <Lock />}
-        <span className="text-[16px] text-faint">›</span>
+        <span aria-hidden className="text-[16px] text-faint">›</span>
       </button>
       </>
       )}
@@ -303,7 +303,7 @@ export function Customize({
       {looks && (
       <>
       <Section title="Accent" locked={!plus}>
-        <div role="radiogroup" aria-label="Accent" className="mt-1.5 flex flex-wrap gap-2">
+        <div role="radiogroup" aria-label="Accent" className="mt-1.5 flex flex-wrap gap-2 pointer-coarse:gap-5">
           <Swatch label="The theme’s own" checked={look.accent === 'theme'} onClick={() => plusOnly({ accent: 'theme' })} />
           {(Object.keys(ACCENTS) as Accent[]).map((accent) => (
             <Swatch
@@ -318,7 +318,7 @@ export function Customize({
       </Section>
 
       <Section title="Highlight" locked={!plus}>
-        <div role="radiogroup" aria-label="Highlight" className="mt-1.5 flex flex-wrap gap-2">
+        <div role="radiogroup" aria-label="Highlight" className="mt-1.5 flex flex-wrap gap-2 pointer-coarse:gap-5">
           <Swatch label="The theme’s own" checked={look.highlight === 'theme'} onClick={() => plusOnly({ highlight: 'theme' })} />
           {(Object.keys(HIGHLIGHTS) as Highlight[]).map((highlight) => (
             <Swatch
@@ -355,7 +355,7 @@ export function Customize({
       >
         <span className="flex-1 text-[14px] font-medium">Saved looks</span>
         {!plus && <Lock />}
-        <span className="text-[16px] text-faint">›</span>
+        <span aria-hidden className="text-[16px] text-faint">›</span>
       </button>
 
       <button
@@ -535,9 +535,10 @@ function AppIcon({ plus, onOpenBilling }: { plus: boolean; onOpenBilling: () => 
               .then(() => setCurrent(icon.name))
               .catch((error: unknown) => console.warn('Nib: could not change the icon', error))
           }}
-          className={`size-10 shrink-0 cursor-pointer overflow-hidden rounded-[9px] ${current === icon.name ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
+          // Its corners on the picture, not clipped by the button, which would clip .nib-tap's 44 points as well (the audit of 2026-11-29).
+          className={`nib-tap size-10 shrink-0 cursor-pointer rounded-[9px] ${current === icon.name ? 'outline-2 outline-offset-2 outline-ink' : ''}`}
         >
-          <img src={icon.src} alt="" className="size-full" />
+          <img src={icon.src} alt="" className="size-full rounded-[9px]" />
         </button>
       ))}
     </div>
@@ -561,7 +562,7 @@ function SavedLooks({ theme, onUse }: { theme: Theme; onUse: (saved: SavedLook) 
         {saved.map((entry) => (
           <li key={entry.name} className="flex items-center gap-2 py-1 text-[14px] pointer-coarse:py-2">
             <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-            <span className="shrink-0 text-[12.5px] text-faint">{isTheme(entry.theme) ? themeLabel(entry.theme) : ''}</span>
+            <span className="shrink-0 text-[12.5px] text-muted">{isTheme(entry.theme) ? themeLabel(entry.theme) : ''}</span>
             {entry.theme === theme && JSON.stringify(entry.look) === JSON.stringify(chosen) ? (
               <span className="text-[13px] text-muted">In use</span>
             ) : (
@@ -589,13 +590,13 @@ function SavedLooks({ theme, onUse }: { theme: Theme; onUse: (saved: SavedLook) 
           aria-label="Name this look"
           placeholder="Name this look"
           maxLength={40}
-          className="min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1.5 py-0.5 text-[13.5px] outline-none placeholder:text-faint pointer-coarse:py-1.5 pointer-coarse:text-[16px]"
+          className="min-w-0 flex-1 rounded-[4px] border border-line bg-transparent px-1.5 py-0.5 text-[13.5px] outline-none placeholder:text-muted pointer-coarse:py-1.5 pointer-coarse:text-[16px]"
         />
         <button type="submit" disabled={!name.trim() || full} className="nib-tap cursor-pointer text-[13px] font-medium text-ink disabled:cursor-default disabled:text-faint">
           {replacing ? 'Replace' : 'Save'}
         </button>
       </form>
-      {full && <p className="mt-1 text-[13px] leading-[1.5] text-faint">Eight is the most. Delete one to save another.</p>}
+      {full && <p className="mt-1 text-[13px] leading-[1.5] text-muted">Eight is the most. Delete one to save another.</p>}
     </>
   )
 }
@@ -606,7 +607,7 @@ function Header({ title, back, onBack }: { title: string; back: string; onBack: 
       <button onClick={onBack} className="nib-tap cursor-pointer text-[13px] text-muted hover:text-ink">
         ← {back}
       </button>
-      <span className="text-[13px] text-faint">{title}</span>
+      <span className="text-[13px] text-muted">{title}</span>
     </div>
   )
 }
@@ -656,7 +657,7 @@ function Choice<T extends string>({
             aria-label={shown ? name : undefined}
             onClick={() => onChange(option)}
             style={style}
-            className={`flex-1 cursor-pointer rounded-[7px] py-1.5 text-[13.5px] leading-[1.4] transition-colors pointer-coarse:py-2 ${
+            className={`nib-tap flex-1 cursor-pointer rounded-[7px] py-1.5 text-[13.5px] leading-[1.4] transition-colors pointer-coarse:py-2 ${
               option === value ? 'bg-item-active font-medium text-ink' : 'text-muted hover:text-ink'
             }`}
           >

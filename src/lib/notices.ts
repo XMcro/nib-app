@@ -2,6 +2,9 @@ import { useCallback, useState } from 'react'
 
 /** What Nib says in more than one place, written once. */
 export const CANT_SAVE = 'Can’t save to this device'
+/** Over the text, where the unsaved words are: what to do about it. A later save that works takes it away (useOpenDocument). */
+export const CANT_SAVE_OPEN = `${CANT_SAVE}. Keep Nib open: it tries again as you type.`
+export const CANT_OPEN = 'Nib couldn’t open that. Try again.'
 export const CANT_REACH = 'Couldn’t reach Nib. Check your connection and try again.'
 export const COPY_KEPT = 'A locked note was edited on two devices. The other edit is kept as a separate locked note.'
 export const NOTE_IN_TRASH = 'That note is in the trash.'

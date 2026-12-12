@@ -51,7 +51,7 @@ main {
 }
 
 .meta {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -417,7 +417,7 @@ button.quiet {
 }
 
 .noteform .hint {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
   margin: 0;
 }
@@ -444,7 +444,7 @@ button.quiet {
 }
 
 .unlock .hint {
-  color: var(--faint);
+  color: var(--muted);
   font-size: 12px;
   min-height: 1.2em;
 }

@@ -14,7 +14,7 @@ export function LinkedFrom({ id, items, onOpen }: { id: string; items: Item[]; o
   const shown = all ? from : from.slice(0, SHOWN)
   return (
     <section aria-label="Linked from" className="mt-16 border-t border-line pt-3">
-      <h2 className="mb-1 text-[11px] text-faint">Linked from</h2>
+      <h2 className="mb-1 text-[11px] text-muted">Linked from</h2>
       <ul>
         {shown.map((item) => (
           <li key={item.id}>
@@ -28,7 +28,7 @@ export function LinkedFrom({ id, items, onOpen }: { id: string; items: Item[]; o
         ))}
       </ul>
       {!all && from.length > SHOWN && (
-        <button onClick={() => setAll(true)} className="nib-tap mt-1 cursor-pointer text-[11px] text-faint hover:text-ink">
+        <button onClick={() => setAll(true)} className="nib-tap mt-1 cursor-pointer text-[11px] text-muted hover:text-ink">
           {from.length - SHOWN} more
         </button>
       )}

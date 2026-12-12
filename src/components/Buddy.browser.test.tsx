@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '../index.css'
 import { cheer, hush } from '../lib/cheers'
@@ -128,5 +128,29 @@ describe('the writing buddy’s face', () => {
     expect(face().dataset.mood).toBeUndefined()
     act(() => cheer({ kind: 'milestone', words: 5_000 }, Date.now()))
     await vi.waitFor(() => expect(face().dataset.mood).toBe('perk'), { timeout: 2500 })
+  })
+})
+
+// The audit of 2026-11-29 (20), decided 30 November: on a phone the writing starts 32 in (App's px-8), and the face
+// was drawn from 23.6 to 48.4, over the words as they scrolled under it. An iPad's and a Mac's corner is as it was.
+describe('the writing buddy’s corner on a phone', () => {
+  const at = () => ({ button: screen.getByRole('button', { name: 'Inkwell' }).getBoundingClientRect(), face: document.querySelector('svg.nib-buddy')!.getBoundingClientRect() })
+
+  it.each([320, 375, 390, 430])('has its face in the margin at %i wide, and all of its button on the screen', async (width) => {
+    await page.viewport(width, 800)
+    render(<BuddyCorner onOpen={vi.fn()} />)
+    const { button, face } = at()
+    expect(face.right).toBeLessThanOrEqual(32)
+    expect(face.left).toBeGreaterThan(0)
+    expect(button.left).toBeGreaterThanOrEqual(0)
+    expect(button.width).toBeGreaterThanOrEqual(44)
+  })
+
+  it('is where it was on an iPad', async () => {
+    await page.viewport(820, 1180)
+    render(<BuddyCorner onOpen={vi.fn()} />)
+    const { button, face } = at()
+    expect(button.left).toBe(12)
+    expect(Math.round(face.left + face.width / 2)).toBe(36)
   })
 })

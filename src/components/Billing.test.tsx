@@ -53,10 +53,23 @@ describe('Billing in the app', () => {
   it('offers the free trial plainly when Apple says this account can have it', async () => {
     store.products.mockResolvedValue({ products: [{ ...MONTHLY, trialDays: 14 }, { ...YEARLY, trialDays: 14 }] })
     setup()
-    expect(await screen.findByText('Free for 14 days, then pick a plan.')).toBeTruthy()
+    // Yearly is chosen already, and renews by itself: the line says so, not that a plan is picked after (the audit of 2026-11-29).
+    expect(await screen.findByText('Free for 14 days, then the plan you pick.')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try it free for 14 days' })).toBeTruthy()
     expect(screen.getByText(/Free for 14 days, then \$29\.99 a year/)).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeTruthy()
+  })
+
+  it('says what a failed purchase cost: nothing, unless the App Store charged, and then to try Restore', async () => {
+    store.purchase.mockRejectedValue(new Error('network'))
+    setup()
+    await userEvent.click(await screen.findByRole('button', { name: 'Get Nib Plus' }))
+    expect((await screen.findByRole('status')).textContent).toBe('The purchase didn’t go through. If you were charged, try Restore purchases.')
+  })
+
+  it('links the privacy policy on Nib’s own site', async () => {
+    setup()
+    expect(screen.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')).toBe('https://nibprivacy.com/privacy/')
   })
 
   it('buys the chosen plan and turns Plus on', async () => {
@@ -146,7 +159,7 @@ describe('Billing in the app', () => {
       'On every device, Sync, encrypted backup and a vault',
       'Your book, Compile it, plan it, print it',
       'Sharing and publishing, Word, PDF, your blog, shared drafts',
-      'Writing and revising, Side by side, history, read aloud',
+      'Writing and revising, Side by side, comparing versions, read aloud',
       'Your writing days, Sounds, sprints, widgets',
       'Your look, 14 themes, 12 styles, app icons',
     ])

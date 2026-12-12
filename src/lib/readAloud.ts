@@ -3,12 +3,14 @@ import type { Node as PMNode } from '@tiptap/pm/model'
 import type { JSONContent } from '@tiptap/react'
 import { docOf } from '../editor/bookFind'
 import { nativeApp } from './platform'
+import { chosenVoice, languageOf, pickVoice, SAMPLES, type NibVoice } from './voices'
 
 /**
- * Read aloud: the writing read back in the system's voice, a sentence at a
- * time, on the device. It's the web view's own speech (speechSynthesis) where
- * it has it, and the app's on the Mac, where it doesn't: either way the voice
- * chosen in the device's settings for spoken content.
+ * Read aloud: the writing read back a sentence at a time, on the device. In
+ * the app, on iPhone, iPad and Mac alike, it's the app's voice
+ * (ios/App/App/NibSpeechPlugin): the one chosen in Settings, or the best
+ * installed for the language of the text (lib/voices). On the web, the
+ * browser's own speech (speechSynthesis), in its voice.
  *
  * And with Nib Plus, in the app, the same voice saved as audio instead
  * (`record`): a document, or a whole book, to proofread by ear away from the
@@ -69,7 +71,8 @@ export function toRead(doc: PMNode, selection: { from: number; to: number; empty
 
 /** How a sentence's speaking ended: read to its end, cut short (paused, stopped), or the voice failed. */
 type Spoken = 'end' | 'cut' | 'failed'
-type Voice = { speak(text: string, rate: number, then: (how: Spoken) => void): void; cancel(): void }
+/** Speaks a sentence, in `voice` where it can be asked for (the app's): the system's own without one. */
+type Voice = { speak(text: string, rate: number, then: (how: Spoken) => void, voice?: string): void; cancel(): void }
 
 // Held while it's spoken, or the browser can collect it before it has finished.
 const speaking = new Set<SpeechSynthesisUtterance>()
@@ -92,17 +95,27 @@ const webVoice: Voice = {
 }
 
 const nibSpeech = registerPlugin<{
-  speak(options: { text: string; rate: number }): Promise<{ finished: boolean }>
+  speak(options: { text: string; rate: number; voice?: string }): Promise<{ finished: boolean }>
   stop(): Promise<void>
   /** `pieces` as an .m4a named `name` in Caches/exports (lib/exportFile), telling `recording` how far it has got. Answers its place. */
-  record(options: { name: string; pieces: Piece[]; rate: number }): Promise<{ path: string }>
+  record(options: { name: string; pieces: Piece[]; rate: number; voice?: string }): Promise<{ path: string }>
+  /** The voices installed on this device (lib/voices), novelty ones left out. */
+  voices(): Promise<{ voices: NibVoice[] }>
+  /** The language `text` is in, as "en", worked out on the device; none when it can't be told. */
+  language(options: { text: string }): Promise<{ language?: string }>
+  /** On the Mac, System Settings at Read & Speak, where voices are downloaded. Elsewhere it can't, and rejects. */
+  openVoices(): Promise<void>
+  /** Whether Nib may read in a Personal Voice; with `ask`, the system asks the writer (once). */
+  personalVoice(options: { ask: boolean }): Promise<{ status: PersonalVoiceStatus }>
   stopRecording(): Promise<void>
   addListener(event: 'recording', listener: (progress: { done: number; of: number }) => void): Promise<PluginListenerHandle>
 }>('NibSpeech')
-// The Mac's web view has no speech of its own: the app's (ios/App/App/NibSpeechPlugin).
+// The app's (ios/App/App/NibSpeechPlugin): the Mac's web view has no speech of
+// its own, and an iPhone's or iPad's can't be asked for a voice's quality, nor
+// read in a Personal Voice.
 const appVoice: Voice = {
-  speak(text, rate, then) {
-    nibSpeech.speak({ text, rate }).then(
+  speak(text, rate, then, voice) {
+    nibSpeech.speak({ text, rate, ...(voice ? { voice } : {}) }).then(
       ({ finished }) => then(finished ? 'end' : 'cut'),
       () => then('failed'),
     )
@@ -110,7 +123,68 @@ const appVoice: Voice = {
   cancel: () => void nibSpeech.stop().catch(() => {}),
 }
 
-const voice = (): Voice | null => (typeof speechSynthesis !== 'undefined' ? webVoice : nativeApp ? appVoice : null)
+const voice = (): Voice | null => (nativeApp ? appVoice : typeof speechSynthesis !== 'undefined' ? webVoice : null)
+
+/**
+ * The app's voice for `text`: the one chosen, or the best installed for its
+ * language (lib/voices). None on the web, or when the app can't say: the
+ * system's own reads then.
+ */
+async function voiceFor(text: string): Promise<string | undefined> {
+  if (!nativeApp) return undefined
+  try {
+    const [{ voices }, { language }] = await Promise.all([nibSpeech.voices(), nibSpeech.language({ text: text.slice(0, 2000) })])
+    return pickVoice(voices, language, { chosen: chosenVoice(), device: navigator.language })
+  } catch {
+    return undefined
+  }
+}
+
+/** The voices installed on this device, for Settings to choose from (lib/voices). None on the web. */
+export async function installedVoices(): Promise<NibVoice[]> {
+  if (!nativeApp) return []
+  try {
+    return (await nibSpeech.voices()).voices
+  } catch {
+    return []
+  }
+}
+
+/** A line read in `voice`, at Read aloud's speed, cutting short any sample still being read. */
+export function sampleVoice(voice: NibVoice) {
+  void nibSpeech
+    .stop()
+    .then(() => nibSpeech.speak({ text: SAMPLES[languageOf(voice.language)] ?? voice.name, rate: savedRate(), voice: voice.id }))
+    .catch(() => {})
+}
+
+/** Whether Nib may read in the writer's Personal Voice: not asked yet, refused, allowed, or not on this device. */
+export type PersonalVoiceStatus = 'notDetermined' | 'denied' | 'authorized' | 'unsupported'
+
+/** Where Nib stands with the Personal Voice, asking nothing. */
+export async function personalVoiceStatus(): Promise<PersonalVoiceStatus> {
+  if (!nativeApp) return 'unsupported'
+  try {
+    return (await nibSpeech.personalVoice({ ask: false })).status
+  } catch {
+    return 'unsupported'
+  }
+}
+
+/** The system's prompt to let Nib read in the Personal Voice, shown once: only when the writer chooses it. */
+export async function askPersonalVoice(): Promise<PersonalVoiceStatus> {
+  try {
+    return (await nibSpeech.personalVoice({ ask: true })).status
+  } catch {
+    return 'unsupported'
+  }
+}
+
+/** On the Mac, System Settings where better voices are downloaded (components/VoicesPanel). */
+export const openVoiceSettings = () => void nibSpeech.openVoices().catch(() => {})
+
+/** The reading begun last: one begun before it, still finding its voice, says nothing. */
+let latest: object | null = null
 
 /** Whether this device can read aloud. */
 export const canReadAloud = voice() !== null
@@ -154,6 +228,16 @@ export function readAloud(
   let stopped = false
   // The sentence now being spoken: what a cut-short one reports afterwards doesn't count.
   let current: object | null = null
+  const reading = {}
+  latest = reading
+  // The voice, found once for the whole reading, in the language of what's read.
+  let found: string | undefined
+  let finding: Promise<void> | null = nativeApp
+    ? voiceFor(sentences.map((sentence) => sentence.text).join(' ')).then((id) => {
+        found = id
+        finding = null
+      })
+    : null
 
   function end(finished: boolean) {
     stopped = true
@@ -166,15 +250,25 @@ export function readAloud(
     const turn = {}
     current = turn
     onSentence(index)
-    speech.speak(sentences[index].text, rate, (how) => {
-      if (current !== turn || how === 'cut') return
-      if (how === 'failed') {
-        speech.cancel()
-        return end(false)
-      }
-      index += 1
-      speak()
-    })
+    if (finding) return void finding.then(() => current === turn && latest === reading && say(turn))
+    say(turn)
+  }
+
+  function say(turn: object) {
+    speech.speak(
+      sentences[index].text,
+      rate,
+      (how) => {
+        if (current !== turn || how === 'cut') return
+        if (how === 'failed') {
+          speech.cancel()
+          return end(false)
+        }
+        index += 1
+        speak()
+      },
+      found,
+    )
   }
 
   speech.cancel()
@@ -245,7 +339,10 @@ export const AUDIO_PLUS = 'Saving your writing as audio, to listen to away from 
 export async function record(name: string, pieces: Piece[], onProgress?: (done: number) => void): Promise<string> {
   const listening = onProgress ? await nibSpeech.addListener('recording', ({ done, of }) => onProgress(of > 0 ? done / of : 0)) : null
   try {
-    const { path } = await nibSpeech.record({ name, pieces, rate: savedRate() })
+    // In Read aloud's voice for what it says.
+    const said = pieces.flatMap((piece) => ('say' in piece ? [piece.say] : [])).join(' ')
+    const chosen = await voiceFor(said)
+    const { path } = await nibSpeech.record({ name, pieces, rate: savedRate(), ...(chosen ? { voice: chosen } : {}) })
     return path
   } catch (error) {
     const code = (error as { code?: unknown }).code

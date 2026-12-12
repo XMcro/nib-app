@@ -215,13 +215,14 @@ describe('the free folders and categories', () => {
   })
   afterEach(() => removeFolder('Fourth'))
 
+  // Said true beside a dozen imported folders, which imports keep: "3 folders is the most" wasn't (the audit of 2026-11-29).
   it('asks for Plus, saying why, when a fourth folder is made without it', async () => {
     await act(async () => void render(<App />))
     await manage()
     expect(screen.getAllByText('3 free · Plus for more')).toHaveLength(2)
     await userEvent.fill(screen.getByRole('textbox', { name: 'New folder' }), 'Fourth')
     await userEvent.click(screen.getAllByRole('button', { name: 'Add' })[0])
-    expect(await screen.findByText('3 folders is the most without Nib Plus. With it, make as many as you like.')).toBeTruthy()
+    expect(await screen.findByText('A folder past the first 3 is part of Nib Plus. With it, make as many as you like.')).toBeTruthy()
     expect(await screen.findByRole('radio', { name: /Yearly/ })).toBeTruthy()
     expect(screen.queryByText('Fourth')).toBeNull()
   })
@@ -229,7 +230,7 @@ describe('the free folders and categories', () => {
   it('asks for Plus from the library’s "+ New folder" too, before a name is typed', async () => {
     await act(async () => void render(<App />))
     await userEvent.click(await screen.findByRole('button', { name: '+ New folder' }))
-    expect(await screen.findByText('3 folders is the most without Nib Plus. With it, make as many as you like.')).toBeTruthy()
+    expect(await screen.findByText('A folder past the first 3 is part of Nib Plus. With it, make as many as you like.')).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'New folder' })).toBeNull()
   })
 
@@ -242,7 +243,7 @@ describe('the free folders and categories', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Categories…/ }))
     await userEvent.fill(await screen.findByRole('textbox', { name: 'New category' }), 'Fourth')
     await userEvent.click(screen.getAllByRole('button', { name: 'Add' })[1])
-    expect(await screen.findByText('3 categories is the most without Nib Plus. With it, make as many as you like.')).toBeTruthy()
+    expect(await screen.findByText('A category past the first 3 is part of Nib Plus. With it, make as many as you like.')).toBeTruthy()
     expect(screen.queryByRole('dialog', { name: 'Folder and categories' })).toBeNull()
   })
 

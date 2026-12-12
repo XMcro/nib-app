@@ -77,7 +77,7 @@ describe('ReminderDialog', () => {
     expect(screen.queryByText(/Not on this one/)).toBeNull()
     cleanup()
     open({ current: Date.now() + 3_600_000, silentHere: true })
-    expect(screen.getByText('Not on this one: notifications are off for Nib here. Turn them on in Settings, under Notifications.')).toBeTruthy()
+    expect(screen.getByText('Not on this one: notifications are off for Nib here. Turn them on in Settings → Notifications → Nib.')).toBeTruthy()
   })
 
 

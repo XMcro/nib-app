@@ -6,7 +6,8 @@ import type { JSONContent } from '@tiptap/react'
 import { db, type Item } from '../db/db'
 import * as items from '../db/items'
 import { asGoal, describeGoal, perDay } from './documentGoal'
-import { readCalendar, recordDay, streakAfter, useDailyGoal } from './goal'
+import { readCalendar, recordDay, streakAfter, streakRecord, useDailyGoal } from './goal'
+import { STAMPS_SYNCED, WORDS_KEPT } from './collection'
 import { cardToOffer, rememberCardOffered } from './yearCard'
 import { KEEP_DAYS, readFolders, readHours } from './writingStats'
 import { useSprint } from './sprint'
@@ -162,6 +163,27 @@ describe('streakAfter', () => {
     expect(streakAfter(500, 500, MONDAY + 3 * DAY)).toBe(1)
   })
 
+  // Every device's words (lib/dayWords calendarEverywhere): a day met on the Mac is met here too, though this device never saw it.
+  it('carries the run through days met on other devices', () => {
+    expect(streakAfter(500, 500, MONDAY)).toBe(1)
+    const tuesday = { [localDay(MONDAY + DAY)]: 600 }
+    expect(streakAfter(0, 500, MONDAY + 2 * DAY, tuesday)).toBe(2) // Wednesday, not written yet
+    expect(streakRecord()).toEqual({ last: localDay(MONDAY + DAY), count: 2 })
+    expect(streakAfter(500, 500, MONDAY + 2 * DAY, tuesday)).toBe(3)
+    expect(streakRecord()).toEqual({ last: localDay(MONDAY + 2 * DAY), count: 3 })
+  })
+
+  it('takes in the days before a run begun here, met on another device and come since', () => {
+    expect(streakAfter(500, 500, MONDAY)).toBe(1)
+    expect(streakAfter(500, 500, MONDAY, { [localDay(MONDAY - DAY)]: 500, [localDay(MONDAY - 2 * DAY)]: 800, [localDay(MONDAY - 3 * DAY)]: 100 })).toBe(3)
+  })
+
+  it('keeps the days a run was met by, at the goal they were met at', () => {
+    streakAfter(300, 300, MONDAY)
+    expect(streakAfter(300, 300, MONDAY + DAY)).toBe(2)
+    expect(streakAfter(500, 500, MONDAY + 2 * DAY, { [localDay(MONDAY)]: 300, [localDay(MONDAY + DAY)]: 300 })).toBe(3)
+  })
+
   it('uses the writer’s own calendar day', () => {
     expect(localDay(new Date(2026, 8, 21, 23, 59).getTime())).toBe('2026-09-21')
     expect(localDay(new Date(2026, 8, 22, 0, 1).getTime())).toBe('2026-09-22')
@@ -178,6 +200,24 @@ describe('useDailyGoal', () => {
     expect(result.current[0]!.written).toBe(0) // first seen with its words already in
     act(() => startedHere('new'))
     expect(result.current[0]!.written).toBe(12)
+  })
+
+  it('counts today’s words on every device towards the goal, and its run, as they come; and this one’s own for its coins', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T12:00:00') })
+    onTestFinished(() => void vi.useRealTimers())
+    localStorage.setItem('nib-goal', '500')
+    const page = doc('a', 100, LAST_WEEK)
+    const { result, rerender } = renderHook(({ pages }) => useDailyGoal([], pages, true), { initialProps: { pages: [page] } })
+    rerender({ pages: [{ ...page, body: words(300) }] })
+    expect(result.current[0]).toEqual({ goal: 500, written: 200, streak: 0 })
+    // The iPad's, yesterday's and today's, come by iCloud or sync (lib/collection's day words).
+    act(() => {
+      localStorage.setItem('nib-day-words', JSON.stringify({ ipadipadipad0001: { '2026-11-03': 600, '2026-11-04': 300 } }))
+      window.dispatchEvent(new Event(STAMPS_SYNCED))
+    })
+    expect(result.current[0]).toEqual({ goal: 500, written: 500, streak: 2 })
+    expect(result.current[3]).toBe(200)
+    expect(result.current[4]).toBe(500)
   })
 
   it('shows nothing without Plus, or with no goal set', () => {
@@ -241,6 +281,11 @@ describe('the writing calendar', () => {
     const { rerender } = renderHook(({ pages }) => useDailyGoal([], pages, false), { initialProps: { pages: [page] } })
     rerender({ pages: [{ ...page, body: words(160) }] })
     expect(readCalendar()).toEqual({})
+  })
+
+  // Every device's words are kept as long (lib/collection), for every device's calendar, stats and year's card.
+  it('is kept as long as every device’s words are', () => {
+    expect(WORDS_KEPT).toBe(KEEP_DAYS)
   })
 
   // Kept past a year (lib/writingStats KEEP_DAYS) for the year's stats; the calendar shows 26 weeks of it.
@@ -316,6 +361,12 @@ describe('the year’s card, offered unasked', () => {
     expect(cardToOffer(december)).toBe(false)
     recordDay(300, new Date(2027, 1, 2, 12).getTime())
     expect(cardToOffer(new Date(2027, 11, 3, 12).getTime())).toBe(true)
+  })
+
+  it('is offered for words this year on another device', () => {
+    localStorage.clear()
+    localStorage.setItem('nib-day-words', JSON.stringify({ macmacmacmac0002: { '2026-10-02': 300 } }))
+    expect(cardToOffer(december)).toBe(true)
   })
 
   it('isn’t offered for words only from the year before', () => {

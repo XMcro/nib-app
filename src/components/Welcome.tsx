@@ -127,7 +127,8 @@ export function Welcome({
       points: [
         {
           title: 'A Christmas calendar',
-          line: 'In December, each day’s pack opens a door.',
+          // Each December (lib/rewards), and true when read in January too (the audit of 2026-11-29).
+          line: 'Every December, each day’s pack opens a door.',
           icon: <path d="M4 7h16v13H4zM4 11h16M9 7v13M15 7v13M8 4v3M16 4v3" />,
         },
         {
@@ -140,7 +141,8 @@ export function Welcome({
     },
     {
       title: 'Yours alone',
-      line: `Your writing stays on ${macApp ? 'this Mac' : 'this device'}. It leaves only if you share a draft or turn on sync.`,
+      // Every way it can leave, as Settings says them: it named two, and no writing group (the audit of 2026-11-29).
+      line: `Your writing stays on ${macApp ? 'this Mac' : 'this device'}. It leaves only if you share a draft, turn on sync, post it to a writing group, send it to your blog or back it up to a folder elsewhere.`,
       points: [
         {
           title: 'Locked when you like',
@@ -154,7 +156,8 @@ export function Welcome({
         },
         {
           title: 'Free to take with you',
-          line: 'Export everything as Markdown, free, always.',
+          // Not "everything": a locked note stays out of an export till its lock is taken off (fileActions `exportAll`; the audit of 2026-11-29).
+          line: 'Export your writing as Markdown, free, always.',
           icon: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
         },
       ],
@@ -162,7 +165,7 @@ export function Welcome({
     },
   ]
 
-  const quiet = 'nib-tap flex h-9 cursor-pointer items-center px-2.5 text-[13px] whitespace-nowrap text-muted hover:text-ink max-lg:h-11 phone:text-[13.5px]'
+  const quiet = 'nib-tap flex min-h-9 cursor-pointer items-center px-2.5 text-center text-[13px] text-muted hover:text-ink max-lg:min-h-11 phone:text-[13.5px]'
 
   return (
     <Sheet
@@ -189,14 +192,21 @@ export function Welcome({
             aria-label={`${i + 1} of ${PAGES}`}
             aria-hidden={i !== current}
             data-page={i}
-            className="flex w-full shrink-0 snap-start snap-always phone:flex-col phone:overflow-y-auto"
+            className="flex w-full shrink-0 snap-start snap-always phone:overflow-y-auto [@media(max-width:639px)_and_(min-height:501px)]:flex-col"
           >
             {/* Drawn afresh the first time the page is shown, so its picture plays then. */}
             <div key={shown.includes(i) ? 'shown' : 'waiting'} className={`contents ${shown.includes(i) ? '' : '[&>*]:invisible'}`}>
-              <div className="flex min-h-[290px] w-[330px] shrink-0 items-center justify-center bg-plus-wash phone:mt-4 phone:min-h-[260px] phone:w-full phone:bg-transparent">
+              {/* On a phone the picture stands over the words; on its side, beside them, as on a wider screen. On a screen
+                  as short as a phone's on its side, or the first iPhone SE's, a smaller picture: over them, it left
+                  room only for the title, and on its side for none of it, with nothing to say the page scrolled (the
+                  audit of 2026-11-29). */}
+              <div className="flex min-h-[290px] w-[330px] shrink-0 items-center justify-center bg-plus-wash [-webkit-text-size-adjust:100%] phone:mt-4 phone:min-h-[260px] phone:bg-transparent phone:[@media(max-height:600px)]:[zoom:0.75] [@media(max-width:639px)_and_(min-height:501px)]:w-full">
                 {page.art}
               </div>
-              <div className="flex min-w-0 flex-1 flex-col px-11 pt-11 pb-2 phone:px-7 phone:pt-3">
+              {/* Upright on a screen as short as the first iPhone SE's, less room over the words and between them and the
+                  points: page 3's line, every way the writing leaves, took the room the smaller picture gave, and only a
+                  sliver of its first point showed, saying nothing of more below (the close of the audit of 2026-11-29). */}
+              <div className="flex min-w-0 flex-1 flex-col px-11 pt-11 pb-2 phone:px-7 phone:pt-3 [@media(max-width:639px)_and_(min-height:501px)_and_(max-height:600px)]:pt-1">
                 {i === 0 ? (
                   <h1 id="nib-welcome-title" className="nib-hello text-[30px] leading-[1.1] font-bold tracking-[-0.025em]" style={after(350)}>
                     {page.title}
@@ -209,7 +219,7 @@ export function Welcome({
                 <p className="nib-hello mt-2.5 text-[15px] leading-[1.5] text-muted phone:text-[15.5px] phone:leading-[1.45]" style={after(i === 0 ? 420 : 220)}>
                   {page.line}
                 </p>
-                <ul className="mt-7 flex flex-col gap-[18px] phone:mt-6 phone:gap-4">
+                <ul className="mt-7 flex flex-col gap-[18px] phone:mt-6 phone:gap-4 [@media(max-width:639px)_and_(min-height:501px)_and_(max-height:600px)]:mt-2">
                   {page.points.map((point, j) => (
                     <li key={point.title} className="nib-hello flex items-center gap-[13px]" style={after((i === 0 ? 500 : 300) + j * 60)}>
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-plus-wash text-plus-ink">
@@ -232,7 +242,8 @@ export function Welcome({
 
       {/* The same below every page: where you are, and the three ways in. */}
       <div className="nib-hello flex items-center gap-4 px-11 pt-4 pb-[26px] max-lg:flex-col max-lg:items-stretch max-lg:gap-2 phone:px-7 phone:pt-3 phone:pb-3" style={after(720)}>
-        <div className="flex items-center gap-1 max-lg:justify-center">
+        {/* 44 points apart on touch, each a finger's whole width (the audit of 2026-11-29). */}
+        <div className="flex items-center gap-1 max-lg:justify-center pointer-coarse:gap-5">
           {pages.map((page, i) => (
             <button
               key={page.title}
@@ -251,7 +262,7 @@ export function Welcome({
           )}
         </div>
         <span className="flex-1 max-lg:hidden" />
-        <div className="flex items-center justify-center max-lg:order-last">
+        <div className="flex flex-wrap items-center justify-center max-lg:order-last phone:-mx-7">
           <button onClick={onSync} className={quiet}>
             Sync from another device
           </button>

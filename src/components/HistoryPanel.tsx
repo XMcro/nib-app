@@ -1,17 +1,16 @@
 import { useState } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import type { Revision } from '../db/db'
-import { FREE_DAYS } from '../db/revisions'
 import { describeLength } from '../lib/stats'
 import { plainText } from '../lib/text'
 import { relativeTime } from '../lib/time'
 import { Comparison } from './Comparison'
 
 /**
- * A document's versions, newest first. Without Nib Plus it reaches back
- * FREE_DAYS; the older ones are kept, counted at the end, and show with Plus.
- * One opened is compared with the text as it is now, with Plus; without it,
- * it's shown as it was, to read and restore whole.
+ * A document's versions, newest first, every one of them: a writer's own
+ * drafts, to read and restore whole, with Nib Plus or without. One opened is
+ * compared with the text as it is now, with Plus; without it, it's shown as
+ * it was.
  */
 
 const COMPARE_PLUS = 'Comparing a version with the text as it is now, and bringing back one paragraph of it, are part of Nib Plus. Reading an earlier version and restoring it whole are free.'
@@ -22,7 +21,6 @@ export function HistoryPanel({
   onMore,
   now,
   version,
-  keepsAll,
   onBack,
   onRestore,
   onBringBack,
@@ -40,12 +38,11 @@ export function HistoryPanel({
   now?: JSONContent
   /** The document's version as stored: the version a save here made at it is the current one (Revision `version`). */
   version?: number
-  keepsAll: boolean
   onBack: () => void
   onRestore: (revision: Revision) => void
   /** One paragraph of `revision` brought back: the text to store, worked out from `basis`, the text it was compared with. */
   onBringBack: (revision: Revision, basis: JSONContent, body: JSONContent) => void
-  /** The older ones asked for: Plus, saying why. */
+  /** Comparing asked for without it: Plus, saying why. */
   onPlus: (reason: string) => void
   /** Plus's features are open: a version opened is compared with now. */
   compares: boolean
@@ -57,11 +54,7 @@ export function HistoryPanel({
   // none, as after another device's edit, it's the newest.
   const current = version === undefined ? -1 : revisions.findIndex((revision) => revision.version === version)
   const ordered = current > 0 ? [revisions[current], ...revisions.slice(0, current), ...revisions.slice(current + 1)] : revisions
-  // The current is the text on screen, however old: it always shows.
-  const since = keepsAll ? -Infinity : Date.now() - FREE_DAYS * 86_400_000
-  const shown = ordered.filter((revision, index) => index === 0 || revision.createdAt >= since)
-  const within = times.filter((at, index) => index === 0 || at >= since).length
-  const older = times.length - within
+  const shown = ordered
   const compared = shown.find((revision, index) => index > 0 && revision.id === comparing)
 
   if (compared) {
@@ -85,15 +78,16 @@ export function HistoryPanel({
     <div
       onScroll={(event) => {
         const box = event.currentTarget
-        if (revisions.length < within && box.scrollHeight - box.scrollTop - box.clientHeight < 600) onMore?.()
+        if (revisions.length < times.length && box.scrollHeight - box.scrollTop - box.clientHeight < 600) onMore?.()
       }}
       className="nib-swap flex flex-1 flex-col overflow-y-auto"
     >
-      <div className="flex items-center justify-between px-4 pb-2">
+      {/* Room above Back on touch, inside what scrolls, for a finger's 44 points (the audit of 2026-11-29). */}
+      <div className="flex items-center justify-between px-4 pb-2 pointer-coarse:pt-[13px]">
         <button onClick={onBack} className="nib-tap cursor-pointer text-[11px] text-muted hover:text-ink">
           ← Back
         </button>
-        <span className="text-[11px] text-faint">History</span>
+        <span className="text-[11px] text-muted">History</span>
       </div>
 
       {revisions.length === 0 ? (
@@ -127,19 +121,6 @@ export function HistoryPanel({
               )
             })}
           </ol>
-          {older > 0 && (
-            <button
-              onClick={() =>
-                onPlus(`${older} older ${older === 1 ? 'version is' : 'versions are'} kept. Nib Plus shows every version, not just the last ${FREE_DAYS} days.`)
-              }
-              className="nib-tap flex shrink-0 cursor-pointer justify-between gap-3 rounded-md px-2 py-[9px] text-left text-[11px] text-muted hover:bg-item-hover"
-            >
-              <span>
-                {older} older {older === 1 ? 'version' : 'versions'}, from before the last {FREE_DAYS} days
-              </span>
-              <span className="shrink-0">Plus ›</span>
-            </button>
-          )}
         </div>
       )}
     </div>

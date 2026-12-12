@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentProps, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
-import { touchApp } from '../lib/platform'
+import { macApp, touchApp } from '../lib/platform'
 
 type Focusable = RefObject<HTMLElement | null>
 
@@ -64,13 +64,62 @@ function holdUnder(sheet: Focusable) {
 /**
  * Tab goes round inside a sheet, from control to control. Left to itself it
  * walks out to the browser or the body, and WebKit's skips buttons, which on a
- * sheet of them is at once.
+ * sheet of them is at once. The writing is a stop too, for the page below,
+ * but not a link in it.
  */
 function keepTabIn(event: Pick<KeyboardEvent, 'shiftKey' | 'preventDefault'>, sheet: HTMLElement) {
-  const stops = [...sheet.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]')].filter((stop) => stop.tabIndex >= 0 && !stop.matches(':disabled') && !stop.closest('[inert]') && stop.getClientRects().length > 0)
+  const stops = [...sheet.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"], [contenteditable="true"]')].filter((stop) => (stop.tabIndex >= 0 || stop.matches('[contenteditable="true"]:not([tabindex])')) && !stop.matches(':disabled') && !stop.closest('[inert]') && !stop.parentElement?.closest('[contenteditable="true"]') && stop.getClientRects().length > 0)
   event.preventDefault()
-  const at = stops.indexOf(document.activeElement as HTMLElement)
+  let at = stops.indexOf(document.activeElement as HTMLElement)
+  // From a control inside one, as a code block's language is inside the writing: on from the writing, or back to it.
+  // It went to the first on the page (the close of the audit of 2026-11-29).
+  const holder = at < 0 ? stops.findIndex((stop) => stop.contains(document.activeElement)) : -1
+  if (holder >= 0) at = event.shiftKey ? holder + 1 : holder
   stops[event.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at + 1) % stops.length]?.focus()
+}
+
+/**
+ * In the Mac app, Tab goes round the page the same way while no sheet is up
+ * (the audit of 2026-11-29): WebKit's own reaches only fields, so the library,
+ * Stampbook, Market and Settings, all buttons, were out of Tab's reach.
+ * WKWebView's tabFocusesLinks would do it, but Mac Catalyst hasn't it. Not a
+ * Tab the writing took for itself (a list's indent), nor ⌃Tab (the tabs).
+ *
+ * A Tab typed in the writing stays there (the owner's decision of 1
+ * December): it went on to the word count, and the next Space opened its
+ * form. What the writing does with Tab itself it still does: a list indents,
+ * a table goes to the next cell, a screenplay's line changes. The way out is
+ * Escape, then Tab or Shift+Tab, as in a code editor; and the writing reached
+ * by Tab on the way round is passed by the next, till something is typed or
+ * clicked there. ⌘K and ⌘F leave it too.
+ */
+if (macApp) {
+  const inWriting = () => document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable
+  let goesOn = false
+  window.addEventListener('focusin', () => (goesOn = false), true)
+  window.addEventListener('pointerdown', () => (goesOn = false), true)
+  // Caught first, on the way down: once it goes on, a list's Tab doesn't keep it.
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!inWriting() || up.length > 0) return
+      if (event.key === 'Tab' && goesOn && !event.ctrlKey && !event.metaKey) {
+        event.stopPropagation()
+        keepTabIn(event, document.body)
+        goesOn = inWriting()
+      } else if (!['Tab', 'Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) goesOn = false
+    },
+    true,
+  )
+  window.addEventListener('keydown', (event) => {
+    // The way out, once nothing in the writing has used the Escape for itself: one that closed its link picker, or
+    // a note being read, isn't it, and the Tab after that one is still the writing's (the check of the picks).
+    if (event.key === 'Escape' && !event.defaultPrevented) goesOn = true
+    if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.metaKey || up.length > 0) return
+    if (inWriting()) return event.preventDefault()
+    keepTabIn(event, document.body)
+    goesOn = inWriting()
+  })
 }
 
 /**

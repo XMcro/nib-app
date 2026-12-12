@@ -4,7 +4,7 @@ import { earnedTo, wordsKept } from './earning'
 import { keepStamps, readBook, readTrades } from './collection'
 import { readJson, writeJson } from './jsonStorage'
 import { isDay } from './time'
-import { copiesOf, counted, DAILY, DAILY_PLUS, dailyOf, FEEDBACK_GIFT, lastOne, loginFor, PACKS, PLUS_DAYS, plusCoinsOf, plusUntil, pointsOf, RARITY_PACKS, REROLL, STAR_COST, starCoins, starsOf, styleCoinsOf, STYLE_PRICE, stylesOf, thisDay, type Trade } from './market'
+import { copiesOf, counted, DAILY, DAILY_PLUS, dailyOf, FEEDBACK_GIFT, lastOne, loginFor, PACKS, PLUS_DAYS, plusCoinsOf, plusUntil, pointsOf, RARITY_PACKS, REROLL, SHARE_GIFT, STAR_COST, starCoins, starsOf, styleCoinsOf, STYLE_PRICE, stylesOf, thisDay, type Trade } from './market'
 import { bookStamp, type Pack, type Redeemed } from './rewards'
 import { BOOK, drawStamp, RARITIES, type Received } from './stampbook'
 
@@ -47,8 +47,8 @@ export type StampMarket = {
   plusUntil: number
   /** Buys so many days of Plus's features, if the points are there: whether it did. */
   buyPlus: (days: number) => boolean
-  /** A first message of feedback's two weeks of Plus's features: until when they're open, or null if they've been given before. */
-  giftPlus: () => number | null
+  /** Two weeks of Plus's features, for a first message of feedback or a first share of Nib with a friend: until when they're open, on from any already running, or null if that one's been given before. */
+  giftPlus: (gift: typeof FEEDBACK_GIFT | typeof SHARE_GIFT) => number | null
   /** The styles kept for good with coins (lib/look), by name. */
   styles: string[]
   /** Keeps a style for good, if the coins that keep one are there (not codes': lib/market styleCoinsOf) and it isn't kept already: whether it did. */
@@ -249,11 +249,11 @@ export function marketOf({ today, plus, received, trades, setTrades, waiting, be
       record(all, { id: crypto.randomUUID(), day: today, sold: [], kind: 'plus', spent: length.price, days, at: Date.now() })
       return true
     },
-    giftPlus: () => {
+    giftPlus: (gift) => {
       const all = readTrades()
-      if (all.some((trade) => trade.id === FEEDBACK_GIFT.id)) return null
+      if (all.some((trade) => trade.id === gift.id)) return null
       const at = Date.now()
-      return plusUntil(counted(readBook(), record(all, { id: FEEDBACK_GIFT.id, day: today, sold: [], kind: 'plus', days: FEEDBACK_GIFT.days, at })), at)
+      return plusUntil(counted(readBook(), record(all, { id: gift.id, day: today, sold: [], kind: 'plus', days: gift.days, at })), at)
     },
     earn: (words, wordsOn) => {
       // Read afresh: kept already in another window, or on another device, is kept.

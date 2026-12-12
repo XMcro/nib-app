@@ -7,6 +7,7 @@ import type { JSONContent } from '@tiptap/react'
 import type { Item } from '../db/db'
 import type { DailyGoal } from '../lib/goal'
 import { localDay } from '../lib/time'
+import { resetLook, setLook } from '../lib/look'
 import { countCharacters, countWords, describeLength } from '../lib/stats'
 import { plainText } from '../lib/text'
 import { nibExtensions } from './extensions'
@@ -150,6 +151,76 @@ describe('EditorStatus', () => {
   ])('agrees with the stored count for %s', (_label, content) => {
     mount(content)
     expect(status().textContent).toBe(storedCount())
+  })
+})
+
+describe('words chosen', () => {
+  /** Words chosen in the text, as a mouse or a finger chooses them: with the text in focus. */
+  const choose = (from: number, to: number) =>
+    act(async () => {
+      editor!.view.dom.focus()
+      editor!.commands.setTextSelection({ from, to })
+    })
+
+  afterEach(() => resetLook())
+
+  it('are counted beside the whole, and the line reads as before once none are', async () => {
+    mount('<p>one two three four five</p>')
+    await choose(1, 8)
+    await waitFor(() => expect(status().textContent).toBe('2 of 5 words'))
+    await act(async () => void editor!.commands.setTextSelection(3))
+    await waitFor(() => expect(status().textContent).toBe('5 words · 1 min'))
+  })
+
+  it('are counted in the panel too', async () => {
+    mount('<p>one two three four five</p>')
+    await userEvent.click(status())
+    expect(screen.getByText('Words').nextSibling!.textContent).toBe('5')
+    await choose(1, 8)
+    await waitFor(() => expect(screen.getByText('Words').nextSibling!.textContent).toBe('2 of 5'))
+  })
+
+  // Whole lines from what each adds to the document's count, and the ends read again: the same words as the text between.
+  it.each([
+    ['part of one line', 1, 12],
+    ['the ends of two lines and the list between', 7, 53],
+    ['everything', 0, -1],
+  ])('agree with the text between them, choosing %s', async (_label, from, to) => {
+    mount('<p>A first line here</p><ul><li><p>one</p><ul><li><p>two, under it</p></li></ul></li></ul><blockquote><p>a</p><p>b c</p></blockquote><p>the last line</p>')
+    const { doc } = editor!.state
+    const end = to < 0 ? doc.content.size : to
+    await choose(from, end)
+    const words = countWords(doc.textBetween(from, end, '\n', ' '))
+    const whole = countWords(doc.textBetween(0, doc.content.size, '\n', ' '))
+    await waitFor(() => expect(status().textContent).toBe(`${words} of ${whole} words`))
+  })
+
+  it('are not counted once the text has lost focus, as they can’t be seen', async () => {
+    mount('<p>one two three four five</p>')
+    await choose(1, 8)
+    await waitFor(() => expect(status().textContent).toBe('2 of 5 words'))
+    await act(async () => editor!.view.dom.blur())
+    await waitFor(() => expect(status().textContent).toBe('5 words · 1 min'))
+  })
+
+  it('are counted in text that is read-only, which can’t have focus', async () => {
+    const element = document.createElement('div')
+    document.body.append(element)
+    editor = new Editor({ element, extensions: nibExtensions(true), content: '<p>one two three</p>', editable: false })
+    render(<EditorStatus editor={editor} readOnly />)
+    await act(async () => {
+      const text = editor!.view.dom.querySelector('p')!.firstChild!
+      getSelection()!.setBaseAndExtent(text, 0, text, 7)
+    })
+    await waitFor(() => expect(status().textContent).toBe('Read-only · 2 of 3 words'))
+  })
+
+  it('are not counted while Customize hides the count', async () => {
+    setLook({ wordCount: false })
+    mount('<p>one two three four five</p>', undefined, undefined, controls({ sprint: { endsAt: Date.now() + 10 * 60_000, written: 40 } }))
+    await choose(1, 8)
+    // The line comes while a sprint's time runs, the count hidden or not.
+    await waitFor(() => expect(line().textContent).toBe('Sprint · 40 words · 10 min left'))
   })
 })
 
