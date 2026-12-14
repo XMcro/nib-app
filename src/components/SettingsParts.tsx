@@ -1,8 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { useLook } from '../lib/look'
 
-/** Settings' eight places (components/Settings), each a tile on its home and a page of its own. */
-export type Place = 'look' | 'writing' | 'goals' | 'plus' | 'backup' | 'data' | 'privacy' | 'help'
+/** Settings' nine places (components/Settings), each a tile on its home and a page of its own. */
+export type Place = 'look' | 'writing' | 'features' | 'goals' | 'plus' | 'backup' | 'data' | 'privacy' | 'help'
 
 const PATHS: Record<Place, ReactNode> = {
   look: (
@@ -15,6 +15,12 @@ const PATHS: Record<Place, ReactNode> = {
     <>
       <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16z" />
       <path d="M13.5 6.5l4 4" />
+    </>
+  ),
+  features: (
+    <>
+      <rect x="3.5" y="7" width="17" height="10" rx="5" />
+      <circle cx="15.5" cy="12" r="2.5" fill="currentColor" stroke="none" />
     </>
   ),
   goals: (
@@ -92,7 +98,7 @@ export function Group({ title, foot, children }: { title?: string; foot?: ReactN
 
 const ROW = 'flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left text-[14.5px]'
 
-export function Words({ label, sub, locked }: { label: ReactNode; sub?: ReactNode; locked?: boolean }) {
+export function Words({ label, sub, locked, subId }: { label: ReactNode; sub?: ReactNode; locked?: boolean; subId?: string }) {
   // The lock goes with the name's last word, and to the next line with it: beside the whole name in a row of their own,
   // it stood apart from a name of two lines; and after it with only a word joiner between, the app's web view still gave
   // it a line to itself (the check of 2026-12-11, at iOS's largest text).
@@ -115,7 +121,11 @@ export function Words({ label, sub, locked }: { label: ReactNode; sub?: ReactNod
           </>
         )}
       </span>
-      {sub && <span className="mt-0.5 block text-[12.5px] leading-[1.45] text-muted">{sub}</span>}
+      {sub && (
+        <span id={subId} className="mt-0.5 block text-[12.5px] leading-[1.45] text-muted">
+          {sub}
+        </span>
+      )}
     </span>
   )
 }
@@ -133,24 +143,45 @@ export function LinkRow({ label, sub, value, locked, onClick }: { label: string;
   )
 }
 
-/** A row that does something at once. */
-export function ActionRow({ label, sub, disabled, onClick }: { label: string; sub?: ReactNode; disabled?: boolean; onClick: () => void }) {
+/**
+ * What came of a row's work, under it, as it's said: there from the first, so a screen reader hears it change. Given
+ * a `status`, a row has it (the audit of 2026-12-12, U7).
+ */
+export function Status({ text }: { text: string }) {
   return (
+    <p role="status" className={text ? 'px-4 pb-2.5 text-[13px] leading-[1.45] text-ink' : ''}>
+      {text}
+    </p>
+  )
+}
+
+/** A row that does something at once. */
+export function ActionRow({ label, sub, disabled, status, onClick }: { label: string; sub?: ReactNode; disabled?: boolean; status?: string; onClick: () => void }) {
+  const row = (
     <button onClick={onClick} disabled={disabled} className={`nib-tap cursor-pointer hover:bg-item-hover disabled:cursor-default disabled:hover:bg-transparent ${ROW}`}>
       <Words label={<span className={disabled ? 'text-faint' : 'font-medium text-accent'}>{label}</span>} sub={sub} />
     </button>
   )
+  return status === undefined ? (
+    row
+  ) : (
+    <div>
+      {row}
+      <Status text={status} />
+    </div>
+  )
 }
 
 /** A row that picks a file, its input hidden in it: tapping anywhere on the row opens the picker. */
-export function FileRow({ label, sub, accept, multiple, onFiles }: { label: string; sub?: ReactNode; accept: string; multiple?: boolean; onFiles: (files: File[]) => void }) {
-  return (
-    <label className={`cursor-pointer hover:bg-item-hover focus-within:bg-item-hover ${ROW}`}>
-      <Words label={<span className="font-medium text-accent">{label}</span>} sub={sub} />
+export function FileRow({ label, sub, accept, multiple, disabled, status, onFiles }: { label: string; sub?: ReactNode; accept: string; multiple?: boolean; disabled?: boolean; status?: string; onFiles: (files: File[]) => void }) {
+  const row = (
+    <label className={`${disabled ? 'cursor-default' : 'cursor-pointer hover:bg-item-hover focus-within:bg-item-hover'} ${ROW}`}>
+      <Words label={<span className={disabled ? 'text-faint' : 'font-medium text-accent'}>{label}</span>} sub={sub} />
       <input
         type="file"
         accept={accept}
         multiple={multiple}
+        disabled={disabled}
         className="sr-only"
         onChange={(event) => {
           const files = Array.from(event.target.files ?? [])
@@ -160,15 +191,24 @@ export function FileRow({ label, sub, accept, multiple, onFiles }: { label: stri
       />
     </label>
   )
+  return status === undefined ? (
+    row
+  ) : (
+    <div>
+      {row}
+      <Status text={status} />
+    </div>
+  )
 }
 
 /** An on and off. Off, its edge is ringed in the muted colour: the track's own fill is under 3:1 on the paper (the audit of 2026-11-29). */
-export function Switch({ on, label, disabled, onClick }: { on: boolean; label: string; disabled?: boolean; onClick: () => void }) {
+export function Switch({ on, label, disabled, describedBy, onClick }: { on: boolean; label: string; disabled?: boolean; describedBy?: string; onClick: () => void }) {
   return (
     <button
       role="switch"
       aria-checked={on}
       aria-label={label}
+      aria-describedby={describedBy}
       disabled={disabled}
       onClick={onClick}
       className={`nib-tap relative h-[26px] w-[44px] shrink-0 cursor-pointer rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${on ? 'bg-accent' : 'bg-faint inset-ring inset-ring-muted'}`}
@@ -179,11 +219,13 @@ export function Switch({ on, label, disabled, onClick }: { on: boolean; label: s
 }
 
 export function SwitchRow({ label, sub, on, disabled, onChange, children }: { label: string; sub?: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void; children?: ReactNode }) {
+  // Its line read with it: VoiceOver said "Lock Nib, switch, dimmed", and not why (the audit of 2026-12-12).
+  const said = useId()
   return (
     <div className="px-4 py-2.5">
       <div className="flex min-h-7 items-center gap-3 text-[14.5px]">
-        <Words label={label} sub={sub} />
-        <Switch on={on} label={label} disabled={disabled} onClick={() => onChange(!on)} />
+        <Words label={label} sub={sub} subId={said} />
+        <Switch on={on} label={label} disabled={disabled} describedBy={sub ? said : undefined} onClick={() => onChange(!on)} />
       </div>
       {children}
     </div>

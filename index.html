@@ -71,6 +71,9 @@
         position: absolute;
         left: 50%;
         top: 50%;
+        /* The launch screen's size in points on an iPad's page drawn larger too
+           (lib/textSize `enlarge`), about the middle of the screen. */
+        scale: calc(1 / var(--nib-page-scale, 1));
       }
       #nib-opening .nib-mark {
         width: 55px;
@@ -83,6 +86,8 @@
         width: 132px;
         height: 20px;
         margin: 62.5px 0 0 -66px;
+        /* The middle of the screen, from its own corner. */
+        transform-origin: 66px -62.5px;
       }
       #nib-opening .nib-line path {
         stroke-dasharray: 1;
@@ -90,6 +95,16 @@
       }
       #nib-opening.drawing .nib-line path {
         animation: nib-line 0.45s 0.05s cubic-bezier(0.45, 0, 0.2, 1) forwards;
+      }
+      /* Coming in, as the launch screen before it is paper only (LaunchScreen.storyboard).
+         Launched locked, it's behind Lock Nib's cover, which brings its own in. */
+      #nib-opening:not(.locked) .nib-mark {
+        animation: nib-in 0.25s ease-out;
+      }
+      @keyframes nib-in {
+        from {
+          opacity: 0;
+        }
       }
       @keyframes nib-line {
         to {
@@ -136,6 +151,9 @@
         fill: var(--color-ink, #1a1a1a);
       }
       @media (prefers-reduced-motion: reduce) {
+        #nib-opening:not(.locked) .nib-mark {
+          animation: none;
+        }
         #nib-opening .nib-line path {
           animation: none;
           stroke-dashoffset: 0;

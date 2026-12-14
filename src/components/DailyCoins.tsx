@@ -14,9 +14,11 @@ type Login = { step: number; coins: number }
  * of coins, doubling, those collected and today's; the big coin, dropped in
  * spinning, to tap; collected, it springs and flings a fountain of little
  * ones as the coins there are count up. Tapped outside, or Escape, collects
- * them and goes. Collected on another device first, it goes as it is.
+ * them and goes; once they're collected, it puts the pack after it off too,
+ * `onClose(true)`, and only Done brings it. Collected on another device
+ * first, it goes as it is.
  */
-export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { login: Login | null; points: number; subscribed: boolean; onCollect: () => number | null; onClose: () => void }) {
+export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { login: Login | null; points: number; subscribed: boolean; onCollect: () => number | null; onClose: (putOff?: boolean) => void }) {
   // As it came up: once collected, there's none to collect.
   const [day] = useState(login)
   const [collected, setCollected] = useState(false)
@@ -42,6 +44,8 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
   if (!day) return null
   const { step, coins } = day
   const week = step === LOGIN_WEEK
+  // Collected, and none given: they were, on another device or in another window, first (lib/marketActions `collect`).
+  const none = collected && kept === null
   const fountain = week ? 24 : 14
 
   function collect() {
@@ -52,10 +56,10 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
     // The big coin, collected, can't be pressed again: Done, for Escape and Return.
     if (!touchApp) done.current?.focus()
   }
-  /** Gone, collected first. */
+  /** Gone, collected first: as ever before Collect, and after it "not now" for the pack too (the audit of 12 December). */
   function leave() {
     if (!collected) onCollect()
-    onClose()
+    onClose(collected)
   }
 
   return (
@@ -111,13 +115,13 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
       <div className="relative mt-5 flex justify-center [@media(max-height:500px)]:[zoom:0.6]">
         <span aria-hidden className="nib-coins-glow pointer-events-none absolute top-1/2 left-1/2 size-[220px] -translate-x-1/2 -translate-y-1/2 rounded-full" />
         <button aria-label={`Collect ${coins.toLocaleString()} coins`} disabled={collected} onClick={collect} className="relative block cursor-pointer rounded-full outline-offset-4 disabled:cursor-default">
-          <span className="nib-coins-pop block" data-collected={collected || undefined}>
+          <span className="nib-coins-pop block" data-collected={(collected && !none) || undefined}>
             <span className="nib-points-coin block">
               <Coin size={92} />
             </span>
           </span>
           {/* The fountain: more for a whole week. */}
-          {collected && scale > 0 && (
+          {collected && !none && scale > 0 && (
             <span aria-hidden className="pointer-events-none absolute top-1/2 left-1/2">
               {Array.from({ length: fountain }, (_, i) => (
                 <span
@@ -133,8 +137,14 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
           )}
         </button>
       </div>
-      <div className="relative mt-3 text-[28px] leading-none font-semibold tabular-nums">+{(kept ?? coins).toLocaleString()}</div>
-      <div className="relative mt-1 text-[11.5px] text-muted">{subscribed ? 'coins, two and a half times with Nib Plus' : 'coins'}</div>
+      {none ? (
+        <div className="relative mt-3 text-[13px] text-muted">Today’s coins were collected already.</div>
+      ) : (
+        <>
+          <div className="relative mt-3 text-[28px] leading-none font-semibold tabular-nums">+{(kept ?? coins).toLocaleString()}</div>
+          <div className="relative mt-1 text-[11.5px] text-muted">{subscribed ? 'coins, two and a half times with Nib Plus' : 'coins'}</div>
+        </>
+      )}
 
       <div className="relative mt-4 flex items-center justify-between gap-3 border-t border-line pt-3">
         {/* Said once, as it ends, not each number as it counts up. */}
@@ -149,10 +159,11 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
           ) : subscribed || !offers ? (
             ''
           ) : (
-            'Two and a half times as many with Nib Plus.'
+            // The subscription's: days of Plus from coins don't give them (lib/market loginCoins).
+            'Two and a half times as many with a Nib Plus subscription.'
           )}
         </span>
-        <button ref={done} onClick={collected ? onClose : collect} className="nib-tap shrink-0 cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12.5px] font-medium text-paper">
+        <button ref={done} onClick={collected ? () => onClose() : collect} className="nib-tap shrink-0 cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12.5px] font-medium text-paper">
           {collected ? 'Done' : 'Collect'}
         </button>
       </div>

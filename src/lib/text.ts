@@ -23,8 +23,8 @@ export const isInVault = (id: string) => inTheVault.has(id)
 /** A node's words, as the library, search and counts read them. */
 export function nodeText(node: JSONContent): string {
   if (typeof node.text === 'string') return node.text
-  // A link to another note reads as that note's title, as it shows.
-  if (node.type === 'noteLink') return isInVault(String(node.attrs?.id ?? '')) ? LOCKED_LINK : String(node.attrs?.title ?? '')
+  // A link to another note reads as that note's title, or its own words (lib/links linkShown), as it shows.
+  if (node.type === 'noteLink') return isInVault(String(node.attrs?.id ?? '')) ? LOCKED_LINK : String((typeof node.attrs?.shown === 'string' && node.attrs.shown.trim() && node.attrs.shown) || (node.attrs?.title ?? ''))
   // A footnote's text is deliberately *not* included. It is an aside carried in
   // an attribute, so folding it in here fused it onto the preceding word — a
   // note titled "A claim" listed itself as "A claimPevensie 1950" — and made

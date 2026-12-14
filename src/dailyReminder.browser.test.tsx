@@ -73,7 +73,9 @@ beforeEach(async () => {
   // Noon, whatever hour the tests run at: across midnight a pack or the day's coins would come up over the test. Only the date; timers run as ever.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T12:00:00') })
   localStorage.clear()
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): these are theirs
   localStorage.setItem('nib-device-asked', '1') // the welcome, already seen
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${today()}`, day: today(), sold: [], kind: 'login' }])) // today's coins, collected already (rewards.browser.test)
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true })) // first steps, put away: a library already here is given them (firsts.browser.test)
   device.pending = []
@@ -91,7 +93,10 @@ describe('The daily reminder', () => {
     await openThePack()
     await putAway()
     const dialog = within(offer()!)
-    await userEvent.fill(dialog.getByLabelText('Remind me at'), '08:30')
+    // The Mac app's: an hour menu and a minute menu (components/MacTime).
+    const at = within(dialog.getByRole('group', { name: 'Remind me at' }))
+    await userEvent.selectOptions(at.getByRole('combobox', { name: 'Hour' }), '08')
+    await userEvent.selectOptions(at.getByRole('combobox', { name: 'Minute' }), '30')
     await userEvent.click(dialog.getByRole('button', { name: 'Remind me' }))
     await waitFor(() => expect(offer()).toBeNull())
     // Today's pack is opened already.
@@ -133,6 +138,9 @@ describe('The daily reminder', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Goals/ }))
     await userEvent.click(screen.getByRole('switch', { name: 'Daily reminder' }))
     await waitFor(() => expect(localStorage.getItem('nib-daily-asked')).toBe('true'))
+    // Back to Settings' tiles, then out: Escape goes one level (the audit of 2026-12-12).
+    await userEvent.keyboard('{Escape}')
+    await screen.findByRole('button', { name: /^Look,/ })
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
 
@@ -194,7 +202,9 @@ describe('The daily reminder', () => {
     expect(toggle.getAttribute('aria-checked')).toBe('false')
     await userEvent.click(toggle)
     await waitFor(() => expect(waiting().length).toBeGreaterThanOrEqual(13))
-    await userEvent.fill(screen.getByLabelText('Daily reminder at'), '06:45')
+    const at = within(screen.getByRole('group', { name: 'Daily reminder at' }))
+    await userEvent.selectOptions(at.getByRole('combobox', { name: 'Hour' }), '06')
+    await userEvent.selectOptions(at.getByRole('combobox', { name: 'Minute' }), '45')
     await waitFor(() => expect(device.pending.every(({ at }) => new Date(at).getHours() === 6 && new Date(at).getMinutes() === 45)).toBe(true))
     expect(JSON.parse(localStorage.getItem('nib-daily-reminder')!)).toBe('06:45')
   })

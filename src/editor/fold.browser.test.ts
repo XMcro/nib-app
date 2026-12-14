@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { Editor } from '@tiptap/core'
 import type { JSONContent } from '@tiptap/react'
@@ -6,6 +6,10 @@ import '../index.css'
 import { nibEditor, textClass } from './extensions'
 import { toRead } from '../lib/readAloud'
 import { fold, foldedAway } from './fold'
+
+// The key for shortcuts: ⌘ on an Apple keyboard, which the browser this runs in has, and Ctrl on any other.
+const keyboard = vi.hoisted(() => ({ apple: true }))
+vi.mock('../lib/platform', async (actual) => ({ ...(await actual<typeof import('../lib/platform')>()), hasMod: (event: KeyboardEvent) => (keyboard.apple ? event.metaKey : event.ctrlKey) }))
 
 /** Folding a heading's section away (fold.ts), in a real editor: what shows, what the document holds, and what this device keeps. */
 
@@ -218,6 +222,84 @@ describe('a fold as the page is written', () => {
     page.commands.sinkListItem('listItem')
     expect(row('Boat').hasAttribute('data-folded')).toBe(false)
     expect(rows()).toEqual(['Boat', 'Rope', 'Hemp', 'Nylon', 'Lamp', 'Shore', 'First', 'First of first', 'Pack', 'Charts', 'Go'])
+  })
+})
+
+// The controls are for a pointer, and Tab passes them by: without one, nothing folded (the audit of 2026-12-12).
+describe('folding from the keyboard', () => {
+  const here = () => editor!.state.selection.$head.parent.textContent
+  // Sent to the text as a keyboard sends them, a Mac's with ⌥'s characters: Playwright's ⌘⌥ held left the next test's arrow keys stuck.
+  // Whether it was taken: false once the editor has.
+  const keyed = (code: string, key: string, held: KeyboardEventInit) => editor!.view.dom.dispatchEvent(new KeyboardEvent('keydown', { code, key, ...held, bubbles: true, cancelable: true }))
+  const fold = async () => keyed('BracketLeft', '“', { metaKey: true, altKey: true })
+  const unfold = async () => keyed('BracketRight', '‘', { metaKey: true, altKey: true })
+  function caretIn(text: string) {
+    const page = open()
+    page.commands.focus()
+    page.view.dom.focus()
+    page.commands.setTextSelection(at(text) + 3)
+    return page
+  }
+
+  it('puts away the section the caret is in with ⌘⌥[, the caret going to its heading, and brings it back with ⌘⌥]', async () => {
+    const page = caretIn('High at seven.')
+    const before = JSON.stringify(page.getJSON())
+    await fold()
+    expect(showing()).toEqual(['Harbour', 'Opening words.', 'Tides', 'Ferries', 'Weekdays.', 'Nothing under this', 'The last'])
+    expect(here()).toBe('Tides')
+    await unfold()
+    expect(showing()).toHaveLength(PAGE.length)
+    expect(JSON.stringify(page.getJSON())).toBe(before)
+  })
+
+  it('folds the nearest still open, the next one out when pressed again, and opens only the one the caret is in', async () => {
+    caretIn('Higher still.')
+    await fold()
+    expect(showing()).not.toContain('Higher still.')
+    expect(showing()).toContain('High at seven.')
+    expect(here()).toBe('Springs')
+    await fold()
+    expect(showing()).not.toContain('High at seven.')
+    expect(here()).toBe('Tides')
+    await unfold()
+    expect(showing()).toContain('High at seven.')
+    expect(showing()).not.toContain('Higher still.')
+  })
+
+  // Ctrl+Alt is AltGr on Windows, which types [ and ] on a Spanish keyboard and ~ on a German one: it would have folded
+  // in place of them (the review of 2026-12-12).
+  it('is Ctrl+Shift+[ and ] off Apple keyboards, and leaves Ctrl+Alt to type with', async () => {
+    keyboard.apple = false
+    onTestFinished(() => void (keyboard.apple = true))
+    caretIn('High at seven.')
+    expect(keyed('BracketLeft', '[', { ctrlKey: true, altKey: true })).toBe(true)
+    // A German keyboard's ~, on the key where ] is on an American one.
+    expect(keyed('BracketRight', '~', { ctrlKey: true, altKey: true })).toBe(true)
+    expect(showing()).toHaveLength(PAGE.length)
+    expect(keyed('BracketLeft', '{', { ctrlKey: true, shiftKey: true })).toBe(false)
+    expect(showing()).not.toContain('High at seven.')
+    expect(here()).toBe('Tides')
+    expect(keyed('BracketRight', '}', { ctrlKey: true, shiftKey: true })).toBe(false)
+    expect(showing()).toHaveLength(PAGE.length)
+  })
+
+  it('is ⌘⌥ on an Apple keyboard, not ⌘⇧', async () => {
+    caretIn('High at seven.')
+    expect(keyed('BracketLeft', '{', { metaKey: true, shiftKey: true })).toBe(true)
+    expect(showing()).toHaveLength(PAGE.length)
+    expect(keyed('BracketLeft', '“', { metaKey: true, altKey: true })).toBe(false)
+    expect(showing()).not.toContain('High at seven.')
+  })
+
+  it('takes nothing from a line with no fold around it', async () => {
+    const page = open([line('Loose words.'), heading(2, 'Tides'), line('High at seven.')])
+    page.commands.focus()
+    page.view.dom.focus()
+    page.commands.setTextSelection(at('Loose words.') + 3)
+    await fold()
+    await unfold()
+    expect(showing()).toHaveLength(3)
+    expect(page.state.selection.head).toBe(at('Loose words.') + 3)
   })
 })
 

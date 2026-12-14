@@ -174,6 +174,20 @@ describe('sending to WordPress', () => {
     blog.request.mockResolvedValueOnce(answer(201, { id: 44, link: 'https://blog.example/?p=44' }))
     await expect(sendPost(plain, { id: '43' })).resolves.toMatchObject({ id: '44', updated: false })
     expect(JSON.parse(blog.request.mock.calls[3][0].json)).toMatchObject({ status: 'draft' })
+    blog.request.mockResolvedValueOnce(answer(410, { code: 'rest_already_trashed' }))
+    blog.request.mockResolvedValueOnce(answer(201, { id: 45, link: 'https://blog.example/?p=45' }))
+    await expect(sendPost(plain, { id: '44' })).resolves.toMatchObject({ id: '45', updated: false })
+  })
+
+  it('makes no new draft when the post is there but couldn’t be changed just now: it says so', async () => {
+    const plain = doc(p(text('Title')), p(text('Words.')))
+    for (const status of [500, 502, 504, 401, 403, 429]) {
+      blog.request.mockReset()
+      blog.request.mockResolvedValueOnce(answer(status, { message: 'Not now.' }))
+      blog.request.mockResolvedValueOnce(answer(201, { id: 43, link: 'https://blog.example/?p=43' }))
+      await expect(sendPost(plain, { id: '42' })).rejects.toThrow('Your blog didn’t take the post. It said: Not now.')
+      expect(blog.request).toHaveBeenCalledOnce()
+    }
   })
 
   it('says so when the blog refuses it, or none is connected', async () => {

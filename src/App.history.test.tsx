@@ -84,6 +84,8 @@ describe('App restoring from history', () => {
     const kept = await db.revisions.where('itemId').equals('first').sortBy('createdAt')
     expect(kept.map((one) => textOf(one.body))).toEqual(['FIRST, OLD', 'FIRST, NOW', 'FIRST, OLD'])
     expect(kept[2].createdAt).toBeGreaterThan(kept[1].createdAt)
+    // And said: the page changed under a comparison with no word (the audit of 2026-12-12).
+    expect(await screen.findByText('Restored. The text before is kept in History.')).toBeTruthy()
   })
 
   // Its versions are from before the lock, in the clear: put back, the text was in the locked note's history again.

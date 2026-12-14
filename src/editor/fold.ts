@@ -2,6 +2,7 @@ import type { Node } from '@tiptap/pm/model'
 import { Plugin, PluginKey, Selection, type EditorState } from '@tiptap/pm/state'
 import { Decoration, type DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { foldsOf, keepFolds } from '../lib/folds'
+import { hasMod } from '../lib/platform'
 import { icon } from './Callout'
 import { indexedSet } from './indexedSet'
 
@@ -179,6 +180,27 @@ export function fold(id: () => string | null) {
     },
     props: {
       decorations: (state) => foldKey.getState(state)?.decorations,
+      // ⌘⌥[ and ⌘⌥] on an Apple keyboard, Ctrl+Shift+[ and ] on any other, as in a code editor: the controls are for a
+      // pointer, and Tab passes them by. Not Ctrl+Alt, which is AltGr on Windows, typing [ and ] on a Spanish keyboard
+      // and ~ on a German one. By `code`, the keys where they are: with ⌥ or Shift they're other characters.
+      handleKeyDown(view, event) {
+        if (!hasMod(event) || (event.metaKey ? !event.altKey || event.shiftKey : !event.shiftKey || event.altKey)) return false
+        if (event.code !== 'BracketLeft' && event.code !== 'BracketRight') return false
+        const shut = event.code === 'BracketLeft'
+        const { state } = view
+        const { folded, can } = foldKey.getState(state)!
+        const { head } = state.selection
+        // The nearest around the caret, on its own line or under it, that's open to fold or folded to open.
+        let found: [number, Foldable] | undefined
+        for (const entry of can) if (entry[0] <= head && head < entry[1].to && folded.includes(entry[0]) !== shut && (!found || entry[0] > found[0])) found = entry
+        if (!found) return false
+        const [pos, hidden] = found
+        const tr = state.tr.setMeta(foldKey, { toggle: pos } satisfies Change)
+        // Off the lines being put away, as the control does.
+        if (shut && hides(hidden, state)) tr.setSelection(Selection.near(state.doc.resolve(hidden.from - 1), -1))
+        view.dispatch(tr.scrollIntoView())
+        return true
+      },
     },
     // Find, an arrow key, the outline or an undo, going into lines that are put away, shows them: every fold around them, one inside another.
     appendTransaction(transactions, _, state) {

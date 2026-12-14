@@ -108,6 +108,21 @@ describe('useEntitled', () => {
     vi.useRealTimers()
   })
 
+  it('waits out days further off than a timer can wait, saying nothing early', () => {
+    const until = Date.now() + 30 * 24 * HOUR
+    const setNotice = vi.fn()
+    const { result } = renderHook(() => useEntitled(notMine, true, until, setNotice))
+    act(() => vi.advanceTimersByTime(2 ** 31))
+    expect(setNotice).not.toHaveBeenCalled()
+    expect(result.current.features).toBe(true)
+    act(() => vi.advanceTimersByTime(29 * 24 * HOUR - 2 ** 31))
+    expect(setNotice).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^Your days of Nib Plus end tomorrow at /))
+    act(() => vi.advanceTimersByTime(24 * HOUR))
+    expect(setNotice).toHaveBeenLastCalledWith('Your days of Nib Plus have ended.')
+    expect(result.current.features).toBe(false)
+    vi.useRealTimers()
+  })
+
   it('says nothing of them to a subscriber', () => {
     const setNotice = vi.fn()
     renderHook(() => useEntitled({ active: true }, true, new Date(2026, 10, 20, 17, 0).getTime(), setNotice))

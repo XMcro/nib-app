@@ -91,6 +91,25 @@ describe('EditorStatus', () => {
     await waitFor(() => expect(screen.queryByText('Words')).toBeNull())
   })
 
+  // Only its own button shut it (the audit of 2026-12-12).
+  it('closes with Escape, back on its button from inside it, and with a click anywhere else', async () => {
+    mount('<p>one two</p>', item(), undefined, controls())
+    await userEvent.click(line())
+    await userEvent.click(screen.getByRole('button', { name: 'Set a goal for this' }))
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByText('Characters')).toBeNull())
+    expect(document.activeElement).toBe(line())
+
+    await userEvent.click(line())
+    expect(screen.getByText('Characters')).toBeTruthy()
+    // In the panel, it stays.
+    await userEvent.click(screen.getByText('Kind'))
+    expect(screen.getByText('Characters')).toBeTruthy()
+    await userEvent.click(editor!.view.dom)
+    await waitFor(() => expect(screen.queryByText('Characters')).toBeNull())
+    expect(line().getAttribute('aria-expanded')).toBe('false')
+  })
+
   it('describes the document only when there is one saved', async () => {
     mount('<p>one</p>')
     await userEvent.click(status())

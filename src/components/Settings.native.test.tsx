@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useState, type ComponentProps } from 'react'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
+import { setFeature } from '../lib/features'
 import userEvent from '@testing-library/user-event'
 import type { Entitlement } from '../lib/plus'
 import type { Sync } from '../sync'
@@ -27,6 +28,7 @@ const { Settings } = await import('./Settings')
 const { YearCardOffer } = await import('./Goals')
 const { store } = await import('../lib/plus')
 const { download } = await import('../lib/download')
+const { dailyCardsOn } = await import('../lib/dailyCards')
 
 /** Settings opens from a gear elsewhere (App's \`openTo\`); this stands in for it. */
 function WithGear(props: ComponentProps<typeof Settings>) {
@@ -85,6 +87,15 @@ async function open(plus: Entitlement, { goal = 0, written = 0, onGoalChange = v
   return onExportCurrentAs
 }
 
+describe('Features in the app', () => {
+  it('says where a screenplay is started, as it is here', async () => {
+    render(<WithGear {...props({ active: false })} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    expect(screen.getByText('A page set out as a script as you type, from + Screenplay in Pages.')).toBeTruthy()
+  })
+})
+
 describe('Word, PDF and HTML export in the app', () => {
   it('exports with Plus', async () => {
     const onExportCurrentAs = await open({ active: true })
@@ -124,7 +135,13 @@ describe('Writing groups', () => {
     render(<WithGear {...props({ active: false })} onGroups={vi.fn()} />)
     await userEvent.click(screen.getByLabelText('Settings'))
     await userEvent.type(screen.getByRole('searchbox'), 'groups')
-    expect(screen.getByRole('button', { name: /^Writing groups/ })).toBeTruthy()
+    // Their row in Import & export, and their switch in Features.
+    const found = () => screen.getAllByRole('button', { name: /^Writing groups/ }).map((one) => one.textContent)
+    // Still both with the switch off, for a writer in a group: their row is kept then, so search finds it (the break attempt of 13 December).
+    act(() => setFeature('groups', false))
+    expect(found()).toEqual(expect.arrayContaining([expect.stringContaining('Import & export'), expect.stringContaining('Features')]))
+    act(() => setFeature('groups', true))
+    expect(screen.getAllByRole('button', { name: /^Writing groups/ }).map((found) => found.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Import & export'), expect.stringContaining('Features')]))
   })
 })
 
@@ -262,6 +279,41 @@ describe('Goals', () => {
     await userEvent.click(screen.getByRole('button', { name: /Goals/ }))
     expect(screen.queryByRole('button', { name: /Your writing so far/ })).toBeNull()
     localStorage.clear()
+  })
+
+  // The audit of 12 December (U13): they came up every day, and couldn't be turned off.
+  it('turns today’s coins and pack coming up by themselves off and on, on this device', async () => {
+    // With stamps on (lib/features): off, there are no cards to come up, and no switch for them.
+    localStorage.setItem('nib-features', JSON.stringify({ stamps: true }))
+    onTestFinished(() => localStorage.removeItem('nib-features'))
+    await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /Goals/ }))
+    const toggle = screen.getByRole('switch', { name: 'Today’s coins and pack as Nib opens' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(dailyCardsOn()).toBe(false)
+    await userEvent.click(toggle)
+    expect(dailyCardsOn()).toBe(true)
+  })
+
+  it('has Stamps in Features, off till turned on, and with them off no switch for the day’s cards nor a daily reminder in Goals', async () => {
+    localStorage.removeItem('nib-features')
+    onTestFinished(() => localStorage.removeItem('nib-features'))
+    await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /Goals/ }))
+    expect(screen.queryByRole('switch', { name: 'Today’s coins and pack as Nib opens' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Daily reminder' })).toBeNull()
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    const stamps = screen.getByRole('switch', { name: 'Stamps' })
+    expect(stamps.getAttribute('aria-checked')).toBe('false')
+    await userEvent.click(stamps)
+    expect(stamps.getAttribute('aria-checked')).toBe('true')
+    expect(JSON.parse(localStorage.getItem('nib-features')!).stamps).toBe(true)
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('button', { name: /Goals/ }))
+    expect(screen.getByRole('switch', { name: 'Today’s coins and pack as Nib opens' })).toBeTruthy()
   })
 
   it('without Plus, sets the daily goal, and the calendar leads to Billing', async () => {

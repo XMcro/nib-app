@@ -80,8 +80,8 @@ export function useSharing({ session, setNotice, activeItem, documents, subscrib
       if (!nativeApp || !activeItem || vault.isLocked(activeItem)) return []
       const live = liveShare(activeItem)
       return [
-        { id: 'share-draft', label: 'Share a draft…', run: () => setSharing(true) },
-        ...(live && !live.free ? [{ id: 'reader-notes', label: 'Notes from readers', run: openNotes }] : []),
+        { id: 'share-draft', label: 'Share a draft…', kept: live !== undefined, run: () => setSharing(true) },
+        ...(live && !live.free ? [{ id: 'reader-notes', label: 'Notes from readers', kept: true, run: openNotes }] : []),
       ]
     },
   }

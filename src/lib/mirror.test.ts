@@ -314,6 +314,23 @@ describe('startMirror', () => {
     expect(head.revisions).toEqual([])
   })
 
+  // The audit of 12 December (S2): its share's key and owner token, and its blog link, stayed in the clear here.
+  it('holds a locked document’s shared drafts and blog posts sealed too', async () => {
+    const share = { slug: 'S'.repeat(22), key: 'K'.repeat(43), owner: 'O'.repeat(43), createdAt: 1, expiresAt: Date.now() + 86_400_000 }
+    const post = { site: 'https://blog.example', id: '42', url: 'https://blog.example/?p=42', edit: 'https://blog.example/wp-admin/post.php?post=42&action=edit', pictures: {} }
+    const id = await items.create('note', doc('A secret line'))
+    await items.setShares(id, [share])
+    await items.setPosted(id, post)
+    stop = startMirror(vi.fn(), 20)
+    await vi.waitFor(() => expect(mirrored()).toEqual(['A secret line']))
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, doc('A secret line'))
+    await vi.waitFor(() => expect([...files.values()].some((text) => text.includes('A secret line'))).toBe(false))
+    vault.closeVault()
+    for (const secret of [share.key, share.owner, 'blog.example']) expect([...files.values()].some((text) => text.includes(secret))).toBe(false)
+    expect(partsOf(id)[0].items[0].sealedLinks).toBeTruthy()
+  })
+
   it('after a restore from a file, writes every document again, whatever its rev says', async () => {
     const id = await items.create('note', doc('Before the restore'), { id: 'same' })
     await items.update(id, doc('Before the restore, edited'))

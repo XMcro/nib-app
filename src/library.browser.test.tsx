@@ -205,6 +205,30 @@ describe('the library', () => {
     expect(libraryEl()!.querySelector('[data-trash-bin] .nib-bin')!.hasAttribute('data-jolted')).toBe(true)
   })
 
+  // The audit of 2026-12-12: trashed by the keyboard, the card went with the focus in it, and the next Tab began at the top.
+  it('gives the focus to the next card when one is trashed by the keyboard', async () => {
+    await act(async () => void render(<App />))
+    await expect.poll(cards).toHaveLength(2)
+    const [first, second] = libraryEl()!.querySelectorAll<HTMLElement>('[data-id]')
+    within(first).getByLabelText(/^Move .* to trash$/).focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(cards, { timeout: 3000 }).toHaveLength(1)
+    expect(document.activeElement).toBe(second.querySelector(':scope > button'))
+  })
+
+  // The audit of 2026-12-12: archived, cards went with not a word, and no way back but from the archive.
+  it('says what it has archived, with Undo, as it says what it has trashed', async () => {
+    await act(async () => void render(<App />))
+    await expect.poll(cards).toHaveLength(2)
+    await userEvent.click(library().getByRole('button', { name: 'Select' }))
+    await userEvent.click(libraryEl()!.querySelector<HTMLElement>('[data-id] > button')!)
+    await userEvent.click(library().getByRole('button', { name: 'Archive' }))
+    expect(await library().findByText('Moved to the archive.')).toBeTruthy()
+    await expect.poll(cards).toHaveLength(1)
+    await userEvent.click(library().getByRole('button', { name: 'Undo' }))
+    await expect.poll(cards).toHaveLength(2)
+  })
+
   // Pinned, a card glides to the top over the others as its pin is pressed
   // in; played once, and not again when the card is moved for another.
   // Every move of the pointer drew the whole library again: at 3,000 cards, 4 frames a second.

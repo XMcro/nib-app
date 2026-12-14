@@ -2,6 +2,7 @@ import type { Item } from '../db/db'
 import { readFolderSettings } from './folderSettings'
 import { readJson, writeJson } from './jsonStorage'
 import { localDay } from './time'
+import { featureOn } from './features'
 import { booksOf } from './widgets'
 
 /**
@@ -37,6 +38,8 @@ export type Day = {
   plus: boolean
   /** Inkwell is in its corner. */
   inkwell: boolean
+  /** Stamps are on (lib/features): off, no line about a pack or a door. */
+  stamps: boolean
   /** Lock Nib is on: no line that names a book. */
   locked: boolean
   /** The line sent last, by its id, not to be sent again next. */
@@ -115,14 +118,14 @@ const PROMPTS: [Prompt, (d: Day) => boolean][] = [
   ['streak', (d) => d.goal > 0 && d.streak >= 2],
   ['deadline', (d) => d.plus && !!d.book?.deadline && d.book.words < d.book.goal && daysTo(d.day, d.book.deadline) >= 1 && daysTo(d.day, d.book.deadline) <= 14],
   ['book', (d) => d.plus && !!d.book && d.book.words > 0 && d.book.words < d.book.goal],
-  ['door', (d) => doorOf(d.day) !== null],
+  ['door', (d) => d.stamps && doorOf(d.day) !== null],
   ['away', (d) => d.away >= 3],
   ['goal', (d) => d.goal > 0],
   // Most days after that: pack, sounds, Inkwell and any day take turns, by the day.
 ]
 const TURNS: [Prompt, (d: Day) => boolean][] = [
-  ['pack', () => true],
-  ['sounds', () => true],
+  ['pack', (d) => d.stamps],
+  ['sounds', () => featureOn('focusSounds')],
   ['inkwell', (d) => d.inkwell],
   ['any', () => true],
 ]
@@ -173,13 +176,15 @@ export { declineInvitations, invitationsAsked, invitationsHere, invitationsOn, s
 export const linkFor = (day: string): string | null => readJson<Sent>(SENT_KEY, {})[day]?.link ?? null
 
 /** The latest of the app's own, which the days ahead are worked out from: its documents, Plus and Inkwell (App). */
-let told: { documents: Item[]; plus: boolean; inkwell: boolean } = { documents: [], plus: false, inkwell: false }
+let told: { documents: Item[]; plus: boolean; inkwell: boolean; stamps: boolean } = { documents: [], plus: false, inkwell: false, stamps: false }
 let wrote = false
 const listeners = new Set<() => void>()
-export function tellInvitations(now: { documents: Item[]; plus: boolean; inkwell: boolean; wrote: boolean }) {
+export function tellInvitations(now: { documents: Item[]; plus: boolean; inkwell: boolean; stamps: boolean; wrote: boolean }) {
+  // Stamps turned on or off (lib/features) change the lines the days ahead can have.
+  const turned = now.stamps !== told.stamps
   told = now
   // The day's first words take its invitation off.
-  if (now.wrote !== wrote) {
+  if (now.wrote !== wrote || turned) {
     wrote = now.wrote
     listeners.forEach((listener) => listener())
   }
@@ -253,6 +258,7 @@ export function ahead(known: Known): { day: string; invitation: Invitation }[] {
       ...(book?.goal !== undefined && { book: { folder: book.folder, title: book.title, words: book.words, goal: book.goal, ...(book.deadline && { deadline: book.deadline }) } }),
       plus: told.plus,
       inkwell: told.inkwell,
+      stamps: told.stamps,
       locked: known.locked,
       last,
     })

@@ -455,7 +455,7 @@ export function pageCount(lines: Line[]): number {
       on += Math.max(1, Math.ceil(line.text.length / width))
       printed = true
     }
-    if (on >= LINES_A_PAGE) {
+    while (on >= LINES_A_PAGE) {
       full += 1
       on -= LINES_A_PAGE
     }

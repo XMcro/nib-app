@@ -138,6 +138,7 @@ export function Sheet({
   focus,
   focusOnTouch = false,
   pressOutside = true,
+  onEscape,
   ref,
   className = '',
   onKeyDown,
@@ -154,17 +155,19 @@ export function Sheet({
   focusOnTouch?: boolean
   /** Whether pressing outside it closes it. */
   pressOutside?: boolean
+  /** What Escape does, where it isn't closing it: a page back, in Settings. */
+  onEscape?: () => void
   ref?: RefObject<HTMLDivElement | null>
 } & Omit<ComponentProps<'div'>, 'ref'>) {
   const own = useRef<HTMLDivElement>(null)
   const sheet = ref ?? own
   // Escape and Tab with the focus nowhere, as when the button pressed has gone with what Settings was showing: they reach no sheet by themselves.
-  const close = useRef(onClose)
-  close.current = onClose
+  const escape = useRef(onEscape ?? onClose)
+  escape.current = onEscape ?? onClose
   useEffect(() => {
     const lostKey = (event: globalThis.KeyboardEvent) => {
       if (document.activeElement !== document.body || up.at(-1) !== sheet || !sheet.current) return
-      if (event.key === 'Escape') close.current()
+      if (event.key === 'Escape') escape.current()
       else if (event.key === 'Tab') keepTabIn(event, sheet.current)
     }
     window.addEventListener('keydown', lostKey)
@@ -186,7 +189,7 @@ export function Sheet({
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose()
+          if (event.key === 'Escape') (onEscape ?? onClose)()
           if (event.key === 'Tab') keepTabIn(event, event.currentTarget)
           onKeyDown?.(event)
         }}

@@ -119,6 +119,37 @@ describe('a note to self, read', () => {
     await waitFor(() => expect(card()?.textContent).toContain('Cut this.'))
   })
 
+  // Thrown away without a word until the audit of 2026-12-12: tapping back into the text kept nothing.
+  it('keeps new words when its field is left by a click back in the text', async () => {
+    open()
+    await caretAt(21)
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    await userEvent.fill(screen.getByRole('textbox', { name: 'The note' }), 'Bring a coat.')
+    await userEvent.click(editor!.view.dom.querySelector('p')!, { position: { x: 4, y: 8 } })
+    await waitFor(() => expect(notes()).toEqual([{ text: 'at seven', note: 'Bring a coat.' }]))
+  })
+
+  it('leaves the note as it was with Cancel, which a touch screen can reach, reading it again', async () => {
+    open()
+    await caretAt(21)
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    await userEvent.fill(screen.getByRole('textbox', { name: 'The note' }), 'Never mind')
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(card()?.textContent).toContain('Check the tide times.'))
+    expect(screen.queryByRole('textbox', { name: 'The note' })).toBeNull()
+    expect(notes()).toEqual([{ text: 'at seven', note: 'Check the tide times.' }])
+  })
+
+  it('is said as it opens, for VoiceOver, which a card coming up doesn’t reach', async () => {
+    open()
+    const said = () => document.querySelector('[aria-live="polite"]')?.textContent
+    expect(said()).toBe('')
+    await caretAt(21)
+    await waitFor(() => expect(said()).toBe('Note to self: Check the tide times.'))
+    await caretAt(5)
+    await waitFor(() => expect(said()).toBe(''))
+  })
+
   it('comes off every piece with Done, leaving the words, and undo has it back', async () => {
     open(ACROSS)
     await caretAt(9)

@@ -201,6 +201,23 @@ describe('a callout', () => {
     expect(getComputedStyle(menu()).pointerEvents).toBe('none')
   })
 
+  // It opened from the keyboard and snapped back (the audit of 2026-12-12): turned off, and said so, while the document can't change.
+  it('in a read-only document, has its type menu turned off, and on again once it can be written in', () => {
+    open([box('tip', false, line('Title'))])
+    expect(menu().disabled).toBe(false)
+    editor!.setEditable(false, false)
+    expect(menu().disabled).toBe(true)
+    editor!.setEditable(true, false)
+    expect(menu().disabled).toBe(false)
+
+    editor!.destroy()
+    document.body.replaceChildren()
+    open([box('tip', false, line('Title'))]).setEditable(false, false)
+    // One drawn anew while it's read-only, as a change from another device is.
+    editor!.commands.setContent({ type: 'doc', content: [box('warning', false, line('Other'))] })
+    expect(menu().disabled).toBe(true)
+  })
+
   it('in a read-only document, doesn’t open itself when the caret lands in what’s folded', () => {
     open([box('tip', true, line('Title'), line('Hidden'))]).setEditable(false, false)
     inner(10)

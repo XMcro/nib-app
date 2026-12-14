@@ -208,7 +208,7 @@ describe('off the paper', () => {
     applyTheme(theme)
     const { paper } = colours()
     const daily = { time: null, change: async () => {}, invitations: false, changeInvitations: async () => {} }
-    const { container } = render(createElement(Goals, { goal: 0, onGoalChange: () => {}, daily, plus: false, onOpenBilling: () => {} }))
+    const { container } = render(createElement(Goals, { goal: 0, onGoalChange: () => {}, daily, stamps: true, plus: false, onOpenBilling: () => {} }))
     const switches = [...container.querySelectorAll('[role=switch]')]
     expect(switches.map((one) => one.getAttribute('aria-label'))).toEqual(['Daily reminder', 'Invitations to write'])
     for (const one of switches) {

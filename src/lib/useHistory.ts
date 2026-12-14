@@ -41,7 +41,9 @@ export function useHistory({ viewing, close, session, setNotice }: {
       // for a moment after another is opened.
       if (revision.itemId !== id) return setNotice(OTHER_NOTE)
       await guarded(async () => {
-        await putBack(id, await items.get(id), revision.body)
+        // Said, as Bring back says it: from a comparison the page changed with no word (the audit of 2026-12-12). Not
+        // when it was refused, which has its own.
+        if ((await putBack(id, await items.get(id), revision.body)) === true) setNotice('Restored. The text before is kept in History.')
         close()
       })
     })
@@ -57,8 +59,9 @@ export function useHistory({ viewing, close, session, setNotice }: {
         const current = await items.get(id)
         // Worked out from the text compared; if that has changed since, it would undo the change.
         if (!current || JSON.stringify(current.body) !== JSON.stringify(basis)) return setNotice('The text changed just then. Try again.')
-        await putBack(id, current, body)
-        setNotice('Brought back. The text before is kept in History.')
+        const put = await putBack(id, current, body, true)
+        if (put === 'changed') return setNotice('The text changed just then. Try again.')
+        if (put) setNotice('Brought back. The text before is kept in History.')
       })
     })
   }

@@ -72,6 +72,7 @@ const revisions = await import('./db/revisions')
 const vault = await import('./lib/vault')
 const { takeBackup } = await import('./lib/backup')
 const { readFolderSettings, replaceFolderSettings } = await import('./lib/folderSettings')
+const { setFeature } = await import('./lib/features')
 const { COALESCE_MS } = revisions
 
 const textOf = (body: JSONContent) => body.content?.[0]?.content?.[0]?.text ?? ''
@@ -1010,6 +1011,39 @@ describe('App templates', () => {
     plusOn.active = false
   })
 
+  it('offers no way to start a screenplay with Screenplays off in Features, and opens one already written as one', async () => {
+    plusOn.active = true
+    await items.create('page', bodyOf('INT. HOUSE - DAY'), { screenplay: true })
+    setFeature('screenplays', false)
+    try {
+      const user = userEvent.setup()
+      render(<App />)
+      const library = within(document.querySelector<HTMLElement>('.nib-library')!)
+      await user.click(library.getByRole('tab', { name: 'Pages' }))
+      await screen.findByText('INT. HOUSE - DAY')
+      expect(library.queryByRole('button', { name: 'New screenplay' })).toBeNull()
+      // Still a screenplay, and opened.
+      expect(library.getByText('Screenplay')).toBeTruthy()
+      await user.click(screen.getByText('INT. HOUSE - DAY'))
+      await waitFor(() => expect(screen.getByTestId<HTMLTextAreaElement>('editor').value).toBe('INT. HOUSE - DAY'))
+
+      await user.keyboard(`{${MOD}>}k{/${MOD}}`)
+      await screen.findByText('Version history')
+      expect(screen.queryByText('New screenplay')).toBeNull()
+      await user.keyboard('{Escape}')
+
+      act(() => setFeature('screenplays', true))
+      await user.keyboard(`{${MOD}>}k{/${MOD}}`)
+      expect(await screen.findByText('New screenplay')).toBeTruthy()
+      await user.keyboard('{Escape}')
+      await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Pages' }))
+      expect(await library.findByRole('button', { name: 'New screenplay' })).toBeTruthy()
+    } finally {
+      setFeature('screenplays', true)
+      plusOn.active = false
+    }
+  })
+
   it('starts a new note in a folder from the folder’s template, given in Edit, and a page there blank', async () => {
     const template = await items.create('note', bodyOf('SCENE'), { template: true })
     await items.create('note', bodyOf('OLD SCENE'), { folder: 'Novel' })
@@ -1068,7 +1102,7 @@ describe('App backup restore failure', () => {
     const wrong = new File(['{"hello":"world"}'], 'notes.json', { type: 'application/json' })
     await user.upload(input, wrong)
 
-    expect(await screen.findByText('This is not a Nib backup.')).toBeTruthy()
+    expect(await within(screen.getByRole('dialog', { name: 'Settings' })).findByText('This is not a Nib backup.')).toBeTruthy()
     expect(screen.queryByText(/Can’t save to this device/)).toBeNull()
   })
 
@@ -1081,7 +1115,7 @@ describe('App backup restore failure', () => {
     const input = await openRestore(user)
     await user.upload(input, new File(['not json at all'], 'junk.json', { type: 'application/json' }))
 
-    expect(await screen.findByText('This is not a Nib backup.')).toBeTruthy()
+    expect(await within(screen.getByRole('dialog', { name: 'Settings' })).findByText('This is not a Nib backup.')).toBeTruthy()
     expect(await db.items.get(keep)).toBeTruthy()
     expect(await stored()).toEqual(['KEEP ME'])
   })

@@ -36,6 +36,8 @@ export function attachmentCard(attached: Attached): HTMLElement {
   const button = part(card, 'button', 'open')
   button.type = 'button'
   button.textContent = 'Open'
+  // Said with what it opens: "Open", card after card, told VoiceOver nothing.
+  button.setAttribute('aria-label', `Open ${name}`)
   const kind = file.type.toLowerCase()
   const player = kind.startsWith('audio/') ? part(card, 'audio', 'player') : null
   if (player) {

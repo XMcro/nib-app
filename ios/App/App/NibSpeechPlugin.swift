@@ -172,30 +172,51 @@ public class NibSpeechPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDe
               let list = call.getArray("pieces", JSObject.self) else {
             return call.reject("Expected something to record.")
         }
+        // A pause only after something said, and half an hour of them in all: the page sends one between chapters,
+        // but script that ever got into it could have sent nothing else, the screen kept on for as long as they ran
+        // (the audit of 2026-12-12).
+        var paused = 0.0
+        var afterPause = true
         let pieces: [Piece] = list.compactMap { piece in
-            if let text = piece["say"] as? String, text.contains(where: { $0.isLetter || $0.isNumber }) { return .say(text) }
-            if let seconds = piece["pause"] as? Double, seconds > 0, seconds <= 10 { return .pause(seconds) }
+            if let text = piece["say"] as? String, text.contains(where: { $0.isLetter || $0.isNumber }) {
+                afterPause = false
+                return .say(text)
+            }
+            if let seconds = piece["pause"] as? Double, seconds > 0, seconds <= 10, !afterPause, paused + seconds <= 1800 {
+                afterPause = true
+                paused += seconds
+                return .pause(seconds)
+            }
             return nil
         }
         guard pieces.contains(where: { if case .say = $0 { return true } else { return false } }) else {
             return call.reject("Expected something to record.")
         }
         let rate = Float(call.getDouble("rate") ?? 1) * AVSpeechUtteranceDefaultSpeechRate
-        queue.async {
-            guard self.recording == nil else { return call.reject("Already recording.", "busy") }
-            do {
-                let folder = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-                    .appendingPathComponent("exports", isDirectory: true)
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let url = folder.appendingPathComponent(name)
-                try? FileManager.default.removeItem(at: url)
-                let clamped = min(max(rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
-                self.recording = Recording(call: call, url: url, pieces: pieces, rate: clamped, voice: Self.voice(call))
-                Self.keepAwake(true)
-                self.sayNext()
-            } catch {
-                call.reject("Couldn’t make the audio.", nil, error)
-            }
+        // Only with Nib in front and its cover down, as a voice note is begun (NibRecorder `start`): the writer asks
+        // for this from the Manuscript, and nothing else should.
+        DispatchQueue.main.async {
+            guard self.bridge?.viewController?.view.window?.windowScene?.activationState == .foregroundActive,
+                  !NibLock.shared.locked, !NibLock.shared.covering else { return call.reject("Nib isn’t in front.", "away") }
+            self.queue.async { self.begin(call, name: name, pieces: pieces, rate: rate) }
+        }
+    }
+
+    /// On the plugin's queue, once Nib is known to be in front.
+    private func begin(_ call: CAPPluginCall, name: String, pieces: [Piece], rate: Float) {
+        guard recording == nil else { return call.reject("Already recording.", "busy") }
+        do {
+            let folder = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                .appendingPathComponent("exports", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let url = folder.appendingPathComponent(name)
+            try? FileManager.default.removeItem(at: url)
+            let clamped = min(max(rate, AVSpeechUtteranceMinimumSpeechRate), AVSpeechUtteranceMaximumSpeechRate)
+            recording = Recording(call: call, url: url, pieces: pieces, rate: clamped, voice: Self.voice(call))
+            Self.keepAwake(true)
+            sayNext()
+        } catch {
+            call.reject("Couldn’t make the audio.", nil, error)
         }
     }
 

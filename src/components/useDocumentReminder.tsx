@@ -43,6 +43,6 @@ export function useDocumentReminder(activeItem: Item | undefined, focusMode: boo
       </button>
     ),
     /** Its row in the palette, with a document open and where reminders can ring. */
-    commands: activeItem && remindersAvailable ? [{ id: 'remind', label: set ? 'Change reminder…' : 'Remind me…', run: () => setReminding(true) }] : [],
+    commands: activeItem && remindersAvailable ? [{ id: 'remind', label: set ? 'Change reminder…' : 'Remind me…', kept: set, run: () => setReminding(true) }] : [],
   }
 }

@@ -16,6 +16,7 @@ const daysBack = (n: number) => localDay(Date.now() - n * DAY)
 
 beforeEach(() => {
   localStorage.clear()
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): these are theirs
   sessionStorage.clear()
   // A device long past the review's first week (lib/review).
   firstUse(Date.now() - 400 * DAY)
@@ -162,6 +163,16 @@ describe('what the buddy watches for', () => {
     act(() => spoke())
     opened.then({ open: { id: 'nell', words: 40 } })
     expect(opened.said()).toBeNull()
+  })
+
+  // Stamps off (lib/features): the stamp is kept all the same, and not spoken of.
+  it('with stamps off, says Nell’s sentence is delivered without a word of the stamp, which is kept', () => {
+    localStorage.removeItem('nib-features')
+    localStorage.setItem('nib-inkwell-finishing', JSON.stringify({ id: 'nell', words: 28 }))
+    const opened = watch({ open: { id: 'nell', words: 28 } })
+    opened.then({ open: { id: 'nell', words: 31 } })
+    expect(localStorage.getItem('nib-inkwell-delivered')).toBe(localDay(Date.now()))
+    expect(opened.said()).toBe('Delivered, at last. Nell would be glad.')
   })
 
   it('says nothing while it’s off, and forgets what it had to say when turned off', () => {

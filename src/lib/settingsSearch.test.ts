@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { searchSettings, settingsIndex, type SettingsHas } from './settingsSearch'
 
-const WEB: SettingsHas = { app: false, mac: false, touch: false, feedback: false, share: false, rate: false, winter: false, sync: true, voice: false }
-const PHONE: SettingsHas = { app: true, mac: false, touch: true, feedback: true, share: true, rate: true, winter: false, sync: true, voice: true }
-const MAC: SettingsHas = { app: true, mac: true, touch: false, feedback: true, share: true, rate: true, winter: false, sync: true, voice: true }
+const WEB: SettingsHas = { app: false, mac: false, touch: false, feedback: false, share: false, rate: false, winter: false, sync: true, voice: false, stamps: true }
+const PHONE: SettingsHas = { app: true, mac: false, touch: true, feedback: true, share: true, rate: true, winter: false, sync: true, voice: true, stamps: true }
+const MAC: SettingsHas = { app: true, mac: true, touch: false, feedback: true, share: true, rate: true, winter: false, sync: true, voice: true, stamps: true }
 const names = (has: SettingsHas) => settingsIndex(has).map((entry) => entry.label)
 const find = (has: SettingsHas, typed: string) => searchSettings(settingsIndex(has), typed).map((entry) => entry.label)
 
@@ -30,10 +30,20 @@ describe('the settings search finds', () => {
     expect(names({ ...PHONE, winter: true })).toContain('Winter')
   })
 
+  it('each feature by its name and what it’s called elsewhere, in Features', () => {
+    for (const has of [WEB, PHONE, MAC]) {
+      expect(searchSettings(settingsIndex(has), 'features')[0]).toMatchObject({ label: 'Features', page: 'features', place: true })
+      expect(find(has, 'manuscript')).toContain('Books')
+      expect(find(has, 'script')).toContain('Screenplays')
+      expect(find(has, 'checklist')).toContain('To-dos')
+      expect(find(has, 'tasks')).toContain('To-dos')
+    }
+  })
+
   it('the reminder before a voice note only where one can be made', () => {
     expect(find(PHONE, 'recording')).toContain('Before you record')
     expect(find(MAC, 'meeting')).toContain('Before you record')
-    expect(names({ ...PHONE, voice: false })).not.toContain('Before you record')
+    expect(names({ ...PHONE, voice: false, stamps: true })).not.toContain('Before you record')
     expect(names(WEB)).not.toContain('Before you record')
   })
 
@@ -47,6 +57,66 @@ describe('the settings search finds', () => {
     }
   })
 
+  // "inbox", a reason to have Plus, and "turn off sync" found nothing (the audit of 2026-12-12).
+  it('what Sync has with it on: the inbox, signed sync, and the ways to change or end it', () => {
+    const typed: [string, string][] = [
+      ['inbox', 'Inbox'],
+      ['signed', 'Require signed sync'],
+      ['turn off sync', 'Turn off sync on this device'],
+      ['delete', 'Delete everything on the server'],
+      ['fetch again', 'Fetch everything again'],
+      ['change code', 'Change the sync code'],
+    ]
+    for (const [words, label] of typed) {
+      expect(find(PHONE, words)).toContain(label)
+      expect(find({ ...PHONE, sync: false }, words)).not.toContain(label)
+      expect(searchSettings(settingsIndex(PHONE), words).find((entry) => entry.label === label)?.page).toBe('sync')
+    }
+    // A new code is made only in the app.
+    expect(names(WEB)).not.toContain('Change the sync code')
+    expect(find(WEB, 'inbox')).toContain('Inbox')
+  })
+
+  // The audit of 12 December (U13): a switch for them, in Goals, where the rewards are: the app's.
+  it('the day’s coins and pack coming up by themselves, in Goals, only in the app', () => {
+    const label = 'Today’s coins and pack as Nib opens'
+    for (const typed of ['coins', 'pack', 'stamps', 'rewards', 'pop up']) expect(find(PHONE, typed)).toContain(label)
+    expect(searchSettings(settingsIndex(MAC), 'coins').find((entry) => entry.label === label)?.page).toBe('goals')
+    expect(names(WEB)).not.toContain(label)
+  })
+
+  // Stamps (lib/features): the switch is found in the app, on or off; what's only there with stamps on, only then.
+  it('Stamps in Features in the app, and the pack’s reminder and the day’s cards only with stamps on', () => {
+    const off = { ...PHONE, stamps: false }
+    expect(searchSettings(settingsIndex(off), 'stamps')[0]).toMatchObject({ label: 'Stamps', page: 'features' })
+    expect(find(off, 'stampbook')).toEqual(['Stamps'])
+    expect(names(off)).not.toContain('Daily reminder')
+    expect(names(off)).not.toContain('Today’s coins and pack as Nib opens')
+    expect(names(off)).toContain('Invitations to write')
+    expect(names(PHONE)).toContain('Daily reminder')
+    expect(names(PHONE)).toContain('Today’s coins and pack as Nib opens')
+    expect(names(WEB)).not.toContain('Stamps')
+  })
+
+  // Every feature a switch (lib/features): each found in Features by what a writer would call it, where this copy has it.
+  it('each feature’s switch in Features, and its own rows only while it’s on', () => {
+    for (const [typed, label] of [['voice', 'Voice notes'], ['sprint', 'Sprints and goals'], ['tabs', 'Tabs and side by side'], ['wordpress', 'Your blog'], ['streak', 'Daily goal'], ['rain', 'Focus sounds']] as const) {
+      expect(searchSettings(settingsIndex(PHONE), typed).some((found) => found.label === label && found.page === 'features'), typed).toBe(true)
+    }
+    // A browser has no switch for what only the app has.
+    for (const label of ['Voice notes', 'Sprints and goals', 'Writing groups', 'Your blog']) expect(settingsIndex(WEB).some((entry) => entry.page === 'features' && entry.label === label), label).toBe(false)
+    expect(settingsIndex(WEB).filter((entry) => entry.page === 'features' && !entry.place).map((entry) => entry.label)).toEqual(['Books', 'Screenplays', 'To-dos', 'Templates', 'Notes to self'])
+
+    const off = { ...PHONE, off: ['dailyGoal', 'styleCheck', 'groups', 'blog'] as const }
+    for (const label of ['Daily goal', 'Your year', 'Books and folders']) expect(settingsIndex(off).some((entry) => entry.page === 'goals' && entry.label === label), label).toBe(false)
+    expect(settingsIndex(off).some((entry) => entry.page === 'writing' && entry.label === 'Style check')).toBe(false)
+    expect(settingsIndex(off).some((entry) => entry.page === 'data' && ['Your blog', 'Writing groups'].includes(entry.label))).toBe(false)
+    expect(settingsIndex(PHONE).some((entry) => entry.page === 'data' && entry.label === 'Writing groups')).toBe(true)
+    // The Mac has no invitations (lib/invitationSwitch), and no Goals at all with nothing in it.
+    expect(names(MAC)).not.toContain('Invitations to write')
+    expect(names({ ...MAC, goals: false })).not.toContain('Goals')
+  })
+
   it('nothing for nothing typed', () => {
     expect(find(PHONE, '')).toEqual([])
     expect(find(PHONE, '   ')).toEqual([])
@@ -55,7 +125,7 @@ describe('the settings search finds', () => {
   it('a place first, then names that start with what’s typed', () => {
     const found = find(PHONE, 'sync')
     expect(found[0]).toBe('Sync & backup')
-    expect(found.slice(1)).toEqual(['Sync', 'Sync code', 'Sync now', 'Sync only when I ask'])
+    expect(found.slice(1, 5)).toEqual(['Sync', 'Sync code', 'Sync now', 'Sync only when I ask'])
   })
 
   it('by the other words someone might use, and every word typed', () => {
@@ -72,7 +142,7 @@ describe('the settings search finds', () => {
   })
 
   it('where each is: every page it names is one Settings has', () => {
-    const pages = new Set(['look', 'writing', 'goals', 'billing', 'backup', 'data', 'privacy', 'help', 'sync', 'voices'])
+    const pages = new Set(['look', 'writing', 'features', 'goals', 'billing', 'backup', 'data', 'privacy', 'help', 'sync', 'voices'])
     for (const entry of settingsIndex(MAC)) expect(pages.has(entry.page), entry.label).toBe(true)
   })
 })

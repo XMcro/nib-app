@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { JSONContent } from '@tiptap/react'
 import { db, type Item, type Revision } from '../db/db'
 import * as items from '../db/items'
@@ -18,9 +18,11 @@ import {
 import { arrange, readFolderSettings, replaceFolderSettings } from './folderSettings'
 import { deleteSavedLook, parseLook, readSavedLooks, replaceSavedLooks, saveLook, setLook } from './look'
 import { addSubmission, readSubmissions, removeSubmission, replaceSubmissions } from './submissions'
+import { addList, addTodo, readTodos, removeTodo, replaceTodos } from './todoStore'
 import { allowedImageSrc, filterBodyImages } from './image'
 import { readSort, writeSort } from './sort'
 import { readTheme, writeTheme } from './theme'
+import * as vault from './vault'
 
 /**
  * Restore is an import boundary; dump is an export boundary. Both use
@@ -267,6 +269,21 @@ describe('restoreBackup', () => {
     expect(readSubmissions()).toEqual(sent)
     await restoreBackup(serializeBackup(buildBackup([item({ id: 'one' })], [], {}, AT)))
     expect(readSubmissions()).toEqual(sent)
+  })
+
+  it('round-trips the to-dos and their lists, a deleted one too, and leaves this device’s for a backup with none', async () => {
+    replaceTodos({})
+    expect(JSON.parse((await takeBackup()).content).preferences).not.toHaveProperty('todos')
+    const groceries = addList('Groceries')!
+    addTodo('Milk', { list: groceries, due: '2026-12-14', time: '08:00' })
+    removeTodo(addTodo('Gone')!)
+    const sent = readTodos()
+    const file = (await takeBackup()).content
+    replaceTodos({})
+    await restoreBackup(file)
+    expect(readTodos()).toEqual(sent)
+    await restoreBackup(serializeBackup(buildBackup([item({ id: 'one' })], [], {}, AT)))
+    expect(readTodos()).toEqual(sent)
   })
 
   it('round-trips a document’s goal, a removed one, and none', async () => {
@@ -612,5 +629,73 @@ describe('sketches', () => {
     const body = (await items.get('sketched'))?.body
     expect(body?.content?.[0].content?.[0].attrs?.src).toBe(PNG)
     expect(drawingIn(body)).toBeNull()
+  })
+})
+
+// The audit of 12 December (S2): a locked note's share keys, owner tokens, passwords and blog links were in every
+// backup in the clear. A backup holds them sealed with its text (Item `sealedLinks`).
+describe('a locked note’s shared drafts and blog posts', () => {
+  const share = { slug: 'S'.repeat(22), key: 'K'.repeat(43), owner: 'O'.repeat(43), password: 'tide-and-lantern', createdAt: 1, expiresAt: Date.now() + 86_400_000 }
+  const post = { site: 'https://blog.example', id: '42', url: 'https://blog.example/?p=42', edit: 'https://blog.example/wp-admin/post.php?post=42&action=edit', pictures: {} }
+  afterEach(() => vault.closeVault())
+
+  async function lockedNote() {
+    const id = await items.create('note', para('The ferry leaves at 07:40'), { folder: 'Harbour' })
+    await items.setShares(id, [share])
+    await items.setPosted(id, post)
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, para('The ferry leaves at 07:40'))
+    return id
+  }
+
+  it('are in its backup sealed: no share’s key, owner token or password, nor a blog link, in the clear', async () => {
+    const id = await lockedNote()
+    const { content } = await takeBackup()
+    for (const secret of [share.slug, share.key, share.owner, share.password, 'blog.example', 'ferry']) expect(content).not.toContain(secret)
+    expect(JSON.parse(content).items[0].sealedLinks).toEqual((await items.get(id))!.sealedLinks)
+  })
+
+  it('come back exactly from it, with the vault open, or with it shut once it next opens, and the share can still be stopped', async () => {
+    const id = await lockedNote()
+    const { content } = await takeBackup()
+    await restoreBackup(content)
+    expect(await items.get(id)).toMatchObject({ shares: [share], posted: [post] })
+
+    vault.closeVault()
+    await restoreBackup(content)
+    const restored = (await items.get(id))!
+    expect(restored).not.toHaveProperty('shares')
+    await vault.openVault('harbour lights', [{ id, vault: restored.vault! }])
+    // As opening the vault does (useOpenDocument answerVault).
+    await items.sealCopies()
+    // Its owner token back is what stopping the share sends (share/index revokeShare), and deleting it for good stops it.
+    expect(await items.get(id)).toMatchObject({ shares: [share], posted: [post] })
+  })
+
+  it('in an older backup, in the clear without a seal, come back as they always have', async () => {
+    const id = await lockedNote()
+    const sealedText = (await items.get(id))!.vault
+    const file = JSON.parse((await takeBackup()).content)
+    // As a Nib before the seal wrote it.
+    delete file.items[0].sealedLinks
+    Object.assign(file.items[0], { shares: [share], posted: [post] })
+    vault.closeVault()
+    await restoreBackup(JSON.stringify(file))
+    expect(await items.get(id)).toMatchObject({ vault: sealedText, shares: [share], posted: [post], folder: 'Harbour' })
+  })
+
+  it('are all an older Nib, which doesn’t know the seal, loses of the note in a newer backup', async () => {
+    const id = await lockedNote()
+    const before = (await items.get(id))!
+    const file = JSON.parse((await takeBackup()).content)
+    // An older Nib reads only the fields it knows (lib/backup asItem): the seal isn't one.
+    for (const entry of file.items) delete entry.sealedLinks
+    vault.closeVault()
+    await restoreBackup(JSON.stringify(file))
+    const restored = (await items.get(id))!
+    const { shares: _s, posted: _p, sealedLinks: _l, rev: _r, ...kept } = before
+    expect(restored).toEqual({ ...kept, rev: restored.rev })
+    await vault.openVault('harbour lights', [{ id, vault: restored.vault! }])
+    expect(await vault.unseal(id, restored.vault!)).toEqual(para('The ferry leaves at 07:40'))
   })
 })

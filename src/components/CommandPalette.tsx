@@ -12,6 +12,8 @@ export type Command = {
   searchOnly?: boolean
   /** Shown on every device, unlike `hint`, which is a keyboard shortcut. "Plus" for what needs Nib Plus. */
   badge?: string
+  /** The way to what's already there (a reminder set, a draft shared): it stays with its feature off (lib/featureCommands). */
+  kept?: boolean
   run: () => void
 }
 

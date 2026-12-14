@@ -148,6 +148,15 @@ describe('what Nib asks once', () => {
     held.fails = true
     expect(await askDue()).toBeNull()
   })
+
+  it('lets the launch go uncounted when storage is full, rather than stop Nib opening', () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    onTestFinished(() => full.mockRestore())
+    expect(() => countLaunch()).not.toThrow()
+    expect(launches()).toBe(0)
+  })
 })
 
 describe('the two weeks for feedback', () => {

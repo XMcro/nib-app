@@ -66,6 +66,22 @@ describe('the daily reminder’s fortnight on the device', () => {
     expect(device).toHaveLength(14)
   })
 
+  // Stamps off (lib/features): a collector's fortnight from before, still waiting on the device, never rings.
+  it('is all taken off with stamps off, at whatever time is kept, and set again as they’re turned on', async () => {
+    device = dailyTimes('19:00', Date.now(), false)
+    const { rerender } = renderHook(({ packs }: { packs: boolean }) => useDailyReminder(false, packs), { initialProps: { packs: false } })
+    await settled()
+    expect(device).toEqual([])
+    // The time is kept, for the day they're on.
+    expect(JSON.parse(localStorage.getItem('nib-daily-reminder')!)).toBe('19:00')
+    back()
+    await settled()
+    expect(native.set).not.toHaveBeenCalled()
+    rerender({ packs: true })
+    await settled()
+    expect(device).toEqual(dailyTimes('19:00', Date.now(), false))
+  })
+
   it('has only today’s taken off once today’s pack is opened', async () => {
     device = dailyTimes('19:00', Date.now(), false)
     const { rerender } = renderHook(({ opened }: { opened: boolean }) => useDailyReminder(opened), { initialProps: { opened: false } })
@@ -105,7 +121,7 @@ describe('the daily reminder’s fortnight on the device', () => {
     expect(ids()).toEqual(['04', '05', '06', '07', '08', '09', '10'].map((date) => `${DAILY}2026-11-${date}`))
     expect(device.every((one) => one.title !== DAILY_TITLE && new Date(one.at).getHours() === 18 && new Date(one.at).getMinutes() === 45)).toBe(true)
     localStorage.setItem('nib-goal-calendar', JSON.stringify({ '2026-11-04': 120 }))
-    act(() => tellInvitations({ documents: [], plus: false, inkwell: false, wrote: true }))
+    act(() => tellInvitations({ documents: [], plus: false, inkwell: false, stamps: true, wrote: true }))
     await settled()
     expect(ids()[0]).toBe(`${DAILY}2026-11-05`)
     expect(device).toHaveLength(6)
@@ -113,14 +129,14 @@ describe('the daily reminder’s fortnight on the device', () => {
 
   it('with both on, a day written on has no notification at all: not the pack’s line in the invitation’s place', async () => {
     const { tellInvitations } = await import('./invitations')
-    tellInvitations({ documents: [], plus: false, inkwell: false, wrote: false })
+    tellInvitations({ documents: [], plus: false, inkwell: false, stamps: true, wrote: false })
     localStorage.setItem('nib-invitations', JSON.stringify(true))
     renderHook(() => useDailyReminder(false))
     await settled()
     const today = `${DAILY}2026-11-04`
     expect(device.find((one) => one.id === today)).toMatchObject({ at: at('2026-11-04', '19:00') })
     localStorage.setItem('nib-goal-calendar', JSON.stringify({ '2026-11-04': 120 }))
-    act(() => tellInvitations({ documents: [], plus: false, inkwell: false, wrote: true }))
+    act(() => tellInvitations({ documents: [], plus: false, inkwell: false, stamps: true, wrote: true }))
     await settled()
     expect(ids()).not.toContain(today)
     // The reminder alone is as it always was: the pack's, whatever was written.
@@ -133,7 +149,7 @@ describe('the daily reminder’s fortnight on the device', () => {
   // Every device's words (lib/dayWords): written on the Mac, the day is written on, and the days away are the Mac's too.
   it('goes by the words of every device: none today once the Mac has written, and no days away the day after', async () => {
     const { tellInvitations, LINES } = await import('./invitations')
-    tellInvitations({ documents: [], plus: false, inkwell: false, wrote: false })
+    tellInvitations({ documents: [], plus: false, inkwell: false, stamps: true, wrote: false })
     localStorage.setItem('nib-daily-reminder', JSON.stringify(null))
     localStorage.setItem('nib-invitations', JSON.stringify(true))
     // Last written on here ten days ago; on the Mac, yesterday.

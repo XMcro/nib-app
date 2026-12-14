@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FEEDBACK_MAX, FEEDBACK_MIN } from '../src/lib/reported'
-import { ALERT_EVERY_MS, alertPhone, BUGS_PATH, Feedback, feedbackRequests, handleFeedback, IDEAS_PATH, INBOX_URL, MOST_KEPT, PER_NETWORK, PER_WIDE } from './feedback'
+import { ALERT_EVERY_MS, alertPhone, BUGS_PATH, Feedback, feedbackRequests, handleFeedback, IDEAS_PATH, INBOX_URL, MOST_KEPT, PER_DAY, PER_NETWORK, PER_WIDE } from './feedback'
 import type { QuotaRequests } from './quota'
 import { sqlite } from './testing'
 
@@ -420,6 +420,30 @@ describe('a bug report', () => {
     expect((await owner('DELETE', '/v1/feedback/bug-reports/1', 'not-the-key')).status).toBe(404)
     expect((await owner('DELETE', '/v1/feedback/bug-reports?through=1', null)).status).toBe(404)
     expect(await readBugs()).toHaveLength(1)
+  })
+
+  // Both kinds took from the one 500 a day for everyone, so a flood of ideas from enough networks kept every bug
+  // report out till midnight (the audit of 2026-12-12, S7).
+  it('has a day’s limit for everyone of its own, so a flood of ideas can’t keep bug reports out, nor bug reports ideas', async () => {
+    const someone = (i: number) => `203.${Math.floor(i / 256)}.${i % 256}.7`
+    const full = { error: 'So many people have written today that Nib’s inbox is full. Please try again tomorrow.' }
+    const ideas = server()
+    for (let i = 0; i < PER_DAY; i++) expect((await ideas.post(BODY, someone(i))).status).toBe(200)
+    expect((await ideas.post(BODY, someone(PER_DAY))).status).toBe(429)
+    expect((await ideas.postBug(BUG, someone(PER_DAY + 1))).status).toBe(200)
+    const bugs = server()
+    for (let i = 0; i < PER_DAY; i++) expect((await bugs.postBug(BUG, someone(i))).status).toBe(200)
+    const refused = await bugs.postBug(BUG, someone(PER_DAY))
+    expect(refused.status).toBe(429)
+    expect(await refused.json()).toEqual(full)
+    expect((await bugs.post(BODY, someone(PER_DAY + 1))).status).toBe(200)
+  })
+
+  it('at a full inbox, gives back its own place in everyone’s day', async () => {
+    const { postBug, feedback, used } = server()
+    for (let i = 0; i < MOST_KEPT; i++) feedback.add('a bug', 'mac', '1.10.10', '2026-11-09', 'bug')
+    expect((await postBug(BUG)).status).toBe(503)
+    expect([...used.entries()].filter(([name]) => name.endsWith('everyone')).every(([, n]) => n === 0)).toBe(true)
   })
 
   // As a Worker from before bugs counts only its ideas, so it and this one agree on whether there's room.

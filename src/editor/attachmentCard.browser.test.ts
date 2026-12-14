@@ -70,6 +70,16 @@ afterEach(() => {
 })
 
 describe('an attachment’s card', () => {
+  // Every card's button read "Open", with no word of what (the audit of 2026-12-12).
+  it('names the file its Open is for, to VoiceOver, the button still reading Open', () => {
+    open(attachment('report.pdf', 'application/pdf'), attachment('tides.mp3', 'audio/mpeg'))
+    const buttons = [...editor!.view.dom.querySelectorAll<HTMLButtonElement>('button.nib-attachment-open')]
+    expect(buttons.map((open) => [open.textContent, open.getAttribute('aria-label')])).toEqual([
+      ['Open', 'Open report.pdf'],
+      ['Open', 'Open tides.mp3'],
+    ])
+  })
+
   it('opens its file at Open, saying so while it does, and leaves the cursor where it was', async () => {
     open(attachment('report.pdf', 'application/pdf'))
     editor!.commands.focus('start')

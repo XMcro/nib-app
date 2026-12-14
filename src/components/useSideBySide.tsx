@@ -78,7 +78,7 @@ export function useSideBySide({ session, everything, activeItem, features, focus
         : besideItem
           ? [
               { id: 'beside-swap', label: 'Swap with the document beside', run: () => void swapBeside() },
-              { id: 'beside', label: 'Close the document beside', run: () => setBeside(null) },
+              { id: 'beside', label: 'Close the document beside', kept: true, run: () => setBeside(null) },
             ]
           : plusRow({ id: 'beside', label: 'Open beside…', run: () => setPicking(palette === 'touch' ? 'touch' : 'keyboard') }, BESIDE_PLUS),
   }

@@ -3,7 +3,7 @@ import type { JSONContent } from '@tiptap/react'
 import type { Revision } from '../db/db'
 import { describeLength } from '../lib/stats'
 import { plainText } from '../lib/text'
-import { relativeTime } from '../lib/time'
+import { momentOf } from '../lib/time'
 import { Comparison } from './Comparison'
 
 /**
@@ -100,7 +100,8 @@ export function HistoryPanel({
             {shown.map((revision, index) => {
               const when = (
                 <>
-                  <div className="text-[13px] leading-[1.35]">{index === 0 ? 'Current' : relativeTime(revision.createdAt)}</div>
+                  {/* Its day and time: "last week" was twenty saves alike (the audit of 2026-12-12). */}
+                  <div className="text-[13px] leading-[1.35]">{index === 0 ? 'Current' : momentOf(revision.createdAt)}</div>
                   <div className="mt-[3px] text-[11px] text-muted">{describeLength(plainText(revision.body))}</div>
                 </>
               )

@@ -37,8 +37,7 @@ let defaultApi: GroupsApi | undefined
 export function useGroupSprint(sprint: Sprint | null, done: SprintDone | null, api: GroupsApi = (defaultApi ??= groupsApi())) {
   const lastSent = useRef({ words: -1, at: 0 })
 
-  async function send(words: number) {
-    const joined = joinedSprint()
+  async function send(words: number, joined = joinedSprint()) {
     const membership = joined && readGroups()[joined.group]
     if (!joined || !membership || membership.left !== undefined) return
     lastSent.current = { words, at: Date.now() }
@@ -56,8 +55,11 @@ export function useGroupSprint(sprint: Sprint | null, done: SprintDone | null, a
 
   const final = done?.written ?? null
   useEffect(() => {
-    if (final === null || !joinedSprint()) return
-    void send(final).then(letGo)
+    const joined = joinedSprint()
+    if (final === null || !joined) return
+    // Let go of now, not once sent: a sprint joined straight after (App `joinGroupSprint`) is kept, and isn't let go of.
+    letGo()
+    void send(final, joined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [final])
 }

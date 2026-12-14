@@ -58,7 +58,7 @@ export const Callout = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes), 0],
 
   addNodeView() {
-    return ({ node: first, getPos, editor }) => {
+    return ({ node: first, getPos, editor, view }) => {
       let node = first
       const dom = document.createElement('div')
       dom.className = 'nib-callout'
@@ -86,6 +86,8 @@ export const Callout = Node.create({
         dom.toggleAttribute('data-collapsed', collapsed)
         picture.replaceChildren(icon(ICONS[kind]))
         menu.value = kind
+        // In a read-only document it opened from the keyboard, and snapped back. The view's, not the editor's, which has none yet as it's first drawn.
+        menu.disabled = !view.editable
         fold.setAttribute('aria-expanded', String(!collapsed))
         fold.setAttribute('aria-label', collapsed ? 'Expand callout' : 'Collapse callout')
       }
@@ -139,6 +141,17 @@ export const Callout = Node.create({
     const { editor, name } = this
     return [
       new Plugin({
+        // Its type menus turned off and on as the document is made read-only and writable again, which draws nothing anew.
+        view: (view) => {
+          let editable = view.editable
+          return {
+            update(view) {
+              if (view.editable === editable) return
+              editable = view.editable
+              for (const menu of view.dom.querySelectorAll<HTMLSelectElement>('.nib-callout-kind select')) menu.disabled = !editable
+            },
+          }
+        },
         appendTransaction: (transactions, _, state) => {
           if (!editor.isEditable || !transactions.some((tr) => tr.selectionSet || tr.docChanged)) return null
           const { $head } = state.selection

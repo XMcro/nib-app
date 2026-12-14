@@ -257,6 +257,8 @@ function notes(article: HTMLElement, slug: string, key: string, fetch: typeof wi
   name.setAttribute('aria-label', 'Your name, optional')
   name.placeholder = 'Your name (optional)'
   const message = element('p', 'hint', 'Only the writer sees notes.')
+  // What went wrong, heard where it's said (the audit of 2026-12-12).
+  message.setAttribute('role', 'status')
   const actions = element('div', 'actions')
   const cancel = element('button', 'quiet', 'Cancel')
   cancel.type = 'button'
@@ -309,6 +311,8 @@ function notes(article: HTMLElement, slug: string, key: string, fetch: typeof wi
         text.value = ''
         close()
         open.textContent = 'Sent. Add another note'
+        // The form went with the focus in it: here, "Sent" is heard.
+        open.focus()
         return
       }
       const reason = ((await response.json().catch(() => null)) as { error?: string } | null)?.error

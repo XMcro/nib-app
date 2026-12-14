@@ -19,8 +19,11 @@ export function useStamps(plus: boolean): {
   today: string
   /** Today's pack, not yet opened. */
   waiting: boolean
-  /** Opens it: its stamps kept, and what it held; null while `behind`. */
-  openPack: () => Pack | null
+  /**
+   * Opens it: its stamps kept, and what it held; null while `behind`. `quietly`, with stamps off (lib/keptOff): not
+   * counted as opened by the writer, and null if it was opened already, here or elsewhere.
+   */
+  openPack: (quietly?: boolean) => Pack | null
   stamps: string[]
   /** What the coins do (lib/marketActions). */
   market: StampMarket
@@ -92,12 +95,16 @@ export function useStamps(plus: boolean): {
   return {
     today,
     waiting,
-    openPack: () => {
+    openPack: (quietly) => {
       if (behindNow()) return null
-      count('pack_opened')
       const days = readStamps()
       const book = readBook()
       const all = readTrades()
+      if (quietly && book.some(([day]) => day === today)) {
+        setReceived(book)
+        return null
+      }
+      if (!quietly) count('pack_opened')
       const before = copiesOf(book.filter(([day]) => day !== today), all)
       // Opened already today, from another window: as it was.
       const held = book.filter(([day]) => day === today).map(([, no]) => no)

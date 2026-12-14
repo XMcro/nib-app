@@ -80,6 +80,22 @@ describe('sending to your blog', () => {
     expect(blog.send).not.toHaveBeenCalled()
   })
 
+  // Open since the audit of 2026-11-22: Send to your blog pressed again from Commands while a draft was on its way made a second draft.
+  it('does nothing when pressed again while one is on its way, and sends again once it has gone', async () => {
+    const id = await items.create('page', body('Salt and weed'))
+    let arrive = (_: unknown) => {}
+    blog.send.mockReturnValueOnce(new Promise((resolve) => (arrive = resolve))).mockResolvedValueOnce(sent('42', true))
+    const first = actions(id).sendToBlog()
+    await vi.waitFor(() => expect(blog.send).toHaveBeenCalledOnce())
+    await actions(id).sendToBlog()
+    expect(blog.send).toHaveBeenCalledOnce()
+    arrive(sent('42'))
+    await first
+    expect(setNotice.mock.calls.at(-1)![0].text).toBe('Sent to blog.example as a draft.')
+    await actions(id).sendToBlog()
+    expect(blog.send).toHaveBeenCalledTimes(2)
+  })
+
   it('won’t send a locked one with the vault shut', async () => {
     const id = await items.create('page', body('Salt and weed'))
     await db.items.update(id, { vault: { v: 1, iv: 'a', data: 'b' } as never })

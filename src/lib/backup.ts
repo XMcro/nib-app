@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import type { Item, Revision } from '../db/db'
-import { listAll, replaceAll } from '../db/items'
+import { listAll, replaceAll, sealLinks } from '../db/items'
 import * as revisions from '../db/revisions'
 import { forBackup, readFields, readRevision } from './documentFields'
 import { asVault, isCiphertext } from './vault'
@@ -10,6 +10,7 @@ import { isTime } from './time'
 import { allowedImageSrc, filterBodyImages, mapImageSrcs } from './image'
 import { readSort, SORTS, writeSort, type Sort } from './sort'
 import { asSubmissions, readSubmissions, replaceSubmissions, type Submissions } from './submissions'
+import { asTodos, readTodos, replaceTodos, type Todos } from './todoStore'
 import { isTheme, readTheme, writeTheme, type Theme } from './theme'
 
 /**
@@ -49,6 +50,8 @@ export type BackupPreferences = {
   looks?: SavedLooks
   /** The submission tracker's (lib/submissions), when there are any, the deleted with them. */
   submissions?: Submissions
+  /** The to-dos and their lists (lib/todoStore), when there are any, the deleted with them. */
+  todos?: Todos
 }
 
 /** The folders' settings, for a backup's preferences: none at all is left out, as it was before there were any. */
@@ -67,6 +70,12 @@ export function savedLookPreferences(): Pick<BackupPreferences, 'looks'> {
 export function submissionPreferences(): Pick<BackupPreferences, 'submissions'> {
   const submissions = readSubmissions()
   return Object.keys(submissions).length > 0 ? { submissions } : {}
+}
+
+/** The to-dos, for a backup's preferences, the same way. */
+export function todoPreferences(): Pick<BackupPreferences, 'todos'> {
+  const todos = readTodos()
+  return Object.keys(todos).length > 0 ? { todos } : {}
 }
 
 export type BackupFile = {
@@ -175,10 +184,52 @@ export async function takeBackup(preferences: BackupPreferences = { theme: readT
   const history = keep ? everyRevision.filter((entry) => kept.has(entry.itemId)) : everyRevision
   return {
     empty: records.length === 0 && history.length === 0,
-    content: serializeBackup(buildBackup(records, history, { ...preferences, ...folderPreferences(), ...savedLookPreferences(), ...submissionPreferences() }, at)),
+    content: serializeBackup(buildBackup(records, history, { ...preferences, ...folderPreferences(), ...savedLookPreferences(), ...submissionPreferences(), ...todoPreferences() }, at)),
     filename: backupFilename(at),
     type: 'application/json;charset=utf-8',
   }
+}
+
+/** The pictures (`images`) a body names, by their keys. */
+function picturesIn(body: unknown, into: Set<string>, depth = 0) {
+  if (!isRecord(body) || depth > 200) return
+  const src = isRecord(body.attrs) ? body.attrs.src : undefined
+  if (body.type === 'image' && typeof src === 'string' && src.startsWith(IMAGE_REF_PREFIX)) into.add(src.slice(IMAGE_REF_PREFIX.length))
+  if (Array.isArray(body.content)) for (const child of body.content) picturesIn(child, into, depth + 1)
+}
+
+/**
+ * A backup's file, `text`, with the document `item` as it's stored now in place of what it held of it, and none of its
+ * past versions, nor the pictures only those had: for a note locked since (lib/backupFolder `lockedOut`). Nothing else
+ * in it changes, its time included, and nothing is added. Null if it held nothing of it; throws if it isn't a backup.
+ */
+export function replacedIn(text: string, item: Item): string | null {
+  const file = JSON.parse(text) as unknown
+  if (!isRecord(file) || file.kind !== BACKUP_KIND || !Array.isArray(file.items) || !Array.isArray(file.revisions)) throw new BackupError('This backup is damaged.')
+  const mine = (entry: unknown) => isRecord(entry) && entry.id === item.id
+  const its = (entry: unknown) => isRecord(entry) && entry.itemId === item.id
+  if (!file.items.some(mine) && !file.revisions.some(its)) return null
+  const gone = new Set<string>()
+  for (const entry of file.items.filter(mine)) {
+    picturesIn(entry.body, gone)
+    if (isRecord(entry.unsealed)) picturesIn(entry.unsealed.body, gone)
+  }
+  for (const entry of file.revisions.filter(its)) picturesIn(entry.body, gone)
+  // Its pictures, if any, in it as they are: none on a locked one.
+  const now = { ...forBackup(item), body: filterBodyImages(item.body) }
+  const items = file.items.map((entry) => (mine(entry) ? now : entry))
+  const revisions = file.revisions.filter((entry) => !its(entry))
+  const kept = new Set<string>()
+  for (const entry of items) {
+    if (!isRecord(entry)) continue
+    picturesIn(entry.body, kept)
+    if (isRecord(entry.unsealed)) picturesIn(entry.unsealed.body, kept)
+  }
+  for (const entry of revisions) if (isRecord(entry)) picturesIn(entry.body, kept)
+  file.items = items
+  file.revisions = revisions
+  if (isRecord(file.images)) for (const key of gone) if (!kept.has(key)) delete file.images[key]
+  return JSON.stringify(file)
 }
 
 function asItem(raw: unknown, images: Record<string, string>): Item {
@@ -238,6 +289,8 @@ function asPreferences(raw: unknown): BackupPreferences {
   if (looks) preferences.looks = looks
   const submissions = asSubmissions(raw.submissions)
   if (submissions) preferences.submissions = submissions
+  const todos = asTodos(raw.todos)
+  if (todos) preferences.todos = todos
   return preferences
 }
 
@@ -281,6 +334,9 @@ export async function restoreBackup(text: string): Promise<void> {
 /** A backup read and checked (parseBackup), into the database, with its preferences. */
 export async function putBack(backup: Pick<BackupFile, 'items' | 'revisions' | 'preferences'>): Promise<void> {
   await replaceAll(backup.items, backup.revisions)
+  // A locked note's shares and blog posts, held sealed (db Item `sealedLinks`), opened at once if the vault is open; if not, when it opens.
+  // Not the restore's to fail by: it's done, and they're opened the next time the vault is (db/items `sealCopies`).
+  await sealLinks().catch((error) => console.warn('Nib: could not open a restored locked note’s shares yet', error))
   if (backup.preferences.theme) writeTheme(backup.preferences.theme)
   if (backup.preferences.sort) writeSort(backup.preferences.sort)
   // A backup from before there were any leaves this device's as they are.
@@ -290,4 +346,6 @@ export async function putBack(backup: Pick<BackupFile, 'items' | 'revisions' | '
   if (looks) replaceSavedLooks(looks)
   const submissions = asSubmissions(backup.preferences.submissions)
   if (submissions) replaceSubmissions(submissions)
+  const todos = asTodos(backup.preferences.todos)
+  if (todos) replaceTodos(todos)
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import {
   ACCENTS,
   DEFAULT_LOOK,
@@ -59,6 +59,9 @@ const ICONS = [
   { name: 'AppIcon-Inkwell', label: 'Inkwell', src: inkwellIcon },
 ]
 
+/** All Reset to default puts back (lib/look `resetLook`), named before it does. */
+const RESET_QUESTION = 'Reset Look and Writing to how Nib comes? The text size, width, spacing and fonts, motion, what shows while you write, both toolbars, the style, wallpaper, accent and highlight, and your own theme’s colours all go back.'
+
 /**
  * How Nib looks and reads (lib/look), in Settings' Look and Writing (`part`),
  * or both together. Everything starts as Nib always looked. The locked half is
@@ -95,10 +98,16 @@ export function Customize({
   const chosenStart = useStart()
   const start = plus ? chosenStart : DEFAULT_START
   const startAt = (change: Partial<Start>) => (plus ? setStart(change) : onOpenBilling())
+  // Back to Look or Writing, not out of Settings (the audit of 2026-12-12).
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    setPage('main')
+  }
 
   if (page === 'saved') {
     return (
-      <div key="saved" className="nib-swap">
+      <div key="saved" className="nib-swap" onKeyDown={escape}>
         <Header title="Saved looks" back={back} onBack={() => setPage('main')} />
         <SavedLooks
           theme={theme}
@@ -113,7 +122,7 @@ export function Customize({
 
   if (page === 'toolbars') {
     return (
-      <div key="toolbars" className="nib-swap">
+      <div key="toolbars" className="nib-swap" onKeyDown={escape}>
         <Header title="Toolbar buttons" back={back} onBack={() => setPage('main')} />
         <Tools
           title="Selection toolbar"
@@ -358,8 +367,9 @@ export function Customize({
         <span aria-hidden className="text-[16px] text-faint">›</span>
       </button>
 
+      {/* Asked, as a theme file over one's own colours is: from Look, it put back Writing's half too, unsaid (the audit of 2026-12-12, U5). */}
       <button
-        onClick={resetLook}
+        onClick={() => confirm(RESET_QUESTION) && resetLook()}
         disabled={JSON.stringify(chosen) === JSON.stringify(DEFAULT_LOOK)}
         className="nib-tap mt-3 cursor-pointer text-[12.5px] text-muted hover:text-ink disabled:cursor-default disabled:text-faint"
       >
@@ -602,9 +612,12 @@ function SavedLooks({ theme, onUse }: { theme: Theme; onUse: (saved: SavedLook) 
 }
 
 function Header({ title, back, onBack }: { title: string; back: string; onBack: () => void }) {
+  // The focus here as it opens: the button pressed has gone, and Escape with it nowhere closed all of Settings.
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => button.current?.focus({ preventScroll: true }), [])
   return (
     <div className="flex items-center justify-between">
-      <button onClick={onBack} className="nib-tap cursor-pointer text-[13px] text-muted hover:text-ink">
+      <button ref={button} onClick={onBack} className="nib-tap cursor-pointer text-[13px] text-muted hover:text-ink">
         ← {back}
       </button>
       <span className="text-[13px] text-muted">{title}</span>

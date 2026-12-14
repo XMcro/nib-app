@@ -31,6 +31,7 @@ const props = (extra: Partial<ComponentProps<typeof Library>> = {}): ComponentPr
   activeId: null,
   onSelect: vi.fn(),
   onDelete: vi.fn(),
+  onArchive: vi.fn(),
   all: [],
   onTogglePin: vi.fn(),
   onNew: vi.fn(),

@@ -1,9 +1,10 @@
 import { useDelivered, useInkwellStory } from '../lib/buddy'
-import { useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import type { Item, Placed } from '../db/db'
 import { useBirthday } from '../lib/birthday'
 import { useCounted } from '../lib/counts'
 import { useDailyReminder } from '../lib/dailyReminder'
+import { keepOff, rareOrBetter, somethingKept, takeKeptOff, useKeptOff, type Kept } from '../lib/keptOff'
 import type { useFirsts } from '../lib/firsts'
 import { samePlaced } from '../lib/placed'
 import { nativeApp } from '../lib/platform'
@@ -15,10 +16,12 @@ import type { useUnprompted } from '../lib/useUnprompted'
 import { BirthdayCard, BirthdayPresent } from './BirthdayGift'
 import { ChristmasCalendar } from './ChristmasCalendar'
 import { ChristmasCard, ChristmasPresent } from './ChristmasGift'
+import { Coin } from './Coin'
 import type { Command } from './CommandPalette'
 import { DailyCoins } from './DailyCoins'
 import { DailyReminderOffer } from './DailyReminderOffer'
 import { FirstSteps, FirstStepsDone } from './FirstSteps'
+import { KeptWhileOff } from './KeptWhileOff'
 import { later } from './later'
 import { StampCard } from './StampPage'
 
@@ -35,7 +38,9 @@ const PackOpening = later(() => import('./Pack').then((module) => module.PackOpe
  * order they stack in, which is App's order; the buttons wait beside the way
  * back to the library.
  */
-export function useRewardSheets({ rewards, firsts, unprompted, everything, subscribed, stampsOnto, theme, changeTheme, writeFrom }: {
+export function useRewardSheets({ on, rewards, firsts, unprompted, everything, subscribed, stampsOnto, theme, changeTheme, writeFrom, settingsOpen }: {
+  /** Stamps are on (lib/features). Off, nothing of them waits, is offered or has a way in; a stamp on the writing still opens. */
+  on: boolean
   rewards: ReturnType<typeof useStamps>
   firsts: ReturnType<typeof useFirsts>
   /** What comes up without being asked for (lib/useUnprompted). */
@@ -48,8 +53,10 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
   changeTheme: (next: Theme) => void
   /** The day's prompt, as the first line of a new note. */
   writeFrom: (prompt: string) => void
+  /** Settings is open: what was kept while stamps were off is said once it's closed, where the Stampbook can be seen. */
+  settingsOpen: boolean
 }) {
-  const { coinsOpen, closeCoins, packOpen, openPack, closePack, offeringDaily, setOfferingDaily, offerDaily } = unprompted
+  const { coinsOpen, closeCoins, coinsWaiting, openCoins, packOpen, openPack, closePack, offeringDaily, setOfferingDaily, offerDaily } = unprompted
   const [viewingCalendar, setViewingCalendar] = useState(false)
   const [viewingStampbook, setViewingStampbook] = useState(false)
   // The market on its own, from the library's coin.
@@ -65,8 +72,27 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
   const delivered = useDelivered()
   const [celebrating, setCelebrating] = useState(false)
   // The daily reminder, offered once, as the first pack is put away.
-  const daily = useDailyReminder(!rewards.waiting)
+  const daily = useDailyReminder(!rewards.waiting, on)
   useCounted(viewingStampbook, 'stampbook_opened')
+
+  // Off, the day's pack and coins are kept all the same, quietly, and counted (lib/keptOff): once the App Store has
+  // said whether Plus is on, for the coins, and sync and iCloud have looked, as for the cards that bring them.
+  const collectQuietly = useEffectEvent(() => {
+    const pack = rewards.waiting ? rewards.openPack(true) : null
+    const coins = rewards.market.login ? rewards.market.collect() : null
+    const got = pack ? [...pack.stamps, ...(pack.dayStamp ? [pack.dayStamp] : []), ...(pack.caughtUp ? [pack.caughtUp] : [])] : []
+    if (got.length || coins) keepOff({ stamps: got.length, rare: got.filter((stamp) => rareOrBetter(stamp.rarity)).length, coins: coins ?? 0 })
+  })
+  const due = rewards.waiting || rewards.market.login !== null
+  useEffect(() => {
+    if (!on && nativeApp && unprompted.settled && due) collectQuietly()
+  }, [on, unprompted.settled, due, rewards.today])
+  // On again: what was kept said once, with Settings closed.
+  const keptOff = useKeptOff()
+  const [saying, setSaying] = useState<Kept | null>(null)
+  useEffect(() => {
+    if (on && nativeApp && !settingsOpen && somethingKept(keptOff)) setSaying(takeKeptOff())
+  }, [on, settingsOpen, keptOff])
 
   return {
     sheets: (
@@ -98,7 +124,7 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
             onClose={() => setLookingAt(null)}
           />
         )}
-        {firsts.celebrating && firsts.finished && <FirstStepsDone day={firsts.finished} onClose={firsts.endCelebration} />}
+        {firsts.celebrating && firsts.finished && <FirstStepsDone day={firsts.finished} stamp={on} onClose={firsts.endCelebration} />}
         {viewingCalendar && <ChristmasCalendar stamps={rewards.stamps} onClose={() => setViewingCalendar(false)} />}
         {celebrating && birthday.kept && <BirthdayCard kept={birthday.kept} onStampbook={() => setViewingStampbook(true)} onClose={() => setCelebrating(false)} />}
         {unwrapping && <ChristmasCard stamps={rewards.stamps} wearingWinter={theme === WINTER} onWinter={() => changeTheme(WINTER)} onCalendar={() => setViewingCalendar(true)} onClose={() => setUnwrapping(false)} />}
@@ -116,8 +142,11 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
             onWrite={writeFrom}
             onStampbook={() => setViewingStampbook(true)}
             onCalendar={() => setViewingCalendar(true)}
+            // Its code not had: put off, as if put away, not left open with nothing shown and holding back all that comes up unasked.
+            onUnloaded={closePack}
           />
         )}
+        {saying && <KeptWhileOff kept={saying} onStampbook={() => setViewingStampbook(true)} onClose={() => setSaying(null)} />}
         {offeringDaily && (
           <DailyReminderOffer
             onSet={async (time) => {
@@ -134,10 +163,18 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
     ),
     buttons: (
       <>
-        {nativeApp && rewards.waiting && !packOpen && (
+        {/* With them off in Settings (lib/dailyCards), today's coins wait here to be collected, as a pack put off does. */}
+        {on && nativeApp && coinsWaiting && (
+          <button aria-label="Today’s coins" onClick={openCoins} className="nib-tap cursor-pointer">
+            <span className="nib-pack-wait">
+              <Coin size={16} />
+            </span>
+          </button>
+        )}
+        {on && nativeApp && rewards.waiting && !packOpen && (
           <PackButton day={rewards.today} onOpen={openPack} />
         )}
-        {rewards.christmas && (
+        {on && rewards.christmas && (
           <ChristmasPresent
             onOpen={() => {
               rewards.openChristmas()
@@ -145,7 +182,7 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
             }}
           />
         )}
-        {birthday.waiting && (
+        {on && birthday.waiting && (
           <BirthdayPresent
             onOpen={() => {
               birthday.open()
@@ -153,21 +190,21 @@ export function useRewardSheets({ rewards, firsts, unprompted, everything, subsc
             }}
           />
         )}
-        {firsts.showing && <FirstSteps done={firsts.done} fresh={firsts.fresh} onPutAway={firsts.putAway} />}
+        {firsts.showing && <FirstSteps done={firsts.done} fresh={firsts.fresh} stamp={on} onPutAway={firsts.putAway} />}
       </>
     ),
     /** Its rows in the palette. */
     commands: (): Command[] => [
       // Free, once there's a stamp to see: a pack's, or first steps' or the birthday's, which come without one.
-      ...(nativeApp && (rewards.stamps.length || firsts.finished || birthday.kept) ? [{ id: 'stampbook', label: 'Stampbook', run: () => setViewingStampbook(true) }] : []),
+      ...(on && nativeApp && (rewards.stamps.length || firsts.finished || birthday.kept) ? [{ id: 'stampbook', label: 'Stampbook', run: () => setViewingStampbook(true) }] : []),
       // Free, all December.
-      ...(nativeApp && new Date().getMonth() === 11 ? [{ id: 'christmas', label: 'Christmas calendar', run: () => setViewingCalendar(true) }] : []),
+      ...(on && nativeApp && new Date().getMonth() === 11 ? [{ id: 'christmas', label: 'Christmas calendar', run: () => setViewingCalendar(true) }] : []),
     ],
     /** A stamp on the writing, tapped open. */
     lookAt: setLookingAt,
     /** The daily reminder, for Settings. */
     daily,
     /** The library's coin and its stamps. Free, in the app, where stamps are. */
-    library: nativeApp ? { points: rewards.market.points, onStampbook: () => setViewingStampbook(true), onMarket: () => setViewingMarket(true) } : undefined,
+    library: on && nativeApp ? { points: rewards.market.points, onStampbook: () => setViewingStampbook(true), onMarket: () => setViewingMarket(true) } : undefined,
   }
 }

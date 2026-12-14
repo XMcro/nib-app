@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { ahead, inviteTime, keepSent, linkFor, LINES, pick, tellInvitations, usualHours, type Day } from './invitations'
 import { replaceFolderSettings } from './folderSettings'
 
-const base: Day = { day: '2026-11-23', written: 0, goal: 0, streak: 0, away: 0, plus: false, inkwell: false, locked: false, last: null }
+const base: Day = { day: '2026-11-23', written: 0, goal: 0, streak: 0, away: 0, plus: false, inkwell: false, stamps: true, locked: false, last: null }
 const book = { folder: 'Novel/The Long Night', title: 'The Long Night', words: 41_000, goal: 100_000 }
 const prompt = (d: Partial<Day>) => LINES.find((line) => line.id === pick({ ...base, ...d })?.id)?.prompt
 
@@ -21,6 +21,16 @@ describe('pick', () => {
     expect(prompt({ goal: 500, away: 2 })).toBe('goal')
     // A book's goal is Nib Plus: without it, its book isn't spoken of.
     expect(prompt({ book })).not.toMatch(/book|deadline/)
+  })
+
+  // Stamps off (lib/features): no line about a pack, nor a door in December.
+  it('with stamps off, never speaks of the pack or of a door', () => {
+    expect(prompt({ day: '2026-12-12', away: 4, stamps: false })).toBe('away')
+    const days = Array.from({ length: 31 }, (_, i) => `2026-12-${String(1 + i).padStart(2, '0')}`)
+    const prompts = days.map((day) => prompt({ day, inkwell: true, stamps: false }))
+    expect(new Set(prompts)).toEqual(new Set(['sounds', 'inkwell', 'any']))
+    const said = days.map((day) => pick({ ...base, day, inkwell: true, stamps: false })!.text)
+    expect(said.filter((line) => /pack|stamp|door/i.test(line))).toEqual([])
   })
 
   it('on a day with nothing pressing, takes turns between the pack, sounds, Inkwell and any day', () => {
@@ -108,7 +118,7 @@ describe('ahead: the week’s invitations', () => {
   const at = (date: string, time: string) => new Date(`${date}T${time}`).getTime()
   beforeEach(() => {
     localStorage.clear()
-    tellInvitations({ documents: [], plus: false, inkwell: false, wrote: false })
+    tellInvitations({ documents: [], plus: false, inkwell: false, stamps: true, wrote: false })
   })
 
   it('has one for each of the next INVITE_DAYS days, none for today once it’s written on', () => {
@@ -146,7 +156,7 @@ describe('ahead: the week’s invitations', () => {
   it('names the book written in last with a goal, with Plus, and none under Lock Nib', () => {
     const page = { id: 'p', kind: 'page' as const, body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Some words here.' }] }] }, version: 1, createdAt: 1, updatedAt: 5, folder: 'Night' }
     replaceFolderSettings({ night: { at: 1, goal: { words: 1000 } } })
-    tellInvitations({ documents: [page], plus: true, inkwell: false, wrote: false })
+    tellInvitations({ documents: [page], plus: true, inkwell: false, stamps: true, wrote: false })
     const known = { now: at('2026-11-23', '10:00'), calendar: {}, streak: { last: '', count: 0 }, goal: 0, locked: false }
     expect(ahead(known)[0].invitation.text).toContain('Night')
     expect(ahead({ ...known, locked: true }).some((one) => one.invitation.text.includes('Night'))).toBe(false)

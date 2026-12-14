@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { db } from '../db/db'
+import { db, type Item } from '../db/db'
 import * as items from '../db/items'
 import { wordsToday } from './writtenHere'
 import { plainText } from './text'
@@ -170,15 +170,61 @@ describe('a capture for a note that’s there already', () => {
   it('waits in the inbox when it can’t be written, with what came before it kept', async () => {
     await items.create('note', doc('Mine'), { id: NOTE })
     native.list.mockResolvedValue({ captures: [{ id: OTHER, text: 'A note of its own', createdAt: AT }, { id: ID, text: 'Shared in', createdAt: AT + 1, into: NOTE }] })
-    const update = vi.spyOn(items, 'update').mockRejectedValueOnce(new Error('changed since it was read'))
-    await expect(drainInbox()).rejects.toThrow('changed since')
-    // Written only over the version that was read: one changed since is left for the next time.
-    expect(update).toHaveBeenCalledExactlyOnceWith(NOTE, expect.anything(), { expectedVersion: 1 })
+    const amend = vi.spyOn(items, 'amend').mockRejectedValueOnce(new Error('could not be written'))
+    await expect(drainInbox()).rejects.toThrow('could not be written')
     expect(native.ack).not.toHaveBeenCalled()
-    update.mockRestore()
+    amend.mockRestore()
     expect(await drainInbox()).toBe(2)
     expect(plainText((await items.get(NOTE))!.body)).toBe('Mine\nShared in')
     expect((await items.list('note')).filter((note) => note.id === OTHER)).toHaveLength(1)
+  })
+
+  /** `change` made to the note just after the capture has read it, as sync bringing in another device's edit makes one. */
+  function afterTheRead(change: (item: Item) => void) {
+    const read = items.get
+    let done = false
+    return vi.spyOn(items, 'get').mockImplementation(async (id) => {
+      const found = await read(id)
+      if (id === NOTE && !done) {
+        done = true
+        await db.items.where('id').equals(NOTE).modify(change)
+      }
+      return found
+    })
+  }
+
+  // The audit of 12 December (B6): the note was written as it was read, with the capture after it, over what came between.
+  it('keeps an edit from another device that came to that note while the capture was being read', async () => {
+    await items.create('note', doc('Mine'), { id: NOTE })
+    const get = afterTheRead((item) => {
+      item.body = doc('Mine', 'from the Mac')
+      item.version += 1
+    })
+    native.list.mockResolvedValue(into(NOTE))
+    expect(await drainInbox()).toBe(1)
+    get.mockRestore()
+    expect(plainText((await items.get(NOTE))!.body)).toBe('Mine\nfrom the Mac\nShared in\nhttps://example.com/a')
+    expect(native.ack).toHaveBeenCalledExactlyOnceWith({ ids: [ID] })
+  })
+
+  it('is a note of its own when that one is made read-only, locked or put in the trash while the capture was being read', async () => {
+    const cases: [string, (item: Item) => void][] = [
+      ['read-only', (item) => void (item.readOnly = true)],
+      ['locked', (item) => void (item.vault = { salt: 's', sealed: 'x' })],
+      ['in the trash', (item) => void (item.deletedAt = AT)],
+    ]
+    for (const [why, change] of cases) {
+      await db.items.clear()
+      native.ack = vi.fn(async () => {})
+      await items.create('note', doc('Mine'), { id: NOTE })
+      const get = afterTheRead(change)
+      native.list.mockResolvedValue(into(NOTE))
+      expect(await drainInbox(), why).toBe(1)
+      get.mockRestore()
+      expect(plainText((await items.get(NOTE))!.body), why).toBe('Mine')
+      expect(plainText((await items.get(ID))!.body), why).toBe('Shared in\nhttps://example.com/a')
+      expect(native.ack, why).toHaveBeenCalledExactlyOnceWith({ ids: [ID] })
+    }
   })
 })
 

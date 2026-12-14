@@ -16,6 +16,8 @@ import {
 import { MAX_PASSWORD } from '../share/crypto'
 import { Sheet } from './Sheet'
 
+const DAY_MS = 86_400_000
+
 /**
  * Share a draft. Says in plain words what happens before anything does; then
  * the link, how long it lasts, the readers' notes, and a way to stop. One live
@@ -115,6 +117,8 @@ export function ShareDialog({
   }
 
   const until = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  // Only to a day after the one it has: "7 days from today" on a link with 80 left cut it short (the audit of 2026-12-12).
+  const later = live ? SHARE_DAYS.filter((option) => Date.now() + option * DAY_MS >= live.expiresAt + DAY_MS) : []
   const quiet = 'nib-tap cursor-pointer text-[12px] text-muted hover:text-ink disabled:cursor-default disabled:opacity-50'
   return (
     <Sheet label="Share a draft" onClose={onClose} className="nib-pop h-fit w-[min(440px,90vw)] rounded-lg border border-line bg-paper p-4">
@@ -179,25 +183,27 @@ export function ShareDialog({
                 <button onClick={onOpenNotes} className={quiet}>
                   Notes from readers
                 </button>
-                <label className="flex items-center gap-1.5 text-[12px] text-muted">
-                  Extend
-                  <select
-                    value=""
-                    disabled={busy}
-                    onChange={(event) => void extend(Number(event.target.value))}
-                    aria-label="Keep it shared for"
-                    className="cursor-pointer bg-transparent text-[12px] text-ink outline-none pointer-coarse:text-[16px]"
-                  >
-                    <option value="" disabled>
-                      to…
-                    </option>
-                    {SHARE_DAYS.map((option) => (
-                      <option key={option} value={option}>
-                        {option} days from today
+                {later.length > 0 && (
+                  <label className="flex items-center gap-1.5 text-[12px] text-muted">
+                    Extend
+                    <select
+                      value=""
+                      disabled={busy}
+                      onChange={(event) => void extend(Number(event.target.value))}
+                      aria-label="Keep it shared for"
+                      className="cursor-pointer bg-transparent text-[12px] text-ink outline-none pointer-coarse:text-[16px]"
+                    >
+                      <option value="" disabled>
+                        to…
                       </option>
-                    ))}
-                  </select>
-                </label>
+                      {later.map((option) => (
+                        <option key={option} value={option}>
+                          {option} days from today
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </>
             )}
             <span className="flex-1" />

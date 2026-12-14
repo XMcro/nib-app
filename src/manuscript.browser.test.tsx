@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, render, within } from '@testing-library/react'
 import './index.css'
 import { db } from './db/db'
 import * as items from './db/items'
+import { setFeature } from './lib/features'
+import { setCast } from './lib/folderSettings'
 import { chaptersOf } from './lib/manuscript'
 import { titleOf } from './lib/text'
 import { App } from './App'
@@ -65,6 +67,36 @@ describe('a manuscript', () => {
 
     await userEvent.click(library().getByRole('tab', { name: 'Notes' }))
     await expect.poll(() => library().queryByRole('button', { name: 'Manuscript' })).toBeNull()
+  })
+
+  it('isn’t offered with Books off in Features, and is again once it’s on', async () => {
+    setFeature('manuscripts', false)
+    await act(async () => void render(<App />))
+    await userEvent.click(library().getByRole('tab', { name: 'Pages' }))
+    await userEvent.click(await library().findByRole('button', { name: /^Poems/ }))
+    await expect.poll(() => library().queryAllByText(/Elsewhere/).length).toBeGreaterThan(0)
+    expect(library().queryByRole('button', { name: 'Manuscript' })).toBeNull()
+
+    act(() => setFeature('manuscripts', true))
+    expect(await library().findByRole('button', { name: 'Manuscript' })).toBeTruthy()
+  })
+
+  // The audit of 2026-12-12 (N2): turning Books off took a book already made out of reach, and all it's made into with
+  // it: its order, cards, characters and places, and the whole as one file. Only the way to start one goes.
+  it.each([
+    ['its chapters in an order', 'Novel', async () => {}],
+    ['a card', 'Poems', async () => items.setSummary((await items.listAll()).find((item) => item.folder === 'Poems')!.id, 'Where it begins')],
+    ['characters and places', 'Poems', async () => {
+      setCast('Poems', [{ id: 'ann', kind: 'character', name: 'Ann', also: [] }])
+      onTestFinished(() => setCast('Poems', []))
+    }],
+  ])('stays with Books off for a book already made: one given %s', async (_given, folder, given) => {
+    await given()
+    setFeature('manuscripts', false)
+    await act(async () => void render(<App />))
+    await userEvent.click(library().getByRole('tab', { name: 'Pages' }))
+    await userEvent.click(await library().findByRole('button', { name: new RegExp(`^${folder}`) }))
+    expect(await library().findByRole('button', { name: 'Manuscript' })).toBeTruthy()
   })
 
   it('lists the folder’s pages as chapters, in book order, with their words and the book’s', async () => {

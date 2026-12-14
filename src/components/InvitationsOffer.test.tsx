@@ -28,7 +28,7 @@ describe('invitations to write, in Settings → Goals', () => {
 
   it('sit under the daily reminder, switched on and off', async () => {
     const off = daily(false)
-    const { unmount } = render(<Goals goal={0} onGoalChange={vi.fn()} daily={off} plus={false} onOpenBilling={vi.fn()} onBack={vi.fn()} />)
+    const { unmount } = render(<Goals goal={0} onGoalChange={vi.fn()} daily={off} stamps plus={false} onOpenBilling={vi.fn()} onBack={vi.fn()} />)
     const switches = screen.getAllByRole('switch').map((one) => one.getAttribute('aria-label'))
     expect(switches.indexOf('Invitations to write')).toBe(switches.indexOf('Daily reminder') + 1)
     const toggle = screen.getByRole('switch', { name: 'Invitations to write' })
@@ -37,14 +37,14 @@ describe('invitations to write, in Settings → Goals', () => {
     expect(off.changeInvitations).toHaveBeenCalledWith(true)
     unmount()
     const on = daily(true, vi.fn().mockRejectedValue(new ReminderError('denied', 'Notifications are off for Nib.')))
-    render(<Goals goal={0} onGoalChange={vi.fn()} daily={on} plus={false} onOpenBilling={vi.fn()} onBack={vi.fn()} />)
+    render(<Goals goal={0} onGoalChange={vi.fn()} daily={on} stamps plus={false} onOpenBilling={vi.fn()} onBack={vi.fn()} />)
     await userEvent.click(screen.getByRole('switch', { name: 'Invitations to write' }))
     expect(on.changeInvitations).toHaveBeenCalledWith(false)
     expect((await screen.findByRole('alert')).textContent).toBe('Notifications are off for Nib.')
   })
 
   it('aren’t there where notifications can’t ring', () => {
-    render(<Goals goal={0} onGoalChange={vi.fn()} plus={false} onOpenBilling={vi.fn()} onBack={vi.fn()} />)
+    render(<Goals goal={0} onGoalChange={vi.fn()} stamps plus={false} onOpenBilling={vi.fn()} onBack={vi.fn()} />)
     expect(screen.queryByRole('switch', { name: 'Invitations to write' })).toBeNull()
   })
 })

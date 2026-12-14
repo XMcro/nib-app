@@ -143,6 +143,8 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
   // Asked first, as a tap spends up to 13,000 coins: the days of Plus chosen, and selling every repeat with legendary and mythic ones among them.
   const [buying, setBuying] = useState<(typeof PLUS_DAYS)[number] | null>(null)
   const [sellingAll, setSellingAll] = useState(false)
+  // A legendary or mythic repeat, sold from its row: asked first, as Sell all asks (the audit of 12 December).
+  const [sellingOne, setSellingOne] = useState<number | null>(null)
   const rare = repeats.reduce((sum, { no, spare }) => sum + (['legendary', 'mythic'].includes(BOOK[no - 1].rarity) ? spare : 0), 0)
   function sellAll() {
     setSellingAll(false)
@@ -496,7 +498,7 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
                         {repeats.map(({ no, spare }, i) => {
                           const entry = BOOK[no - 1]
                           return (
-                            <li key={no} className="nib-repeat flex items-center gap-3" style={{ '--i': i } as CSSProperties}>
+                            <li key={no} className="nib-repeat flex flex-wrap items-center gap-3" style={{ '--i': i } as CSSProperties}>
                               <span className="nib-stamp shrink-0">
                                 <StampArt stamp={bookStamp(no, today)} width={34} />
                               </span>
@@ -509,11 +511,30 @@ export function Market({ market, onClose }: { market: StampMarket; onClose: () =
                               </span>
                               <button
                                 aria-label={`Sell one copy of ${entry.name} for ${VALUE[entry.rarity]} ${VALUE[entry.rarity] === 1 ? 'coin' : 'coins'}`}
-                                onClick={() => onSell([no])}
+                                onClick={() => (entry.rarity === 'legendary' || entry.rarity === 'mythic' ? setSellingOne(no) : onSell([no]))}
                                 className="nib-tap shrink-0 cursor-pointer rounded-full border border-line px-3 py-1 text-[12px] hover:bg-item-hover"
                               >
                                 Sell 1
                               </button>
+                              {sellingOne === no && (
+                                <div className="flex basis-full items-center gap-2 rounded-md bg-item-hover px-2.5 py-2">
+                                  <span className="min-w-0 flex-1 text-[11.5px] leading-[1.45]">
+                                    Sell one {entry.name}, a {RARITY_NAMES[entry.rarity].toLowerCase()} stamp, for {VALUE[entry.rarity]} coins? You keep one.
+                                  </span>
+                                  <button
+                                    onClick={() => {
+                                      setSellingOne(null)
+                                      onSell([no])
+                                    }}
+                                    className="nib-tap shrink-0 cursor-pointer rounded-md bg-ink px-2.5 py-1 text-[12px] font-medium text-paper"
+                                  >
+                                    Sell
+                                  </button>
+                                  <button onClick={() => setSellingOne(null)} className="nib-tap shrink-0 cursor-pointer text-[12px] text-muted hover:text-ink">
+                                    Cancel
+                                  </button>
+                                </div>
+                              )}
                             </li>
                           )
                         })}

@@ -4,6 +4,7 @@ import { STAMPS_CHANGED } from '../lib/collection'
 import { FOLDERS_CHANGED } from '../lib/folderSettings'
 import { LOOKS_CHANGED } from '../lib/look'
 import { SUBMISSIONS_CHANGED } from '../lib/submissions'
+import { TODOS_CHANGED } from '../lib/todoStore'
 import { GROUPS_CHANGED } from '../groups/store'
 import { fetchOriginalsWith } from '../lib/originals'
 import { SERVER } from '../lib/server'
@@ -121,6 +122,7 @@ export class Session {
       window.addEventListener(FOLDERS_CHANGED, this.onRecordChanged)
       window.addEventListener(LOOKS_CHANGED, this.onRecordChanged)
       window.addEventListener(SUBMISSIONS_CHANGED, this.onRecordChanged)
+      window.addEventListener(TODOS_CHANGED, this.onRecordChanged)
       window.addEventListener(GROUPS_CHANGED, this.onRecordChanged)
       if (this.manual()) this.onStatus({ state: 'manual' })
       else this.run()
@@ -145,6 +147,7 @@ export class Session {
     window.removeEventListener(FOLDERS_CHANGED, this.onRecordChanged)
     window.removeEventListener(LOOKS_CHANGED, this.onRecordChanged)
     window.removeEventListener(SUBMISSIONS_CHANGED, this.onRecordChanged)
+    window.removeEventListener(TODOS_CHANGED, this.onRecordChanged)
     window.removeEventListener(GROUPS_CHANGED, this.onRecordChanged)
     this.release?.()
   }

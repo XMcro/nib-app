@@ -10,14 +10,14 @@ import { coveredNow, coverOpenVault } from './lock'
 import { startMirror } from './mirror'
 import { NOTE_DELETED, NOTE_IN_TRASH } from './notices'
 import { nativeApp, touchApp } from './platform'
-import { followedUp, reminderPlugin } from './reminders'
+import { followedUp, reminderPlugin, todoReminded } from './reminders'
 import { linkFor } from './invitations'
 import type { OpenDocument } from './useOpenDocument'
 import { SPRINTS_PLUS } from './sprint'
 import { WIDGETS_PLUS } from './widgets'
 
 /** What runs from launch and draws nothing: nib:// links and reminder taps, the inbox, the file copy, the keyboard, the vault's cover. */
-export function useLaunchServices({ session, libraryRead, documents, addToOpen, plus, plusKnown, changeKind, hideListOverText, open, openBook, joinGroup, askPlus, sprint, setNotice }: {
+export function useLaunchServices({ session, libraryRead, documents, addToOpen, plus, plusKnown, changeKind, hideListOverText, open, openBook, openTodo, joinGroup, askPlus, sprint, saidOff = () => false, setNotice }: {
   session: OpenDocument
   /** The first cards are on their way to the screen. */
   libraryRead: boolean
@@ -35,12 +35,16 @@ export function useLaunchServices({ session, libraryRead, documents, addToOpen, 
   open: (id: string) => void
   /** A book's folder shown in Pages, its Manuscript a tap away: for a follow-up on a book (lib/submissions). */
   openBook: (folder: string) => void
+  /** To-dos (components/Todos), at a to-do: for one whose time has come (lib/reminders). */
+  openTodo: (id: string) => void
   /** An invite to a writing group, by its code, opened in the library's Writing groups (components/GroupsPanel). */
   joinGroup: (code: string) => void
   /** The Plus screen, with why. */
   askPlus: (reason: string) => void
   /** Sprints (lib/sprint): whether one's under way, and one started. */
   sprint: { running: boolean; start: (minutes: number) => Promise<void> }
+  /** Whether a feature a link asks for is turned off (lib/features), which it then says. */
+  saidOff?: (feature: 'sprints' | 'groups') => boolean
   setNotice: (notice: string) => void
 }) {
   const { typeInDraft } = session
@@ -54,12 +58,13 @@ export function useLaunchServices({ session, libraryRead, documents, addToOpen, 
       if (!plusKnown) return void (waiting.current = url)
       // A widget that's with Plus: the Plus screen, unless Plus is on since.
       if (action === 'plus') return plus ? undefined : askPlus(WIDGETS_PLUS)
+      if (saidOff('sprints')) return
       if (!plus) return askPlus(SPRINTS_PLUS)
       // One already under way goes on. Its countdown is in the editor's status line, so to the writing, whatever was open.
       if (!sprint.running) await sprint.start(action.sprint)
       return hideListOverText()
     }
-    if (typeof action === 'object' && 'group' in action) return joinGroup(action.group)
+    if (typeof action === 'object' && 'group' in action) return saidOff('groups') ? undefined : joinGroup(action.group)
     if (typeof action === 'object') return 'book' in action ? openBook(action.book) : openStored(action.open)
     count(action === 'new-page' ? 'page_new' : 'note_new')
     changeKind(action === 'new-page' ? 'page' : 'note')
@@ -78,6 +83,9 @@ export function useLaunchServices({ session, libraryRead, documents, addToOpen, 
       const link = linkFor(id.slice(DAILY.length))
       return link ? openLink(link) : undefined
     }
+    // A to-do's (lib/todoStore): To-dos, at it.
+    const todo = todoReminded(id)
+    if (todo !== null) return openTodo(todo)
     // A follow-up (lib/submissions): the piece it was for.
     const piece = followedUp(id)
     if (piece === 'gone') return setNotice('That submission was deleted.')

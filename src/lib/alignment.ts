@@ -10,7 +10,7 @@ export type Alignment = (typeof ALIGNMENTS)[number]
 /** One of them, or null: this comes from stored bodies, pasted pages and imported files. */
 export const asAlignment = (raw: unknown): Alignment | null => (ALIGNMENTS.includes(raw as Alignment) ? (raw as Alignment) : null)
 
-const UNSAID = ['blockId', 'block', 'part', 'size']
+const UNSAID = ['blockId', 'block', 'part', 'size', 'shown']
 
 /**
  * The editor's JSON as a body is stored. The editor gives every paragraph a
@@ -20,7 +20,7 @@ const UNSAID = ['blockId', 'block', 'part', 'size']
  * nothing about it. In place: `getJSON` makes this copy for the caller.
  *
  * The same for what a link to one line adds (lib/links): the line's marker,
- * and on the link its line and that line's words. Null, they aren't stored.
+ * and on the link its line and that line's words, or words of its own. Null, they aren't stored.
  * Nor is a picture's size (lib/image), which most pictures don't have.
  */
 export function withoutDefaultAlignment<T extends JSONContent>(node: T): T {

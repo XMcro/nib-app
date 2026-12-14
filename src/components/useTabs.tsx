@@ -8,6 +8,7 @@ import { shownTitle } from '../lib/vault'
 import { CommandPalette, type Command } from './CommandPalette'
 import { TabStrip } from './TabStrip'
 import { useWide } from './useSideBySide'
+import { useFeatures } from '../lib/features'
 
 const TABS_PLUS = 'Keeping several documents open in tabs is part of Nib Plus.'
 
@@ -31,6 +32,8 @@ export function useTabs({ session, ready, everything, archived, trash, kind, fea
   const [state, setState] = useState(ONE_TAB)
   const [picking, setPicking] = useState<'keyboard' | 'touch' | null>(null)
   const wide = useWide()
+  // Turned off (lib/features), no new tab is made; those open stay.
+  const adding = useFeatures().tabs
   // Shown with room for it, as Side by side is, and once there's a second.
   const shown = wide && features && state.tabs.length > 1
 
@@ -137,7 +140,7 @@ export function useTabs({ session, ready, everything, archived, trash, kind, fea
         onShow={show}
         onClose={(key) => void close(key)}
         onUnpin={(key) => setState((now) => pinned(now, key, false))}
-        onNew={() => void newTab()}
+        onNew={adding ? () => void newTab() : undefined}
       />
     ),
     /** Their rows in the palette, opened as `palette` says. */

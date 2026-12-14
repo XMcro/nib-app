@@ -220,8 +220,8 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Where is the Manuscript button?',
     also: ['cant see manuscript', 'manuscript is missing', 'open the manuscript view'],
-    a: 'It’s beside Select, above the cards, while the library shows Pages and a folder with at least one page in it. It isn’t there for notes: only pages are chapters.\n\nIn the Manuscript, tap a chapter to open it, and press ← Back to return to the cards.',
-    see: ['nib-book-setup'],
+    a: 'It’s beside Select, above the cards, while the library shows Pages and a folder with at least one page in it. It isn’t there for notes: only pages are chapters. Nor is it with Books turned off in Settings → Features.\n\nIn the Manuscript, tap a chapter to open it, and press ← Back to return to the cards.',
+    see: ['nib-book-setup', 'nib-features'],
   },
   {
     id: 'nib-chapter-order',
@@ -620,7 +620,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do group sprints work?',
     also: ['group sprint', 'sprint with others in nib', 'weekly word total for my group', 'the same prompt of the day for everyone'],
-    a: 'On a group’s page, under Writing together, start a sprint of 15, 25 or 45 minutes. Starting one takes Nib Plus, and anyone in the group can join it. Everyone writes in their own Nib, and the group sees how many words each member wrote in it, never the words themselves.\n\nThe page also says how many words the group wrote this week, in all. The group’s owner can turn on Inkwell’s prompt of the day, the same for everyone.',
+    a: 'On a group’s page, under Writing together, start a sprint of 15, 25 or 45 minutes. Starting one takes Nib Plus, and anyone in the group can join it. Everyone writes in their own Nib, and the group sees how many words each member wrote in it, never the words themselves.\n\nThe page also says how many words the group wrote this week, in all. The group’s owner can turn on Inkwell’s prompt of the day: the same one for everyone on the same day, changing at midnight where each of you is.',
     see: ['nib-groups'],
   },
   {

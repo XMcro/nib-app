@@ -44,6 +44,8 @@ beforeEach(async () => {
   // Noon, whatever hour the tests run at: across midnight a pack or the day's coins would come up over the test. Only the date; timers run as ever.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T12:00:00') })
   localStorage.clear()
+  localStorage.setItem('nib-writer-type-asked', 'true') // what kind of writer, asked already (components/WriterTypeSheet): a library with writing is asked
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): these are theirs
   localStorage.setItem('nib-daily-asked', 'true') // the daily reminder, already offered
   localStorage.setItem('nib-book', JSON.stringify([[localDay(Date.now()), 1]])) // today's pack, opened already (rewards.browser.test)
   localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${localDay(Date.now())}`, day: localDay(Date.now()), sold: [], kind: 'login' }])) // today's coins, collected already (rewards.browser.test)
@@ -59,6 +61,8 @@ describe('First steps', () => {
     vi.useFakeTimers({ toFake: ['Date'], now })
     onTestFinished(() => void vi.useRealTimers())
     await act(async () => void render(<App />))
+    // Its first page's button leads to what they write (components/Welcome), and starts writing from there.
+    await userEvent.click(within(await welcome()).getByRole('button', { name: 'Next' }))
     await userEvent.click(within(await welcome()).getByRole('button', { name: 'Start writing' }))
     expect(pill()!.getAttribute('aria-label')).toBe('First steps, 0 of 4 done')
 
@@ -118,6 +122,7 @@ describe('First steps', () => {
   // It opened over Commands, and took the keyboard from it.
   it('wait for Commands to close when that was the last of them', async () => {
     localStorage.setItem('nib-device-asked', '1')
+    localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
     localStorage.setItem('nib-firsts', JSON.stringify({ done: ['write', 'page', 'focus'] }))
     await act(async () => void render(<App />))
     await userEvent.keyboard('{Meta>}k{/Meta}')
@@ -132,6 +137,7 @@ describe('First steps', () => {
   // iOS ended Nib while the card waited for its pause, and it was never shown.
   it('keep their card for the next launch when Nib quits before a pause', async () => {
     localStorage.setItem('nib-device-asked', '1')
+    localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
     localStorage.setItem('nib-firsts', JSON.stringify({ done: ['write', 'page', 'focus'] }))
     await act(async () => void render(<App />))
     await userEvent.keyboard('{Meta>}k{/Meta}')
@@ -181,6 +187,8 @@ describe('First steps', () => {
 
   it('are put away for good when asked', async () => {
     await act(async () => void render(<App />))
+    // Its first page's button leads to what they write (components/Welcome), and starts writing from there.
+    await userEvent.click(within(await welcome()).getByRole('button', { name: 'Next' }))
     await userEvent.click(within(await welcome()).getByRole('button', { name: 'Start writing' }))
     await userEvent.click(pill()!)
     await userEvent.click(screen.getByRole('button', { name: 'Put away' }))

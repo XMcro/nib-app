@@ -71,10 +71,30 @@ describe('Settings → Backup to a folder', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'All your writing' }).checked).toBe(true)
     expect(screen.queryByRole('group', { name: 'Folders' })).toBeNull()
     await userEvent.click(screen.getByRole('radio', { name: 'Only these folders' }))
-    expect(folder.which).toHaveBeenLastCalledWith([])
     await userEvent.click(screen.getByRole('checkbox', { name: 'Novel › Part One' }))
     expect(folder.which).toHaveBeenLastCalledWith(['Novel/Part One'])
     await userEvent.click(screen.getByRole('radio', { name: 'All your writing' }))
     expect(folder.which).toHaveBeenLastCalledWith(null)
+  })
+
+  // An empty choice sent nothing, and the next backup took away every file Nib had written there, the full backup with them (the audit of 2026-12-12, U2).
+  it('keeps all the writing going till a folder is ticked, and says first that the full backup there goes', async () => {
+    render(<BackupFolderPanel folders={['Novel', 'Kitchen']} onBack={vi.fn()} />)
+    await userEvent.click(screen.getByRole('radio', { name: 'Only these folders' }))
+    expect(folder.which).not.toHaveBeenCalledWith([])
+    expect(screen.getByText(/Until you tick one, all your writing goes\./)).toBeTruthy()
+    expect(screen.getByText(/the full backup already in the folder is taken away/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Kitchen' }))
+    expect(folder.which).toHaveBeenLastCalledWith(['Kitchen'])
+    // The last one unticked, all of it again: not none.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Kitchen' }))
+    expect(folder.which).toHaveBeenLastCalledWith(null)
+    expect(folder.which).not.toHaveBeenCalledWith([])
+  })
+
+  it('puts an empty choice saved before back to all the writing', () => {
+    localStorage.setItem('nib-backup-folder-which', '[]')
+    render(<BackupFolderPanel folders={['Novel']} onBack={vi.fn()} />)
+    expect(folder.which).toHaveBeenCalledWith(null)
   })
 })

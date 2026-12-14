@@ -24,6 +24,7 @@ const props = (kind: 'note' | 'page') =>
     activeId: null,
     onSelect: vi.fn(),
     onDelete: vi.fn(),
+    onArchive: vi.fn(),
     all: [],
     onTogglePin: vi.fn(),
     onNew: vi.fn(),

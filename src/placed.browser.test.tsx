@@ -57,7 +57,9 @@ beforeEach(async () => {
   // Only the date is the 4th of November; timers run as ever.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T10:00:00') })
   localStorage.clear()
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): these are theirs
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-daily-asked', 'true')
   // Today's pack among them, opened already.
   localStorage.setItem('nib-stamps', JSON.stringify(['2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04']))

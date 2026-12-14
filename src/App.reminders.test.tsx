@@ -64,6 +64,7 @@ beforeEach(async () => {
   await db.revisions.clear()
   localStorage.clear()
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   // Taken into their notes already: what an earlier Nib left has its own test.
   localStorage.setItem('nib-reminders-kept', 'true')
   device.waiting = []

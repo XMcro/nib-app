@@ -93,7 +93,8 @@ describe('importing an Obsidian vault', () => {
     expect(await kept()).toEqual({
       // "Boats" is pink here already; the others take the next of Customize's colours: teal, then green.
       Log: ['note', undefined, [{ name: 'sailing', color: 'teal' }, { name: 'Log', color: 'green' }, { name: 'boats', color: 'pink' }]],
-      'Chapter 1': ['page', 'Novel', [{ name: 'log', color: 'green' }]],
+      // In Novel, inside Projects: Nib's folders go one inside another.
+      'Chapter 1': ['page', 'Projects/Novel', [{ name: 'log', color: 'green' }]],
       // A name longer than a folder's or a category's can be is left off, and the note still comes in.
       Deep: ['note', undefined, undefined],
     })
@@ -103,7 +104,7 @@ describe('importing an Obsidian vault', () => {
   it('files them the same without Nib Plus, and leaves nothing out', async () => {
     await actions(false).importFiles([new File([filed() as BlobPart], 'Vault.zip')])
     const names = Object.fromEntries(Object.entries(await kept()).map(([title, [kind, folder, categories]]) => [title, [kind, folder, (categories as Item['categories'])?.map((one) => one.name)]]))
-    expect(names).toEqual({ Log: ['note', undefined, ['sailing', 'Log', 'boats']], 'Chapter 1': ['page', 'Novel', ['log']], Deep: ['note', undefined, undefined] })
+    expect(names).toEqual({ Log: ['note', undefined, ['sailing', 'Log', 'boats']], 'Chapter 1': ['page', 'Projects/Novel', ['log']], Deep: ['note', undefined, undefined] })
     expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes and pages.')
     expect(setImportReport).not.toHaveBeenCalled()
   })
@@ -124,6 +125,18 @@ describe('importing a screenplay', () => {
     expect(setNotice).toHaveBeenLastCalledWith('Imported one page.')
     const [stored] = await db.items.toArray()
     expect(stored).toMatchObject({ kind: 'page', screenplay: true })
+  })
+
+  // A script's [[…]] is a note to self in Fountain, and Word's are its words: neither is a link to make, whatever notes are called.
+  it('keeps its [[…]] as words, as a Word document does, where a note has that name', async () => {
+    const ferry = { id: 'f', kind: 'note', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ferry' }] }] }, version: 1, createdAt: 1, updatedAt: 1 } as Item
+    const word = zipSync({ 'word/document.xml': strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>See [[Ferry]].</w:t></w:r></w:p></w:body></w:document>') })
+    const note = new File(['See [[Ferry]].'], 'Note.md')
+    await actions(true, [ferry]).importFiles([new File(['INT. HOUSE - DAY\n\n[[Ferry]]\n'], 'House.fountain'), new File([word as BlobPart], 'Ferry.docx'), note])
+    const stored = await db.items.toArray()
+    const [script, page, linked] = [stored.find((item) => item.screenplay)!, stored.find((item) => item.kind === 'page' && !item.screenplay)!, stored.find((item) => item.kind === 'note' && item.id !== 'f')!]
+    expect([script, page, linked].map((item) => links(item.body))).toEqual([[], [], ['f']])
+    expect([script, page].map((item) => JSON.stringify(item.body).includes('[[Ferry]]'))).toEqual([true, true])
   })
 
   it('comes in as a page without it, its lines all there, and says so', async () => {

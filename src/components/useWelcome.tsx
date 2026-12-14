@@ -3,16 +3,13 @@ import * as items from '../db/items'
 import type { useFirsts } from '../lib/firsts'
 import { askedAboutDevices, markAskedAboutDevices } from '../lib/newDevice'
 import { nativeApp } from '../lib/platform'
-import type { Entitled } from '../lib/plus'
 import type { Sync } from '../sync'
 import { Welcome } from './Welcome'
 
 /** The welcome on a new device (Welcome), not Plus's (PlusWelcome): who is welcomed, and what each way out of it does. */
-export function useWelcome({ sync, firsts, entitled, askPlus, importFiles, write, openSync }: {
+export function useWelcome({ sync, firsts, importFiles, write, openSync }: {
   sync: Pick<Sync, 'known' | 'code'>
   firsts: ReturnType<typeof useFirsts>
-  entitled: Pick<Entitled, 'known' | 'subscribed'>
-  askPlus: (reason: string, then?: () => void) => void
   importFiles: (files: File[]) => unknown
   /** A new note, to begin writing. */
   write: () => void
@@ -53,9 +50,9 @@ export function useWelcome({ sync, firsts, entitled, askPlus, importFiles, write
         }}
         onSync={() => {
           endWelcome()
-          // Sync is Plus: without it, where it's sold, Plus first, then on to the code.
-          if (nativeApp && entitled.known && !entitled.subscribed) askPlus('Keeping your writing in step with your other devices is part of Nib Plus.', openSync)
-          else openSync()
+          // Straight to the code, with Plus or without: one subscription covers a writer's devices, and the library
+          // the code is for is the one that's paid for (components/SyncPanel).
+          openSync()
         }}
         onImport={(files) => {
           endWelcome()

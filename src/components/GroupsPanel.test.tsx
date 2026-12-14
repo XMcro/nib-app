@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { groupsApi } from '../groups/api'
 import { fakeGroupServer } from '../groups/fakeServer'
 import { createGroup, groupToMake, joinGroup, makeInvite, previewInvite, removeMember } from '../groups/index'
-import { readPiece, sharePiece, sharedPieces } from '../groups/pieces'
+import { commentOn, notesFrom, placeNote, readPiece, sharePiece, sharedPieces } from '../groups/pieces'
 import { dayPrompt, groupSprint, sendWeek, startGroupSprint } from '../groups/together'
 import { mondayOf } from '../lib/writingStats'
 import { keepMembership, readGroups, replaceGroups } from '../groups/store'
@@ -437,6 +437,9 @@ describe('keeping a group safe', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Thursday writers/ }))
     await userEvent.click(await screen.findByRole('button', { name: /^The crossing/ }))
     const comments = await screen.findByRole('list', { name: 'Comments' })
+    await userEvent.click(within(comments).getByRole('button', { name: 'Remove' }))
+    // Asked first, as Leave and Delete the group are (the audit of 12 December).
+    expect(within(comments).getByText('Remove Ben’s comment for everyone in the group?')).toBeTruthy()
     await userEvent.click(within(comments).getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(screen.queryByRole('list', { name: 'Comments' })).toBeNull())
 
@@ -1188,4 +1191,254 @@ describe('a group’s page, on a connection that fails it', () => {
     expect(localStorage.getItem('nib-group-making')).toBeNull()
   })
 
+})
+
+/** What the audit of 12 December found in writing groups: each failed before its fix. */
+describe('a group, as the audit of 12 December found it', () => {
+  const UNREACHED = 'Couldn’t reach Nib’s server. Check the connection, and try again.'
+  const STALE = 'Not up to date: Nib can’t reach its server just now.'
+  /** The api over one server, every request counted; the next `failGets` reads fail. */
+  function counted() {
+    const server = fakeGroupServer()
+    const sent: { method: string; path: string }[] = []
+    const gate = { failGets: 0 }
+    api = groupsApi('https://sync.test', (async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      sent.push({ method, path: new URL(url).pathname })
+      if (method === 'GET' && gate.failGets > 0) {
+        gate.failGets -= 1
+        throw new TypeError('Load failed')
+      }
+      return server.fetcher(url, init)
+    }) as typeof fetch)
+    return { sent, gate }
+  }
+  const open = async () => userEvent.click(await screen.findByRole('button', { name: /^Thursday writers/ }))
+  const openPiece = async () => {
+    shown()
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: /^The crossing/ }))
+    return screen.findByLabelText('The piece')
+  }
+  /** A look of the page's, by its timer, let finish. */
+  const nextLook = async () => {
+    await act(async () => void vi.advanceTimersByTime(5000))
+    await act(async () => void (await new Promise((done) => setTimeout(done, 80))))
+  }
+  /** Ada's devices making the comments on her piece notes to self in her document (groups/useGroupComments): each placed, or not. */
+  async function placed(ada: Awaited<ReturnType<typeof createGroup>>, ben: { member: string }, item: ReturnType<typeof page>) {
+    const { notes } = await notesFrom(api, ada, [item.id], async () => new Map([[ben.member, 'Ben']]))
+    return notes.map((one) => placeNote(item, one.quote, one.note))
+  }
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // U1: the only way to comment was a passage chosen with a mouse or a finger, then a button after the whole piece.
+  it('comments on a paragraph from its own button, by keyboard alone, and the comment finds its passage in the writer’s document', async () => {
+    const { ada, ben } = await benReading()
+    const piece = await openPiece()
+    const buttons = within(piece).getAllByRole('button', { name: 'Comment on this paragraph' })
+    expect(buttons).toHaveLength(2)
+    buttons[1].focus()
+    await userEvent.keyboard('{Enter}')
+    // Straight to the comment's field, which says what it's on.
+    const field = screen.getByRole('textbox', { name: 'Your comment', description: '“Nobody waved from the pier.”' })
+    expect(document.activeElement).toBe(field)
+    await userEvent.keyboard('Say why not?')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Comments' }).textContent).toContain('Say why not?'))
+    const [note] = await placed(ada, ben, page('The ferry left at dawn.', 'Nobody waved from the pier.'))
+    expect(note).toEqual(expect.objectContaining({ type: 'doc' }))
+  })
+
+  it('quotes a long paragraph only as far as a quote goes, not through a character, and the comment still finds it', async () => {
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    const ben = await joinGroup(api, (await previewInvite(api, (await makeInvite(api, ada)).code))!, 'Ben')
+    await keepMembership(ben)
+    // An emoji across the 600th character: its first half the 600th.
+    const long = `${'word '.repeat(119)}abcd😀 and the rest of it, ${'on and '.repeat(80)}the end.`
+    const item = page(long)
+    await sharePiece(api, ada, item, 'plus')
+    const piece = await openPiece()
+    await userEvent.click(within(piece).getByRole('button', { name: 'Comment on this paragraph' }))
+    await userEvent.type(screen.getByLabelText('Your comment'), 'Long.')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Comments' }).textContent).toContain('Long.'))
+    const [listed] = await sharedPieces(api, ada)
+    expect((await readPiece(api, ada, listed.id)).comments.map((one) => one.quote)).toEqual([long.slice(0, 599)])
+    const [note] = await placed(ada, ben, item)
+    expect(note).toEqual(expect.objectContaining({ type: 'doc' }))
+  })
+
+  it('comments on the passage chosen in a paragraph from that paragraph’s button', async () => {
+    await benReading()
+    const piece = await openPiece()
+    choose('Nobody waved')
+    await userEvent.click(within(piece).getAllByRole('button', { name: 'Comment on this paragraph' })[1])
+    expect(screen.getByRole('textbox', { name: 'Your comment', description: '“Nobody waved”' })).toBeTruthy()
+  })
+
+  // U12: said in a plain paragraph under the settings, far from what failed, and not heard.
+  it('says what went wrong as an alert, beside the card it was done in', async () => {
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    const invite = await makeInvite(api, ada)
+    await joinGroup(api, (await previewInvite(api, invite.code))!, 'Ben')
+    await keepMembership({ ...ada, invite })
+    shown()
+    await open()
+    const people = await screen.findByRole('list', { name: 'People' })
+    await waitFor(() => expect(people.textContent).toContain('Ben'))
+    api.leave = async () => {
+      throw new TypeError('Load failed')
+    }
+    await userEvent.click(within(people).getByRole('button', { name: 'More for Ben' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove from the group' }))
+    await userEvent.click(within(people).getByRole('button', { name: 'Remove' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(UNREACHED)
+    expect(people.closest('.nib-group-in')!.nextElementSibling).toBe(alert)
+  })
+
+  // U12 and the Low after it: a comment that couldn't be sent said so far down the page, and kept saying so after one that could.
+  it('says a comment couldn’t be sent beside it, as an alert, and no longer once one is', async () => {
+    await benReading()
+    await openPiece()
+    choose('Nobody waved')
+    await userEvent.click(screen.getByRole('button', { name: 'Comment on the passage chosen' }))
+    await userEvent.type(screen.getByLabelText('Your comment'), 'Say why not?')
+    const real = api.comment
+    api.comment = async () => {
+      throw new TypeError('Load failed')
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe(UNREACHED)
+    expect(screen.getByLabelText('Your comment').closest('form')!.nextElementSibling).toBe(alert)
+    api.comment = real
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Comments' }).textContent).toContain('Say why not?'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says a piece couldn’t be taken back beside its card, as an alert', async () => {
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    await keepMembership(ada)
+    await sharePiece(api, ada, page('The ferry left at dawn.'), 'plus')
+    await openPiece()
+    api.unshare = async () => {
+      throw new TypeError('Load failed')
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(UNREACHED)
+  })
+
+  // U19: one tap, beside Report, and a comment was gone for everyone.
+  it('asks before a comment is deleted for everyone', async () => {
+    const { ada, ben } = await benReading()
+    const [listed] = await sharedPieces(api, ada)
+    await commentOn(api, ben, listed.id, { quote: 'Nobody waved', text: 'mine' })
+    await openPiece()
+    const comments = await screen.findByRole('list', { name: 'Comments' })
+    await userEvent.click(within(comments).getByRole('button', { name: 'Delete' }))
+    expect(within(comments).getByText('Delete your comment for everyone in the group?')).toBeTruthy()
+    await userEvent.click(within(comments).getByRole('button', { name: 'Cancel' }))
+    expect((await readPiece(api, ada, listed.id)).comments).toHaveLength(1)
+    await userEvent.click(within(comments).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(comments).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Comments' })).toBeNull())
+    expect((await readPiece(api, ada, listed.id)).comments).toHaveLength(0)
+  })
+
+  // Low: offline, the page went on showing who was in it, the sprint's minutes and its comments, as if they were now.
+  it('says it isn’t up to date once two looks in a row have failed, and no longer once one works', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { gate } = counted()
+    await keepMembership(await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' }))
+    shown()
+    await open()
+    await screen.findByRole('list', { name: 'People' })
+    // A look is a read and its one retry.
+    gate.failGets = 2
+    await nextLook()
+    expect(screen.queryByText(STALE)).toBeNull()
+    gate.failGets = 2
+    await nextLook()
+    expect(screen.getByText(STALE)).toBeTruthy()
+    await nextLook()
+    expect(screen.queryByText(STALE)).toBeNull()
+  })
+
+  // Low: an open piece's comments were as they were when it was opened.
+  it('shows comments left while a piece is open, asking only for the page till there are', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const { sent } = counted()
+    const { ada } = await benReading()
+    await openPiece()
+    sent.length = 0
+    await nextLook()
+    expect(sent).toEqual([{ method: 'GET', path: `/v1/groups/${ada.group}/page` }])
+    const [listed] = await sharedPieces(api, ada)
+    await commentOn(api, ada, listed.id, { quote: 'Nobody waved', text: 'Ada’s own' })
+    sent.length = 0
+    await nextLook()
+    await vi.waitFor(() => expect(screen.getByRole('list', { name: 'Comments' }).textContent).toContain('Ada’s own'))
+    expect(sent.map((one) => one.path)).toEqual([`/v1/groups/${ada.group}/page`, `/v1/groups/${ada.group}/pieces/${listed.id}`])
+  })
+
+  // Low: a rename that failed closed, the new name lost.
+  it('a rename that fails stays open with the new name, and says so', async () => {
+    await keepMembership(await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' }))
+    shown()
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Rename the group' }))
+    const field = screen.getByLabelText('The group’s name')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Friday writers')
+    api.rename = async () => {
+      throw new TypeError('Load failed')
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    expect(await screen.findByText(UNREACHED)).toBeTruthy()
+    expect((screen.getByLabelText('The group’s name') as HTMLInputElement).value).toBe('Friday writers')
+  })
+
+  // Low: reporting was by mail alone, with nothing said if no mail app opened, and Block somewhere else.
+  it('offers to block them too from a report, and says what to do if no mail app opens', async () => {
+    const { ada } = await benReading()
+    const cy = await joinGroup(api, (await previewInvite(api, (await makeInvite(api, ada)).code))!, 'Cy')
+    const [listed] = await sharedPieces(api, ada)
+    await commentOn(api, cy, listed.id, { quote: 'Nobody waved', text: 'something unkind' })
+    await openPiece()
+    const comments = await screen.findByRole('list', { name: 'Comments' })
+    await userEvent.click(within(comments).getByRole('button', { name: 'Report' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Write the report' }))
+    expect(screen.getByText('No mail app opened? Press Copy it, and send it to support@nibprivacy.com from any email.')).toBeTruthy()
+    // Asked first, in People's own words (the owner's choice, 12 December): one press blocked, where People's asks.
+    await userEvent.click(screen.getByRole('button', { name: 'Block them too' }))
+    const question = screen.getByText('Block Cy? Their pieces and comments won’t show for you in this group, or come to you as notes. They aren’t told.')
+    // The buttons it took the place of had the focus: it goes to the question, for a keyboard and for VoiceOver to read it,
+    // and back to the report when it's answered (the check of this fix).
+    expect(document.activeElement).toBe(question)
+    expect(readGroups()[ada.group].blocked ?? []).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(readGroups()[ada.group].blocked ?? []).toEqual([])
+    expect(screen.getByRole('button', { name: 'Write the report' })).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Block them too' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Block them too' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Block' }))
+    await waitFor(() => expect(readGroups()[ada.group].blocked).toEqual([cy.member]))
+    // Their comment goes from this writer's view; the report stays, to be sent.
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Comments' })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Blocked' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Write the report' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    // The piece's own writer blocked from its report: once it's closed, back to the group, where the piece isn't shown.
+    await userEvent.click(screen.getByRole('button', { name: 'Report this piece' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Block them too' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Block' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Blocked' }).then(() => screen.getByRole('button', { name: 'Cancel' })))
+    expect(await screen.findByText(/^Nothing shared yet\./)).toBeTruthy()
+  })
 })

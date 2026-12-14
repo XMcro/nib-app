@@ -30,6 +30,7 @@ beforeEach(async () => {
   // Noon, whatever hour the tests run at: across midnight a pack or the day's coins would come up over the test. Only the date; timers run as ever.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T12:00:00') })
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-book', JSON.stringify([[localDay(Date.now()), 1]])) // today's pack, opened already (rewards.browser.test)
   localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${localDay(Date.now())}`, day: localDay(Date.now()), sold: [], kind: 'login' }])) // today's coins, collected already (rewards.browser.test)
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true })) // first steps, put away: a library already here is given them (firsts.browser.test)
@@ -172,6 +173,8 @@ describe('in the Mac app', () => {
     // One card before the search and after: wait for it to be searching, or the field's placeholder changes under the next fill.
     await expect.poll(() => search().placeholder).toBe('Searching everything')
     await userEvent.fill(search(), '')
+    // And for the search to be over: the card says "Note" only while everything is searched, and a click finds it by what it says.
+    await expect.poll(() => search().placeholder).toBe('Search notes')
 
     await userEvent.click(document.querySelector<HTMLElement>('.nib-library [data-id] > button')!)
     await expect.poll(() => document.querySelector<HTMLElement>('.nib-library')!.dataset.open).toBe('false')

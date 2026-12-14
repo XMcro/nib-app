@@ -36,6 +36,10 @@ export function BackupFolderPanel({ folders }: { folders: string[]; /** Not used
     folderPlugin.folder().then(setKept, () => setKept({}))
   }, [])
   const [which, setWhich] = useState(whichFolders)
+  // One saved empty, before: it sent nothing, and took away all Nib had written there (the audit of 2026-12-12, U2).
+  useEffect(() => {
+    if (whichFolders()?.length === 0) setWhichFolders(null)
+  }, [])
   const [last, setLast] = useState(lastBackup)
   const [busy, setBusy] = useState(false)
 
@@ -60,8 +64,9 @@ export function BackupFolderPanel({ folders }: { folders: string[]; /** Not used
     setKept({})
   }
 
+  // None ticked is all of it, till one is: saved empty, the next backup sent nothing and took away the full backup.
   function choosing(next: string[] | null) {
-    setWhichFolders(next)
+    setWhichFolders(next?.length ? next : null)
     setWhich(next)
   }
 
@@ -119,7 +124,10 @@ export function BackupFolderPanel({ folders }: { folders: string[]; /** Not used
               {saidAs(folder)}
             </label>
           ))}
-          <p className="text-[12.5px] leading-[1.5] text-muted">A folder takes the folders inside it. The full backup is written only for all your writing.</p>
+          {which.length === 0 && folders.length > 0 && <p className="text-[12.5px] leading-[1.5] text-muted">Until you tick one, all your writing goes.</p>}
+          <p className="text-[12.5px] leading-[1.5] text-muted">
+            A folder takes the folders inside it. The full backup is written only for all your writing: with only some folders, the full backup already in the folder is taken away at the next backup.
+          </p>
         </div>
       )}
 

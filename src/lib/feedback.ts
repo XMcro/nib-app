@@ -3,11 +3,13 @@ import { invitationsAsked, invitationsHere } from './invitationSwitch'
 import { countsAnswer } from './counts'
 import { cardToOffer } from './yearCard'
 import { keychain } from './keychain'
+import { writeJson } from './jsonStorage'
 import { CANT_REACH } from './notices'
 import { deviceKind, nativeApp } from './platform'
 import { FEEDBACK_MAX, FEEDBACK_MIN, type BugDetails, type Kind } from './reported'
 import { SERVER } from './server'
 import { within } from '../sync/api'
+import { featureOn } from './features'
 
 /**
  * Feedback, kept on Nib's server until it's read (worker/feedback), and what
@@ -36,9 +38,9 @@ export function launches(): number {
   return Number.isInteger(n) && n > 0 ? n : 0
 }
 
-/** Once, as Nib starts. */
+/** Once, as Nib starts. Storage full, the launch goes uncounted: it runs before the app draws, so a throw here would leave it blank. */
 export function countLaunch() {
-  localStorage.setItem(LAUNCHES_KEY, String(launches() + 1))
+  writeJson(LAUNCHES_KEY, launches() + 1)
 }
 
 /** Whether it's been recorded on this device, ever. Unknown counts as yes: better not to ask than to ask twice. */
@@ -65,7 +67,7 @@ export const shareGiftStillOpen = async () => nativeApp && !(await happened(SHAR
 export async function askDue(): Promise<'counts' | 'card' | 'feedback' | 'buddy' | 'invitations' | null> {
   const n = launches()
   if (n >= ASK_COUNTS_AT && countsAnswer() === null) return 'counts'
-  if (cardToOffer(Date.now())) return 'card'
+  if (featureOn('dailyGoal') && cardToOffer(Date.now())) return 'card'
   if (n >= OFFER_FEEDBACK_AT && !(await happened(OFFERED))) return 'feedback'
   if (n >= OFFER_BUDDY_AT && !buddyAsked()) return 'buddy'
   if (n >= OFFER_INVITATIONS_AT && invitationsHere && !invitationsAsked()) return 'invitations'

@@ -18,7 +18,7 @@ import { CountsAsk, FeedbackDialog, FeedbackOffer, ShareNibDialog } from './comp
 import { YearCardOffer } from './components/Goals'
 import { BuddyCorner, BuddyOffer, BuddyPanel } from './components/Buddy'
 import { InvitationsOffer } from './components/InvitationsOffer'
-import { HER_SENTENCE, HER_TITLE, keepFinishing, setBuddy, useBuddy } from './lib/buddy'
+import { buddyAsked, HER_SENTENCE, HER_TITLE, keepFinishing, setBuddy, useBuddy } from './lib/buddy'
 import { useCheers } from './lib/cheers'
 import { Banner } from './components/Banner'
 import { Coin } from './components/Coin'
@@ -38,6 +38,7 @@ import { PasswordDialog } from './components/PasswordDialog'
 import { PictureLinkDialog } from './components/PictureLinkDialog'
 import { ATTACH_PROBLEMS, attachFile, keepAttached } from './editor/attach'
 import { useWelcome } from './components/useWelcome'
+import { WriterTypeSheet } from './components/WriterTypeSheet'
 import { Settings } from './components/Settings'
 import { FolderMark } from './components/Places'
 import { goToBlock } from './editor/arrive'
@@ -46,7 +47,7 @@ import type { GoalControls } from './editor/EditorStatus'
 import { type FindSeed, openFind } from './editor/FindBar'
 import { seedOf } from './editor/searchSeed'
 import { formatById, formatsAt } from './editor/formats'
-import { askForNote } from './editor/NoteToSelf'
+import { askForNote, notesAndTks } from './editor/NoteToSelf'
 import { ReadingBar } from './components/ReadingBar'
 import { RecordingBar, TranscribingBar, VoiceConsent, VoiceLeft } from './components/RecordingBar'
 import { VoiceReady, type Keep } from './components/VoiceReady'
@@ -72,6 +73,14 @@ import { DAYS_ENDED, keptHere, watchUpsell } from './lib/upsell'
 import { useLaunchServices } from './lib/useLaunchServices'
 import { plusEnds, useWidgets } from './lib/widgets'
 import { tellInvitations } from './lib/invitations'
+import { featureOfCommand, withFeatures } from './lib/featureCommands'
+import { askedAboutDevices } from './lib/newDevice'
+import { markWriterTypeAsked, writerTypeAsked } from './lib/writerTypeAsked'
+import { offNotice } from './lib/featureList'
+import { useFeatures, type Feature } from './lib/features'
+import { useTodos } from './lib/todoStore'
+import { countIn } from './lib/todoViews'
+import { Todos } from './components/Todos'
 import { isScreenplay, nameOf, SCREENPLAY_PLUS } from './lib/fountain'
 import { useLibraryView } from './lib/useLibraryView'
 import { keepOriginals } from './lib/originals'
@@ -88,6 +97,8 @@ import { useTheme } from './lib/useTheme'
 import { useUnprompted } from './lib/useUnprompted'
 import { canSaveTemplate, TEMPLATES_PLUS } from './lib/templates'
 import { filing, filingHidden, filingOf, FREE_CATEGORIES, FREE_FOLDERS, lookOf, saidAs, sameName, type Look } from './lib/folders'
+import { readFolderSettings, settingOf } from './lib/folderSettings'
+import { partsOf } from './lib/manuscript'
 import { useSync } from './sync'
 import { fileActions, RICH_EXPORT_PLUS } from './fileActions'
 import { useSharing } from './share/useSharing'
@@ -168,8 +179,10 @@ export function App() {
   const copyUnsaved = () => {
     const editor = editorRef.current
     if (!editor) return
-    // As Markdown: the editor's own reading-out leaves a footnote's words behind, and a list's and a table's shape.
-    void copyText(toMarkdown(editor.getJSON()), undefined, sealedOpen ? SEALED_COPY : undefined).then(() => setNotice('Copied.'), () => setNotice('Couldn’t copy. Select the text and copy it yourself.'))
+    // As Markdown: the editor's own reading-out leaves a footnote's words behind, and a list's and a table's shape. Private
+    // by the note open being locked, as the editor's own copy is: `sealedOpen` is only while its words aren't on screen.
+    const locked = activeItem !== undefined && vault.isLocked(activeItem)
+    void copyText(toMarkdown(editor.getJSON()), undefined, locked ? SEALED_COPY : undefined).then(() => setNotice('Copied.'), () => setNotice('Couldn’t copy. Select the text and copy it yourself.'))
     // And back to the writing: left on the button, what's typed next would go nowhere.
     editor.commands.focus()
   }
@@ -257,13 +270,20 @@ export function App() {
   // The daily goal and its streak are free, in the app. The calendar is counted for everyone and shown with Plus.
   // Today's words here, for its coins and stamp, and on every device (lib/dayWords), for the goal.
   const [dailyGoal, goalTarget, setGoalTarget, writtenToday, writtenEverywhere] = useDailyGoal(notes, [...pages, ...archived], nativeApp)
-  useWritingCoins({ enabled: nativeApp, written: writtenToday, today: rewards.today, market: rewards.market, say: setNotice })
+  // The kinds of writing picked in Settings → Features: off, a way to start one goes. And stamps: off, none of them comes up, rings or waits.
+  const features = useFeatures()
+  useWritingCoins({ enabled: nativeApp, saying: features.stamps, written: writtenToday, today: rewards.today, market: rewards.market, say: setNotice })
   // A new writer's first steps (lib/firsts), each ticked as the app sees it done.
   const firsts = useFirsts({ write: writtenToday > 0, page: pages.length > 0, focus: focusMode, commands: palette !== null })
   const sprints = useSprint([...notes, ...pages], flush)
   // Requests from elsewhere for the settings panel (a "Plus" label leads to
   // Billing) and for the status line's forms (from the palette).
-  const [settingsTo, setSettingsTo] = useState<{ view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder'; at: number; changeCode?: boolean } | null>(null)
+  // To-dos (components/Todos), open, at a to-do if one was found by search.
+  const [todosOpen, setTodosOpen] = useState<{ at?: string } | null>(null)
+  const todoList = useTodos()
+  // Whether Settings is open, as it tells (components/Settings): what was kept while stamps were off waits for it to close.
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsTo, setSettingsTo] = useState<{ view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean } | null>(null)
   const [statusRequest, setStatusRequest] = useState<GoalControls['request']>(null)
   useStyleSettings()
   const [importReport, setImportReport] = useState<{ imported: Kind[]; skipped: string[] } | null>(null)
@@ -312,7 +332,8 @@ export function App() {
   const reminder = useDocumentReminder(activeItem, focusMode, { features: entitled.features, askPlus })
   useKeptReminders(everything, archived, listed !== undefined)
   const expiry = useDocumentExpiry(activeItem, focusMode, entitled.features)
-  const sounds = useFocusSounds({ features: entitled.features, focusMode })
+  // Turned off (lib/features), as without Plus: nothing plays, and focus mode has no button for them.
+  const sounds = useFocusSounds({ features: entitled.features && features.focusSounds, focusMode })
   // The buddy cheering you on (lib/cheers): the piece open, counted unless it's locked, and the title last written in, for a welcome back.
   const openBody = activeItem && !vault.isLocked(activeItem) ? activeItem.body : null
   const openWords = useMemo(() => (openBody ? countWords(plainText(openBody)) : 0), [openBody])
@@ -325,7 +346,7 @@ export function App() {
       const title = latest && nameOf(latest)
       return title && title !== 'Untitled' ? title : undefined
     },
-    goal: dailyGoal,
+    goal: features.dailyGoal ? dailyGoal : null,
     sprint: sprints.done,
     running: sprints.sprint,
     open,
@@ -352,8 +373,8 @@ export function App() {
   // What `[[` offers and what each link on screen calls its note (lib/links).
   useEffect(() => setLinkable([...notes, ...pages, ...archived], trash), [notes, pages, archived, trash])
 
-  /** The line a link just followed is to (lib/links Part), until its document is on screen: gone to then, once. */
-  const arriving = useRef<string | null>(null)
+  /** The line a link just followed is to (lib/links Part), or a to-do's, until its document is on screen: gone to then, once. */
+  const arriving = useRef<((editor: TiptapEditor) => void) | null>(null)
   /** The match a book's find opened a chapter at (components/BookFind), till the chapter is on screen: its find bar opened on it then, once. */
   const findingAt = useRef<FindSeed | null>(null)
   /**
@@ -378,7 +399,7 @@ export function App() {
     // Its document may be the one open, which `select` leaves as it is.
     if (id === activeId) return void (block && editorRef.current && goToBlock(editorRef.current, block))
     if (activeId !== null) back.follow(activeId, id)
-    arriving.current = block
+    arriving.current = block ? (editor) => goToBlock(editor, block) : null
     void select(id)
   }
 
@@ -447,21 +468,35 @@ export function App() {
     return editor.commands.insertContentAt(editor.state.doc.content.size, content, { updateSelection: false })
   }
   // What the widgets show (lib/widgets): with Plus, on iPhone and iPad.
-  useWidgets({ documents: everything, words: writtenEverywhere, goal: goalTarget, plus: entitled.features, plusKnown: entitled.known, ready: listed !== undefined, until: plusEnds(subscription, entitled.pointsUntil) })
+  useWidgets({ documents: everything, words: writtenEverywhere, goal: features.dailyGoal ? goalTarget : 0, plus: entitled.features, plusKnown: entitled.known, ready: listed !== undefined, until: plusEnds(subscription, entitled.pointsUntil) })
   // What the week's invitations are worked out from (lib/invitations): the day's first words take today's off.
-  useEffect(() => tellInvitations({ documents: everything, plus: entitled.features, inkwell: buddy, wrote: writtenToday > 0 }), [everything, entitled.features, buddy, writtenToday])
+  useEffect(() => tellInvitations({ documents: everything, plus: entitled.features, inkwell: buddy, stamps: features.stamps, wrote: writtenToday > 0 }), [everything, entitled.features, buddy, features.stamps, writtenToday])
   // An invite to a writing group a link opened (lib/inbox `linkAction`): for the library's Writing groups (useLibraryPanels).
   const [groupLink, setGroupLink] = useState<{ code: string; at: number } | null>(null)
   // The open document shared with a writing group (components/GroupsPanel `ShareToGroup`), and comments on what's shared coming back as notes to self.
   const [sharingToGroup, setSharingToGroup] = useState(false)
-  useGroupComments(editorRef, activeId)
+  // Read for each comment, and its editor only if it's the open document's, as addToOpen (the audit of 2026-12-12, B7).
+  useGroupComments(() => {
+    const open = currentId()
+    const editor = editorRef.current
+    return { activeId: open, editor: open !== null && shownKey.current === session.currentKey() ? editor : null }
+  })
   // A writing group's sprint joined (components/GroupsPanel): Nib's own sprint, ending as the group's does, its words sent to the group.
   useGroupSprint(sprints.sprint, sprints.done)
-  function joinGroupSprint(group: string, sprint: GroupSprint) {
+  async function joinGroupSprint(group: string, sprint: GroupSprint) {
+    // One running already, the writer's own or another group's: ended first, as its time ending would end it, its words
+    // summed up and its group sent their last count, not written over (the audit of 12 December, B20).
+    await sprints.stop()
     joinSprint(group, sprint)
     void sprints.start(Math.max(1, (sprint.endsAt - Date.now()) / 60_000), sprint.endsAt)
   }
-  useLaunchServices({ session, libraryRead: listed !== undefined, documents: everything, addToOpen, plus: entitled.features, plusKnown: entitled.known, changeKind, hideListOverText, open: openFromLibrary, openBook: (folder) => showInLibrary(() => { changeKind('page'); setPlace({ folder }) }), joinGroup: (code) => showInLibrary(() => setGroupLink({ code, at: Date.now() })), askPlus, sprint: { running: sprints.sprint !== null, start: sprints.start }, setNotice })
+  /** Whether a feature is turned off (lib/features), asked for from outside Nib's own rows (a link, a Shortcut, the Mac's menus): said then, with the way to turn it on. */
+  function saidOff(feature: Feature) {
+    if (features[feature]) return false
+    setNotice({ text: offNotice(feature), action: { label: 'Open Features', run: () => showInLibrary(() => setSettingsTo({ view: 'features', at: Date.now() })) } })
+    return true
+  }
+  useLaunchServices({ session, libraryRead: listed !== undefined, documents: everything, addToOpen, plus: entitled.features, plusKnown: entitled.known, changeKind, hideListOverText, open: openFromLibrary, openBook: (folder) => showInLibrary(() => { changeKind('page'); setPlace({ folder }) }), openTodo: (at) => features.todos && setTodosOpen({ at }), joinGroup: (code) => showInLibrary(() => setGroupLink({ code, at: Date.now() })), askPlus, sprint: { running: sprints.sprint !== null, start: sprints.start }, saidOff, setNotice })
 
   /** Sync kept edits a lock beat as copies (sync/engine): say so, and seal them now if the vault is open. */
   function keptCopies() {
@@ -508,8 +543,11 @@ export function App() {
   // What "Moved to the trash." has trashed while it's stood: its Undo puts back every one, not the last alone (the close
   // of the audit of 2026-11-29). Forgotten once another notice is up, or none.
   const trashed = useRef<{ notice: Notice | null; ids: string[] }>({ notice: null, ids: [] })
+  // And "Moved to the archive." what it has archived.
+  const archivedNow = useRef<{ notice: Notice | null; ids: string[] }>({ notice: null, ids: [] })
   useEffect(() => {
     if (notice !== trashed.current.notice) trashed.current = { notice: null, ids: [] }
+    if (notice !== archivedNow.current.notice) archivedNow.current = { notice: null, ids: [] }
   }, [notice])
 
   async function destroy(which: string | string[]) {
@@ -529,6 +567,16 @@ export function App() {
       const all = [...trashed.current.ids, ...ids]
       const said = { text: 'Moved to the trash.', action: { label: 'Undo', run: () => void guarded(() => Promise.all(all.map((id) => items.restore(id)))) } }
       trashed.current = { notice: said, ids: all }
+      setNotice(said)
+    }
+  }
+
+  /** Into the archive, said with Undo as the trash is: the cards went with not a word (the audit of 2026-12-12). */
+  async function archive(ids: string[]) {
+    if (await guarded(() => items.setArchived(ids, true).then(() => true))) {
+      const all = [...archivedNow.current.ids, ...ids]
+      const said = { text: 'Moved to the archive.', action: { label: 'Undo', run: () => void guarded(() => items.setArchived(all, false)) } }
+      archivedNow.current = { notice: said, ids: all }
       setNotice(said)
     }
   }
@@ -568,8 +616,6 @@ export function App() {
   const welcome = useWelcome({
     sync,
     firsts,
-    entitled,
-    askPlus,
     importFiles,
     // As the library's New note, with the keyboard up as from a nib:// link.
     write: () => {
@@ -579,21 +625,36 @@ export function App() {
     openSync: () => showInLibrary(() => setSettingsTo({ view: 'sync', at: Date.now() })),
   })
 
+  // What kind of writer this is (components/WriterTypeSheet), asked once of one from before Nib asked it in the welcome,
+  // or who left the welcome before its page: as a launch begins, never the launch that welcomed them, and before anything
+  // else comes up. A collector of stamps is told there where theirs went (lib/features).
+  // From before: welcomed in an earlier launch, or with writing here as this one began. A device that has synced since
+  // its first day was never marked as welcomed (components/useWelcome), so the mark alone left it unasked for good.
+  const [welcomedBefore] = useState(askedAboutDevices)
+  const [askingType, setAskingType] = useState(false)
+  const typeDecided = useRef(false)
+  useEffect(() => {
+    if (!nativeApp || !listed || typeDecided.current) return
+    typeDecided.current = true // once a launch, by the library as it was first read: a first note written after the welcome doesn't bring it up
+    if ((welcomedBefore || listed.length > 0) && !writerTypeAsked()) setAskingType(true)
+  }, [listed, welcomedBefore])
+
   // What comes up without being asked for, and when (lib/useUnprompted).
   const unprompted = useUnprompted({
     listed,
     writing: everything.length > 0,
     sync,
     plusKnown: entitled.known,
-    coinsDue: rewards.market.login !== null,
-    packWaiting: rewards.waiting,
+    // With stamps off (lib/features), neither comes up nor waits.
+    coinsDue: features.stamps && rewards.market.login !== null,
+    packWaiting: features.stamps && rewards.waiting,
     today: rewards.today,
     firsts,
-    held: Boolean(welcome.greeting || welcoming || upselling || focusMode),
+    held: Boolean(welcome.greeting || welcoming || upselling || focusMode || askingType),
     sealed: sealedOpen !== null && sealedOpen === activeId,
   })
   const { asking, endAsking } = unprompted
-  const keepsakes = useRewardSheets({ rewards, firsts, unprompted, everything, subscribed: entitled.subscribed, stampsOnto, theme, changeTheme, writeFrom })
+  const keepsakes = useRewardSheets({ on: features.stamps, rewards, firsts, unprompted, everything, subscribed: entitled.subscribed, stampsOnto, theme, changeTheme, writeFrom, settingsOpen })
 
   useCounted(focusMode, 'focus_mode')
   useCounted(filingOpen, 'filing_opened')
@@ -698,6 +759,7 @@ export function App() {
   const goals: GoalControls | undefined = nativeApp
     ? {
         plus: entitled.features,
+        off: !features.sprints,
         inGroupSprint: joinedSprint() !== null,
         sprint: sprints.sprint,
         sprintDone: sprints.done,
@@ -748,7 +810,8 @@ export function App() {
 
   /** The template of the folder shown, or the one it's in (lib/folders), while it's still a template that can be read. */
   function folderTemplate() {
-    const id = place && 'folder' in place ? library.folders.find((folder) => sameName(folder.name, place.folder))?.template : undefined
+    // Templates off (lib/features): a new one in the folder starts empty.
+    const id = features.templates && place && 'folder' in place ? library.folders.find((folder) => sameName(folder.name, place.folder))?.template : undefined
     return id === undefined ? undefined : usableTemplates.find((item) => item.id === id)
   }
 
@@ -806,7 +869,7 @@ export function App() {
     const plusRow = (row: Command, reason: string, { everywhere = false } = {}): Command[] =>
       entitled.features ? [row] : nativeApp || everywhere ? [{ ...row, badge: 'Plus', run: () => askPlus(reason) }] : []
     // A Plus row whose feature the writer has already made something with (`has`): what was made stays to open without Plus.
-    const kept = (has: boolean, row: Command, reason: string) => (has ? [row] : plusRow(row, reason))
+    const kept = (has: boolean, row: Command, reason: string) => (has ? [{ ...row, kept: true }] : plusRow(row, reason))
     const list: Command[] = [
       { id: 'new-note', label: 'New note', hint: NEW_NOTE_SHORTCUT, run: () => startNew('note') },
       { id: 'new-page', label: 'New page', run: () => startNew('page') },
@@ -860,7 +923,8 @@ export function App() {
               ...(activeItem.template === true ? [] : [{ id: 'save-template', label: 'Save as template', run: () => void saveAsTemplate() }]),
               { id: 'history', label: 'Version history', run: panels.openHistory },
             ]),
-        ...plusRow({ id: 'notes-to-self', label: 'Notes to self and TKs', run: panels.openNotesToSelf }, NOTES_LIST_PLUS),
+        // With Notes to self off, the list stays while this one has any to list (a writing group's comments are notes to self too). Only looked for then.
+        ...plusRow({ id: 'notes-to-self', label: 'Notes to self and TKs', run: panels.openNotesToSelf, kept: !features.notesToSelf && writing !== null && notesAndTks(writing.state.doc).length > 0 }, NOTES_LIST_PLUS),
         // Those it already has stay to open without Plus (adding one asks for it, in the panel).
         ...kept(submissionsOf(readSubmissions(), { document: activeItem.id }).length > 0, { id: 'submissions-here', label: 'Submissions of this one…', run: () => panels.openSubmissions({ document: activeItem.id }) }, SUBMISSIONS_PLUS),
         // To a writing group this writer is in (components/GroupsPanel `ShareToGroup`): Plus, as the server checks.
@@ -882,7 +946,8 @@ export function App() {
       )
     }
     // Below the open document's rows: a phone shows only the first few, and Remind me has to be among them.
-    list.push(...plusRow({ id: 'new-screenplay', label: 'New screenplay', run: () => startNew('page', { screenplay: true }) }, SCREENPLAY_PLUS), ...sounds.commands(plusRow))
+    if (features.screenplays) list.push(...plusRow({ id: 'new-screenplay', label: 'New screenplay', run: () => startNew('page', { screenplay: true }) }, SCREENPLAY_PLUS))
+    list.push(...sounds.commands(plusRow))
     // With or without a saved document: a draft has a tab too.
     list.push(...back.commands(), ...tabs.commands(plusRow, palette))
     // In the app alone, which is what can fetch it (lib/pictureLink), and into something that can be written in.
@@ -897,7 +962,7 @@ export function App() {
     const goalRow: Command = { id: 'goal', label: 'Set a goal for this…', run: () => setStatusRequest({ form: 'goal', at: Date.now() }) }
     const sprintRow: Command = { id: 'sprint', label: 'Start a sprint…', run: () => setStatusRequest({ form: 'sprint', at: Date.now() }) }
     if (nativeApp && entitled.features) {
-      if (activeItem) list.push({ ...goalRow, label: activeItem.goal ? 'Change the goal…' : goalRow.label })
+      if (activeItem) list.push({ ...goalRow, label: activeItem.goal ? 'Change the goal…' : goalRow.label, kept: Boolean(activeItem.goal) })
       if (sprints.sprint) list.push({ id: 'sprint-end', label: 'End the sprint', run: () => void sprints.stop() })
       else {
         for (const minutes of SPRINT_LENGTHS) {
@@ -938,7 +1003,7 @@ export function App() {
       { id: 'export-all', label: 'Export everything as Markdown', run: () => void exportAll() },
       ...kept(submissionsOf(readSubmissions()).length > 0, { id: 'submissions', label: 'All submissions…', run: () => panels.openSubmissions() }, SUBMISSIONS_PLUS),
       // In the app: its members sign with keys the web view makes (groups/crypto). Joining is free; making one asks for Plus there.
-      ...(nativeApp ? [{ id: 'groups', label: 'Writing groups…', run: () => panels.openGroups() }] : []),
+      ...(nativeApp ? [{ id: 'groups', label: 'Writing groups…', kept: liveGroups(readGroups()).length > 0, run: () => panels.openGroups() }] : []),
       // Attaching is Plus's; without it the list is still reached from Settings, for what was attached before.
       ...(entitled.features ? [{ id: 'attachments', label: 'Attachments…', run: panels.openAttachments }] : []),
       { id: 'trash', label: `Open trash${trash.length ? ` (${trash.length})` : ''}`, run: panels.openTrash },
@@ -958,7 +1023,8 @@ export function App() {
         list.push({ id: format.id, label: format.label, hint: format.keys, searchOnly: true, run: () => format.run(editor) })
       }
     }
-    return list
+    // A feature turned off in Settings → Features has no row here, and so no shortcut and no answer from the Mac's menus (lib/featureCommands).
+    return withFeatures(list, features)
   }
 
   const togglePalette = () => setPalette((open) => (open || sheetUp() ? null : 'keyboard'))
@@ -989,6 +1055,9 @@ export function App() {
     if (id === 'search') return searchLibrary()
     const command = buildCommands().find((candidate) => candidate.id === id)
     if (command) return command.run()
+    // The Mac's menus are the same whatever is on: one for a feature that's off says where it's turned on.
+    const off = featureOfCommand(id)
+    if (off && saidOff(off)) return
     // The Format menu is the same for both; a note just has no headings or
     // tables, and the row and column commands need the caret in a table.
     const format = formatById(id)
@@ -1054,6 +1123,17 @@ export function App() {
         )}
         {keepsakes.sheets}
         {welcome.sheet}
+        {askingType && !welcoming && (
+          <WriterTypeSheet
+            collector={rewards.stamps.length > 0}
+            onClose={() => {
+              markWriterTypeAsked()
+              // Inkwell's switch was there to turn on: its own offer (lib/feedback) isn't made after it.
+              if (!buddyAsked()) setBuddy(false)
+              setAskingType(false)
+            }}
+          />
+        )}
         {asking === 'counts' && (
           <CountsAsk
             onAnswer={(yes) => {
@@ -1141,7 +1221,7 @@ export function App() {
             onClose={() => setSharingToGroup(false)}
           />
         )}
-        {voice.recording && <RecordingBar recording={voice.recording} limit={voiceLimit(entitled, VOICE_LIMIT)} onPause={() => void voice.pause()} onResume={() => void voice.resume()} onStop={() => void voice.stop()} />}
+        {voice.recording && <RecordingBar recording={voice.recording} limit={voiceLimit(entitled, VOICE_LIMIT)} library={showLibrary} onPause={() => void voice.pause()} onResume={() => void voice.resume()} onStop={() => void voice.stop()} />}
         {voice.ready && (
           <VoiceReady
             seconds={voice.ready.seconds}
@@ -1153,11 +1233,13 @@ export function App() {
             onPlus={(why) => askPlus(VOICE_PLUS[why])}
           />
         )}
-        {voice.transcribing && <TranscribingBar transcribing={voice.transcribing} />}
+        {voice.transcribing && <TranscribingBar transcribing={voice.transcribing} library={showLibrary} />}
         {voice.left && !voice.recording && !voice.transcribing && <VoiceLeft left={voice.left} onFinish={() => void voice.finishLeft()} onLater={voice.later} />}
         {expiry.dialog}
         {sounds.dialog}
         {sharing.dialog}
+        {/* Again at a to-do, from a notification tapped while it's open: drawn afresh there. */}
+        {todosOpen && features.todos && <Todos key={todosOpen.at ?? ''} startAt={todosOpen.at ? { id: todosOpen.at } : undefined} onClose={() => setTodosOpen(null)} />}
         {/* A screen of its own, opened by a gear. */}
         <Settings
           theme={theme}
@@ -1187,8 +1269,10 @@ export function App() {
           onReportBug={nativeApp ? () => setFeedbackOpen('bug') : undefined}
           onShareNib={nativeApp ? () => setSharingNib(true) : undefined}
           onRateNib={nativeApp ? rateNib : undefined}
-          onGroups={nativeApp ? panels.openGroups : undefined}
-          voiceNotes={voice.available}
+          onGroups={nativeApp && (features.groups || liveGroups(readGroups()).length > 0) ? panels.openGroups : undefined}
+          voiceNotes={voice.available && features.voiceNotes}
+          notice={notice}
+          onOpenChange={setSettingsOpen}
           />
         {/* The two a sheet covers (components/Sheet holds them out of reach). No box of its own. */}
         <div className="contents" data-under-sheets>
@@ -1213,9 +1297,10 @@ export function App() {
             else openFromLibrary(id)
           }}
           onDelete={destroy}
+          onArchive={(ids) => void archive(ids)}
           onTogglePin={togglePin}
           onNew={startNew}
-          onNewScreenplay={entitled.features || nativeApp ? () => startNew('page', { screenplay: true }) : undefined}
+          onNewScreenplay={features.screenplays && (entitled.features || nativeApp) ? () => startNew('page', { screenplay: true }) : undefined}
           screenplayPlus={!entitled.features}
           onUseTemplate={(id) => void writeFromTemplate(id)}
           sort={shownSort}
@@ -1241,7 +1326,9 @@ export function App() {
           plus={entitled.features}
           sync={sync}
           panel={panels.panel}
-          manuscript={panels.manuscript}
+          // Books off, only the way to start one goes: a book already made keeps its Manuscript (the audit of 2026-12-12).
+          manuscript={features.manuscripts || (place && 'folder' in place && madeBook(pages, place.folder)) ? panels.manuscript : null}
+          todos={features.todos ? { count: countIn(todoList, { kind: 'today' }, rewards.today), onOpen: (at) => setTodosOpen(at ? { at } : {}) } : null}
           onManage={panels.manageFolders}
           />
         {/* In Nib Plus's colours with Plus (components/Buddy). Here, so a sheet
@@ -1402,7 +1489,7 @@ export function App() {
                   onChange={handleChange}
                   onBlur={flush}
                   onNotice={(text, action) => setNotice({ text, action, docKey: doc.key })}
-                  goal={dailyGoal}
+                  goal={features.dailyGoal ? dailyGoal : null}
                   goals={goals}
                   onEditor={(next) => {
                     editorRef.current = next
@@ -1412,11 +1499,11 @@ export function App() {
                       findingAt.current = null
                     }
                     if (!next || !arriving.current) return
-                    goToBlock(next, arriving.current)
+                    arriving.current(next)
                     arriving.current = null
                   }}
                   startTyping={startTyping}
-                  styleCheck={nativeApp && activeId !== null && checking(activeId) && (entitled.features ? 'underline' : 'count')}
+                  styleCheck={nativeApp && features.styleCheck && activeId !== null && checking(activeId) && (entitled.features ? 'underline' : 'count')}
                   onOpenLink={followLink}
                 />
               )}
@@ -1431,6 +1518,16 @@ export function App() {
       </div>
     </Stars>
   )
+}
+
+/**
+ * Whether the folder's pages are a book already made: given what only Manuscript gives, its chapters an order, a card
+ * or a status, or the book a title, an author, a goal or characters and places. Its pages show either way.
+ */
+function madeBook(pages: Item[], folder: string): boolean {
+  const own = settingOf(readFolderSettings(), folder)
+  if (own && (own.title || own.author || own.goal || own.cast?.length)) return true
+  return partsOf(pages, folder).some((part) => part.chapters.some((page) => typeof page.position === 'number' || page.summary || page.status))
 }
 
 /** The way back to the library, and on touch the way back after a link (components/useBack), with the folder this is in, and beside it today's pack while it waits, and the presents. */

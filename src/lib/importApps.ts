@@ -29,13 +29,15 @@ export type Imported = {
   pinned?: boolean
   /** Put away in the app it came from, as Keep's archive is. */
   archived?: boolean
-  /** From an Obsidian vault: the folder it was in there, the innermost, and its tags as written; from Google Keep, its labels. Whoever keeps the document says what becomes of them (fileActions). */
+  /** From an Obsidian vault: the folder it was in there, as deep as Nib's go (`nested`), and its tags as written; from Google Keep, its labels. Whoever keeps the document says what becomes of them (fileActions). */
   folder?: string
   tags?: string[]
   /** From an Obsidian vault, where a line's `^id` is never part of its words (lib/links). */
   vault?: boolean
   /** A screenplay, from a .fountain or Final Draft file: laid out as one with Nib Plus (fileActions). */
   screenplay?: true
+  /** A screenplay's or a Word document's: a `[[…]]` in it is its own words, a script's note to self, never a link to make (lib/links). */
+  links?: false
 }
 
 /** `skipped` holds short reasons a person can read, one per line. */
@@ -93,6 +95,12 @@ const MAX_FILE = 512 * 1024 * 1024
  */
 const MAX_WORK = 128 * 1024 * 1024
 /**
+ * The largest picture a Word document's is unpacked at, within MAX_WORK: a
+ * photograph as Word keeps one, a few MB, with room to spare. lib/docx makes
+ * it fit, as a pasted one is (toDataUrl); past this it's too large, and said.
+ */
+const MAX_WORD_PICTURE = 16 * 1024 * 1024
+/**
  * The most a document can come in as, in characters as it is kept, pictures and all (DOC_BUDGET of them): some 6 MB of text, more than a long novel.
  * A .docx of well under 1 MB unpacked to a page of 100 MB, which the library's mirror then wrote out at every launch.
  */
@@ -108,7 +116,8 @@ const NIB_BACKUP = 'This is a Nib backup. Use Restore from a backup in Settings,
 const TOO_LARGE = '[picture not imported: too large]'
 const NOT_READ = '[picture not imported: not a format Nib reads]'
 
-type Meta = { title?: string; createdAt?: number; updatedAt?: number; pinned?: boolean; archived?: boolean; folder?: string; tags?: string[]; vault?: boolean }
+/** `front`: the lines of front matter Nib has no field for, kept as they were written, under the title (`withFront`). */
+type Meta = { title?: string; createdAt?: number; updatedAt?: number; pinned?: boolean; archived?: boolean; folder?: string; tags?: string[]; vault?: boolean; front?: string[] }
 /** `size`, where it differs from the bytes at hand: a picture too large to keep is never unpacked. */
 type Picture = { bytes: Uint8Array; type: string; size?: number }
 /** The bytes of a picture a document points at, if the file it came in holds them. */
@@ -118,7 +127,7 @@ type Find = (src: string) => Picture | null
  * Reasons counted while reading and worded once at the end, so a thousand
  * trashed notes come back as one line rather than a thousand.
  */
-type Counted = 'simplenoteTrash' | 'bearTrash' | 'bearLocked' | 'keepTrash' | 'keepRecordings' | 'joplinTrash' | 'joplinLocked' | 'joplinTodos' | 'joplinFiles' | 'zohoFiles' | 'fusebaseFiles' | 'colornoteTrash' | 'colornoteLocked' | 'empty' | 'tooLarge' | 'unreadable' | 'wordPictures' | 'wordShapes' | 'wordEquations' | 'wordHeaders'
+type Counted = 'simplenoteTrash' | 'bearTrash' | 'bearLocked' | 'keepTrash' | 'keepRecordings' | 'joplinTrash' | 'joplinLocked' | 'joplinTodos' | 'joplinFiles' | 'evernoteFiles' | 'evernoteLocked' | 'zohoFiles' | 'fusebaseFiles' | 'colornoteTrash' | 'colornoteLocked' | 'empty' | 'tooLarge' | 'unreadable' | 'wordPictures' | 'wordShapes' | 'wordEquations' | 'wordHeaders'
 type Run = { documents: Imported[]; skipped: string[]; counts: Partial<Record<Counted, number>> }
 
 const many = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
@@ -132,6 +141,8 @@ const WORDING: Record<Counted, (n: number) => string> = {
   joplinLocked: (n) => `${many(n, 'note')} encrypted by Joplin`,
   joplinTodos: (n) => (n === 1 ? 'The tick on a to-do from Joplin' : `The ticks on ${n} to-dos from Joplin`),
   joplinFiles: (n) => `${many(n, 'file')} attached in Joplin`,
+  evernoteFiles: (n) => `${many(n, 'file')} attached in Evernote`,
+  evernoteLocked: (n) => `${many(n, 'passage')} encrypted in Evernote`,
   zohoFiles: (n) => `${many(n, 'file')} attached in Zoho Notebook`,
   fusebaseFiles: (n) => `${many(n, 'file')} attached in FuseBase`,
   colornoteTrash: (n) => `${many(n, 'note')} in ColorNote’s trash`,
@@ -167,12 +178,17 @@ export async function readImportFile(file: File, fallbackKind: Kind, ask?: AskPa
   const run: Run = { documents: [], skipped: [], counts: {} }
   const extension = extensionOf(file.name)
   if (file.size > MAX_FILE) return { documents: [], skipped: [`${file.name}: more than 512 MB, too large to open`] }
+  const text = async () => decoded(new Uint8Array(await file.arrayBuffer()), extension)
   try {
-    if (MARKDOWN.has(extension)) addMarkdownFile(run, await file.text(), fallbackKind)
-    else if (extension === 'json') addJson(run, await file.text(), file.name)
-    else if (extension === 'enex') addEnex(run, await file.text(), file.name)
+    if (MARKDOWN.has(extension)) {
+      const words = await text()
+      if (extension === 'txt' && !markdownIn(words)) addText(run, words, fallbackKind)
+      else addMarkdownFile(run, words, fallbackKind)
+    }
+    else if (extension === 'json') addJson(run, await text(), file.name)
+    else if (extension === 'enex') addEnex(run, await text(), file.name)
     else if (extension === 'docx') await addDocx(run, new Uint8Array(await file.arrayBuffer()), file.name)
-    else if (HTML.has(extension)) addHtmlFile(run, await file.text())
+    else if (HTML.has(extension)) addHtmlFile(run, await text())
     else if (ARCHIVES.has(extension)) {
       const opened = openZip(run, new Uint8Array(await file.arrayBuffer()), file.name)
       if (opened) addArchive(run, opened, extension === 'textpack')
@@ -181,9 +197,9 @@ export async function readImportFile(file: File, fallbackKind: Kind, ask?: AskPa
       if (opened && extension === 'jex') addJex(run, opened)
       else if (opened) addArchive(run, opened, false)
     } else if (extension === 'backup') await addColornote(run, new Uint8Array(await file.arrayBuffer()), file.name, ask)
-    else if (extension === 'fountain') addScript(run, fromFountain(await file.text()))
+    else if (extension === 'fountain') addScript(run, fromFountain(await text()))
     else if (extension === 'fdx') {
-      const body = fromFdx(await file.text())
+      const body = fromFdx(await text())
       if (body) addScript(run, body)
       else run.skipped.push(`${file.name}: not a Final Draft script`)
     } else run.skipped.push(`${file.name}: not a format Nib reads`)
@@ -200,6 +216,56 @@ export async function readImportFile(file: File, fallbackKind: Kind, ask?: AskPa
   return { documents: run.documents, skipped }
 }
 
+/** Files of data, written by an app and never by hand: UTF-8 always (decoded). */
+const DATA = new Set(['json', 'enex', 'fdx', 'xml'])
+
+/**
+ * A file's words in what it was saved as, which isn't always UTF-8: UTF-16
+ * where it opens with that mark, as Notepad's "Unicode" does; else UTF-8
+ * where it reads as that; else a page's own `<meta charset>`; else UTF-8
+ * still, its wrong bytes each a �, where it's mostly UTF-8, as one stray byte
+ * or a last letter cut in half leaves it; else Windows' own Western, as older
+ * Notepad and Word wrote, which reads any byte. An app's data (DATA) is UTF-8
+ * whatever: one wrong byte in it would otherwise cost every note's accents.
+ * No NUL is kept, as UTF-16 with no mark to say so leaves one each letter.
+ */
+function decoded(bytes: Uint8Array | undefined, extension: string): string {
+  if (!bytes) return ''
+  const utf8 = new TextDecoder()
+  let text: string
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) text = new TextDecoder('utf-16le').decode(bytes)
+  else if (bytes[0] === 0xfe && bytes[1] === 0xff) text = new TextDecoder('utf-16be').decode(bytes)
+  else {
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      text = DATA.has(extension) ? utf8.decode(bytes) : guessed(bytes, HTML.has(extension))
+    }
+  }
+  return text.replace(/\0/g, '')
+}
+
+/** Bytes that aren't all UTF-8, in what they most likely are (`decoded`). */
+function guessed(bytes: Uint8Array, html: boolean): string {
+  // Looked for where a browser looks, in the first 1,024 bytes. One that says UTF-16 is read as UTF-8, as a browser reads it.
+  const said = html ? /<meta[^>]+charset\s*=\s*["']?([\w.:-]+)/i.exec(new TextDecoder('windows-1252').decode(bytes.subarray(0, 1024)))?.[1] : undefined
+  const unicode = said !== undefined && /^utf-?(?:8|16(?:le|be)?)$/i.test(said)
+  try {
+    if (said && !unicode) return new TextDecoder(said).decode(bytes)
+  } catch {
+    // A name no decoder here knows.
+  }
+  const text = new TextDecoder().decode(bytes)
+  if (unicode) return text
+  // More letters past ASCII read right than wrong: UTF-8 with a fault or two, not another encoding.
+  let [right, wrong] = [0, 0]
+  for (const char of text) {
+    if (char === '\uFFFD') wrong++
+    else if (char.charCodeAt(0) >= 0x80) right++
+  }
+  return right > wrong ? text : new TextDecoder('windows-1252').decode(bytes)
+}
+
 /** What a Word document holds that lib/docx reads: its XML parts, the document's links, and its pictures. */
 const WORD_PARTS = /^word\/(?:[^/]+\.xml|_rels\/document\.xml\.rels|media\/[^/]+)$/
 
@@ -208,7 +274,7 @@ async function addDocx(run: Run, bytes: Uint8Array, name: string) {
   // A .docx is a zip, and is opened past the same checks as any (unzipChecked): a small one can unpack to gigabytes.
   let files: Unzipped
   try {
-    files = unzipChecked(bytes, name, (path) => WORD_PARTS.test(path))
+    files = unzipChecked(bytes, name, (path) => WORD_PARTS.test(path), undefined, MAX_WORD_PICTURE)
   } catch (error) {
     run.skipped.push(error instanceof Refused ? error.message : `${name}: couldn’t be read`)
     return
@@ -216,7 +282,7 @@ async function addDocx(run: Run, bytes: Uint8Array, name: string) {
   const { body, left } = await readDocx(files)
   if (body.content!.every((block) => block.type === 'paragraph' && !block.content?.length)) return count(run, 'empty')
   if (tooLong(body)) return void run.skipped.push(`${name}: couldn’t be read`)
-  run.documents.push({ kind: 'page', body })
+  run.documents.push({ kind: 'page', body, links: false })
   for (const [what, n] of Object.entries(left) as [keyof Left, number][]) if (n) count(run, LEFT[what], n)
 }
 
@@ -282,7 +348,7 @@ export function withWebPage(lead: JSONContent[], html: string, kind: Kind): JSON
 const tooLong = (body: JSONContent) => JSON.stringify(body).length > MAX_DOCUMENT
 
 function addBody(run: Run, body: JSONContent, kind: Kind, meta: Meta) {
-  const titled = withTitle(body, kind, meta.title)
+  const titled = withFront(withTitle(body, kind, meta.title), meta.front)
   if (!plainText(titled).trim() && !contains(titled, 'image')) {
     count(run, 'empty')
     return
@@ -308,7 +374,7 @@ function addBody(run: Run, body: JSONContent, kind: Kind, meta: Meta) {
 function addScript(run: Run, body: JSONContent) {
   if (!plainText(body).trim()) count(run, 'empty')
   else if (tooLong(body)) count(run, 'unreadable')
-  else run.documents.push({ kind: 'page', body, screenplay: true })
+  else run.documents.push({ kind: 'page', body, screenplay: true, links: false })
 }
 
 const BLOCKS = 'div, p, ul, ol, table, h1, h2, h3, h4, h5, h6, blockquote, pre, hr'
@@ -435,6 +501,15 @@ function withTitle(body: JSONContent, kind: Kind, title?: string): JSONContent {
   return { ...body, content: [line('heading', title), ...blocks] }
 }
 
+/** Front matter Nib has no field for, a paragraph a line as it was written, under the document's first line, its title, so that stays its title. */
+function withFront(body: JSONContent, front: string[] | undefined): JSONContent {
+  if (!front?.length) return body
+  const blocks = body.content ?? []
+  const lead = leadBlock(body)
+  const at = lead ? blocks.indexOf(lead) + 1 : 0
+  return { ...body, content: [...blocks.slice(0, at), ...front.map((text) => line('paragraph', text)), ...blocks.slice(at)] }
+}
+
 const line = (type: 'paragraph' | 'heading', text: string): JSONContent => ({
   type,
   ...(type === 'heading' ? { attrs: { level: 1 } } : {}),
@@ -452,6 +527,66 @@ function countNodes(node: JSONContent, type: string): number {
 }
 
 const contains = (node: JSONContent, type: string) => countNodes(node, type) > 0
+
+/** A `.txt` that isn't Markdown (`markdownIn`): plain text (`textBody`), nothing in it taken for Markdown or HTML. */
+function addText(run: Run, text: string, kind: Kind, meta: Meta = {}) {
+  if (text.trim()) addBody(run, textBody(text), kind, meta)
+}
+
+/**
+ * Whether a `.txt` is plainly Markdown, as nvALT's, Bear's and Drafts' are,
+ * and read as that: front matter at its top, a heading, a link or bold.
+ */
+function markdownIn(text: string): boolean {
+  const front = FRONTMATTER.exec(text)
+  return (front !== null && isFrontMatter(front[1]?.split(/\r?\n/) ?? [])) || /^#{1,6} |\[[^\]\n]+\]\(https?:|\*\*[^*\n]+\*\*/m.test(text)
+}
+
+/** A line this long or longer may be one an editor wrapped at its width (`textBody`); a list's or a poem's are shorter. */
+const WRAP = 40
+
+/**
+ * Plain text's words: a paragraph to each run of lines between blank ones,
+ * its lines kept by line breaks, as a poem's or a list's are, and indented as
+ * typed. But where a line ends only because the next word wouldn't have
+ * fitted, as an editor wrapping prose at a width writes it, the paragraph
+ * runs on: the width is the longest line, where that's WRAP or more. Only
+ * in a file most of whose lines end that way: the longest line of a poem or
+ * a list always does, and isn't a wrap.
+ */
+function textBody(text: string): JSONContent {
+  const rows = text.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n')
+  let width = 0
+  for (const row of rows) width = Math.max(width, row.length)
+  const full = (row: string, next: string) => row.length + 1 + /^\s*(\S*)/.exec(next)![1].length > width
+  let [runsOn, ends] = [0, 0]
+  for (let i = 1; i < rows.length; i++) {
+    if (!rows[i - 1].trim() || !rows[i].trim()) continue
+    if (full(rows[i - 1], rows[i])) runsOn++
+    else ends++
+  }
+  const wraps = width >= WRAP && runsOn > ends
+  const wrapped = (row: string, next: string) => wraps && full(row, next)
+  const content: JSONContent[] = []
+  let parts: JSONContent[] = []
+  let words = ''
+  const end = () => {
+    if (words) content.push({ type: 'paragraph', content: [...parts, { type: 'text', text: words }] })
+    parts = []
+    words = ''
+  }
+  rows.forEach((row, i) => {
+    if (!row.trim()) return end()
+    if (!words) words = row
+    else if (wrapped(rows[i - 1], row)) words = `${words.trimEnd()} ${row.trimStart()}`
+    else {
+      parts.push({ type: 'text', text: words }, { type: 'hardBreak' })
+      words = row
+    }
+  })
+  end()
+  return { type: 'doc', content }
+}
 
 /** Plain text keeps its lines exactly, blank ones included, and its spacing. */
 function plainBody(text: string): JSONContent {
@@ -480,16 +615,28 @@ function addMarkdownFile(run: Run, text: string, fallbackKind: Kind) {
   // Frontmatter with a title and nothing under it is still a titled note.
   if (!entries.length && meta.title) entries.push({ kind: fallbackKind, markdown: '' })
   for (const entry of entries) {
-    addBody(run, markdownToBody(entry.markdown, entry.kind), entry.kind, own ? {} : meta)
+    addBody(run, markdownAs(entry.markdown, entry.kind), entry.kind, own ? { createdAt: entry.createdAt } : meta)
   }
 }
 
-/** Markdown from inside an archive: its pictures can be found, and its kind is decided by its headings. */
-function addMarkdown(run: Run, text: string, find: Find, known: Meta = {}, prepare?: (doc: Document, meta: Meta) => void) {
+/** Markdown as a document of `kind`, which the writer chose: a note has no tables, so a table's cells come in a line each, as `addHtml` does. */
+function markdownAs(markdown: string, kind: Kind): JSONContent {
+  if (kind === 'page') return markdownToBody(markdown, kind)
+  const doc = new DOMParser().parseFromString(markdownToHtml(markdown), 'text/html')
+  flattenTables(doc)
+  return htmlToBody(doc.body.innerHTML, kind)
+}
+
+/**
+ * Markdown from inside an archive: its pictures can be found, and its kind is
+ * decided by its headings. `breaks` for an app that shows a line's end as one
+ * (`markdownToHtml`).
+ */
+function addMarkdown(run: Run, text: string, find: Find, known: Meta = {}, prepare?: (doc: Document, meta: Meta) => void, breaks = false) {
   const { meta, markdown } = frontmatter(text)
   if (isNibExport(markdown)) {
     for (const entry of parseImport(markdown, 'note')) {
-      addHtml(run, markdownToHtml(entry.markdown), {}, { find, kind: entry.kind })
+      addHtml(run, markdownToHtml(entry.markdown), { createdAt: entry.createdAt }, { find, kind: entry.kind })
     }
     return
   }
@@ -501,10 +648,11 @@ function addMarkdown(run: Run, text: string, find: Find, known: Meta = {}, prepa
     updatedAt: known.updatedAt ?? meta.updatedAt,
     pinned: known.pinned ?? meta.pinned,
     folder: known.folder,
-    tags: known.tags,
+    tags: known.tags ?? meta.tags,
     vault: known.vault,
+    front: known.front ?? meta.front,
   }
-  if (!notes) return addHtml(run, markdownToHtml(markdown), merged, { find, prepare })
+  if (!notes) return addHtml(run, markdownToHtml(markdown, breaks), merged, { find, prepare })
   addHtml(run, markdownToHtml(appleNotesMarkdown(markdown)), merged, {
     find,
     prepare: (doc, meta) => {
@@ -601,25 +749,57 @@ const FRONTMATTER = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/
  * and closes a paragraph with another is not eaten as metadata.
  */
 const YAML_LINE = /^(?:\s*(?:#.*)?|[^\s#:-][^:]*:(?:\s.*)?|\s+\S.*|\s*-(?:\s.*)?)$/
+/** A field of front matter, at the start of its line: `key: value`, its key one word, as front matter's are, and not a line of prose. */
+const FIELD = /^([A-Za-z_][\w-]*\??):\s*(.*)$/
 
-/** Strips YAML frontmatter (Notesnook, Bear, Obsidian…) and reads the few fields Nib has a use for. */
+/**
+ * Whether lines between two rules are front matter: none at all, or each one
+ * like YAML and the first with words, past any comment, a field. A list, an
+ * indented line or a heading, alone between two rules, is a note's words.
+ */
+function isFrontMatter(lines: string[]): boolean {
+  if (!lines.every((line) => YAML_LINE.test(line))) return false
+  const worded = lines.filter((line) => line.trim())
+  return !worded.length || FIELD.test(worded.find((line) => !line.trimStart().startsWith('#')) ?? '')
+}
+
+/** The fields of front matter Nib reads into a document. Whatever else it holds is the writer's, and is kept as words (`front`). */
+const READ_FIELDS = new Set(['title', 'pinned', 'tags', 'tag', ...CREATED, ...UPDATED])
+/** Where a note was written, as Joplin and others keep it: never kept as words, to go out in a share, a post or an export. */
+const PLACE_FIELDS = new Set(['latitude', 'longitude', 'altitude'])
+
+/**
+ * Strips YAML frontmatter (Notesnook, Bear, Obsidian…) and reads the few
+ * fields Nib has a use for; every other field, with its lines, is `front`.
+ */
 function frontmatter(text: string): { meta: Meta; markdown: string } {
   const match = FRONTMATTER.exec(text)
   const lines = match?.[1]?.split(/\r?\n/) ?? []
-  if (!match || !lines.every((line) => YAML_LINE.test(line))) return { meta: {}, markdown: text }
+  if (!match || !isFrontMatter(lines)) return { meta: {}, markdown: text }
 
   const fields = new Map<string, string>()
+  const front: string[] = []
+  // The lines under a field, a list's or one carried on, are that field's.
+  let kept = false
   for (const line of lines) {
-    const field = /^([^\s#:-][^:]*):\s*(.*)$/.exec(line)
-    if (field) fields.set(field[1].trim().toLowerCase(), unquote(field[2]))
+    const field = FIELD.exec(line)
+    if (field) {
+      const key = field[1].toLowerCase()
+      fields.set(key, unquote(field[2]))
+      kept = !READ_FIELDS.has(key) && !PLACE_FIELDS.has(key)
+    }
+    if (kept && line.trim()) front.push(line)
   }
   const pick = (keys: string[]) => keys.map((key) => fields.get(key)).find((value) => value)
+  const tags = propertyTags(text)
   return {
     meta: {
       title: cleanTitle(pick(['title'])),
       createdAt: toTime(pick(CREATED)),
       updatedAt: toTime(pick(UPDATED)),
       pinned: flag(pick(['pinned'])),
+      ...(tags.length && { tags }),
+      ...(front.length && { front }),
     },
     markdown: text.slice(match[0].length),
   }
@@ -633,11 +813,12 @@ function frontmatter(text: string): { meta: Meta; markdown: string } {
 function propertyTags(text: string): string[] {
   const lines = FRONTMATTER.exec(text)?.[1]?.split(/\r?\n/) ?? []
   const at = lines.findIndex((line) => /^tags?:/i.test(line))
-  if (at < 0 || !lines.every((line) => YAML_LINE.test(line))) return []
+  if (at < 0 || !isFrontMatter(lines)) return []
   const beside = lines[at].slice(lines[at].indexOf(':') + 1).trim()
   const under: string[] = []
   for (let i = at + 1; !beside && /^\s*-\s/.test(lines[i] ?? ''); i++) under.push(lines[i].replace(/^\s*-\s+/, ''))
-  const written = beside ? beside.replace(/^\[|\]$/g, '').split(/[,\s]+/) : under
+  // `tags: "#a #b"` is one quoted line of them.
+  const written = beside ? unquote(beside).replace(/^\[|\]$/g, '').split(/[,\s]+/) : under
   return written.map((tag) => unquote(tag).replace(/^#/, '').trim()).filter(Boolean)
 }
 
@@ -755,7 +936,8 @@ function addSimplenote(run: Run, note: unknown) {
     updatedAt: toTime(note.lastModified),
     pinned: flag(note.pinned),
   }
-  if (note.markdown === true) addHtml(run, markdownToHtml(note.content), meta)
+  // Simplenote shows a line's end as one.
+  if (note.markdown === true) addHtml(run, markdownToHtml(note.content, true), meta)
   else addBody(run, plainBody(note.content), 'note', meta)
 }
 
@@ -908,6 +1090,17 @@ function addJex(run: Run, opened: Opened) {
   const of = (type: string) => items.filter((item) => item.fields.get('type_') === type)
   const named = (type: string) => new Map(of(type).map((item) => [item.fields.get('id') ?? '', squash(item.lead.split('\n')[0])]))
   const [titles, notebooks, tags] = [named(JOPLIN.note), named(JOPLIN.notebook), named(JOPLIN.tag)]
+  /** The notebook each notebook is in, if it's in one. */
+  const parents = new Map(of(JOPLIN.notebook).map((item) => [item.fields.get('id') ?? '', item.fields.get('parent_id') ?? '']))
+  /** The notebooks a notebook is in, from the top, and it; each once, should two say each is in the other. */
+  const pathOf = (id: string) => {
+    const path: string[] = []
+    for (const seen = new Set<string>(); notebooks.has(id) && !seen.has(id); id = parents.get(id) ?? '') {
+      seen.add(id)
+      path.unshift(notebooks.get(id)!)
+    }
+    return path
+  }
   const tagsOf = new Map<string, string[]>()
   for (const { fields } of of(JOPLIN.tagged)) {
     const [note, tag] = [fields.get('note_id') ?? '', tags.get(fields.get('tag_id') ?? '')]
@@ -947,12 +1140,13 @@ function addJex(run: Run, opened: Opened) {
       // The dates a person sees and can set, before the ones Joplin keeps for itself.
       createdAt: toTime(fields.get('user_created_time') || fields.get('created_time')),
       updatedAt: toTime(fields.get('user_updated_time') || fields.get('updated_time')),
-      folder: notebooks.get(fields.get('parent_id') ?? '') || undefined,
+      folder: nested(pathOf(fields.get('parent_id') ?? '')),
       tags: tagsOf.get(fields.get('id') ?? '') ?? [],
     }
     try {
       if (fields.get('markup_language') === '2') addHtml(run, words, meta, { find, prepare: links })
-      else addMarkdown(run, words, find, meta, links)
+      // Joplin shows a line's end as one.
+      else addMarkdown(run, words, find, meta, links, true)
     } catch {
       count(run, 'unreadable')
     }
@@ -1015,9 +1209,10 @@ function addEnexNote(run: Run, note: Element) {
     title: cleanTitle(textOf(field(note, 'title'))),
     createdAt: toTime(textOf(field(note, 'created'))),
     updatedAt: toTime(textOf(field(note, 'updated'))),
+    tags: Array.from(note.children).filter((child) => child.tagName === 'tag').map((tag) => textOf(tag).trim()).filter(Boolean),
   }
   addHtml(run, enml, meta, {
-    prepare: (doc) => fromEnml(doc, resources),
+    prepare: (doc) => fromEnml(doc, resources, run),
     find: (src) => {
       const resource = src.startsWith(MEDIA) ? resources.get(src.slice(MEDIA.length)) : undefined
       return resource?.type ? { bytes: resource.bytes, type: resource.type } : null
@@ -1025,9 +1220,12 @@ function addEnexNote(run: Run, note: Element) {
   })
 }
 
-/** ENML's own elements, rewritten into the HTML Nib's schema reads. */
-function fromEnml(doc: Document, resources: Map<string, Resource>) {
-  for (const crypt of doc.querySelectorAll('en-crypt')) crypt.replaceWith('[encrypted text not imported]')
+/** ENML's own elements, rewritten into the HTML Nib's schema reads; what can't be, counted. */
+function fromEnml(doc: Document, resources: Map<string, Resource>, run: Run) {
+  for (const crypt of doc.querySelectorAll('en-crypt')) {
+    crypt.replaceWith('[encrypted text not imported]')
+    count(run, 'evernoteLocked')
+  }
 
   for (const media of doc.querySelectorAll('en-media')) {
     const hash = (media.getAttribute('hash') ?? '').toLowerCase()
@@ -1038,6 +1236,7 @@ function fromEnml(doc: Document, resources: Map<string, Resource>) {
       media.replaceWith(image)
     } else {
       media.replaceWith(`[attachment: ${resource?.name || media.getAttribute('type') || 'unknown'}]`)
+      count(run, 'evernoteFiles')
     }
   }
 
@@ -1468,40 +1667,54 @@ class Refused extends Error {}
  * directory declares, and no further (`inflated`), so refusing on the declared
  * sizes bounds memory and time even when an entry lies about its size. Only
  * the entries `take` wants are inflated, and of those no picture past
- * MAX_BYTES: it goes to `oversized`.
+ * MAX_BYTES: it goes to `oversized`. Unless `largest` says more, as for a Word
+ * document's: those are unpacked last, each while the work they add stays
+ * within MAX_WORK, and the rest go to `oversized`, so no file is refused for
+ * the pictures in it that it wouldn't have been refused for before.
  * Throws Refused, or for a zip that isn't one, whatever fflate throws.
  */
-function unzipChecked(bytes: Uint8Array, name: string, take: (path: string) => boolean, oversized: (path: string, size: number) => void = () => {}): Unzipped {
-  const wanted: { entry: UnzipFileInfo; start: number }[] = []
+function unzipChecked(bytes: Uint8Array, name: string, take: (path: string) => boolean, oversized: (path: string, size: number) => void = () => {}, largest = MAX_BYTES): Unzipped {
+  const wanted: { entry: UnzipFileInfo; start: number; path: string }[] = []
+  const large: typeof wanted = []
   let entries = 0
   let work = 0
-  const starts = checkLayout(bytes, name)
+  const { starts, names } = checkLayout(bytes, name)
   const refused = () => new Refused(`${name}: couldn’t be opened`)
   unzipSync(bytes, {
     filter: (entry) => {
       // Checked first and on every entry: a forged directory can claim
       // billions of entries, and fflate would walk them all.
       const start = starts[entries]
+      const path = names[entries] ?? entry.name
       if (++entries > MAX_ENTRIES) throw tooMany(name)
-      if (!take(entry.name)) return false
+      if (!take(path)) return false
       if (start === undefined || (entry.compression !== 0 && entry.compression !== 8)) throw refused()
       // A stored file is copied as it is: its size is its real one, and
       // can't be more than it declares.
       if (entry.compression === 0 && entry.size > entry.originalSize) throw refused()
-      if (PICTURES.has(extensionOf(entry.name)) && entry.originalSize > MAX_BYTES) {
-        oversized(entry.name, entry.originalSize)
+      if (PICTURES.has(extensionOf(path)) && entry.originalSize > MAX_BYTES) {
+        if (entry.originalSize <= largest) large.push({ entry, start, path })
+        else oversized(path, entry.originalSize)
         return false
       }
       work += entry.size + entry.originalSize
       if (work > MAX_WORK) throw new Refused(`${name}: more than 128 MB to unpack, too large to open`)
-      wanted.push({ entry, start })
+      wanted.push({ entry, start, path })
       return false
     },
   })
+  for (const picture of large) {
+    const { size, originalSize } = picture.entry
+    if (work + size + originalSize > MAX_WORK) oversized(picture.path, originalSize)
+    else {
+      work += size + originalSize
+      wanted.push(picture)
+    }
+  }
   const files: Unzipped = {}
-  for (const { entry, start } of wanted) {
+  for (const { entry, start, path } of wanted) {
     const data = bytes.subarray(start, start + entry.size)
-    files[entry.name] = entry.compression ? inflated(data, entry.originalSize, refused) : data.slice()
+    files[path] = entry.compression ? inflated(data, entry.originalSize, refused) : data.slice()
   }
   return files
 }
@@ -1637,9 +1850,10 @@ const tooMany = (name: string) => new Refused(`${name}: more than 10,000 files, 
  * again, so a few MB pointed at many times unpacked to hundreds. Anything that
  * doesn't add up (a ZIP64 archive among them, which no export Nib reads
  * needs) throws, and is reported as a zip that couldn't be opened. Returns
- * where each file's data starts, in the directory's order.
+ * where each file's data starts, in the directory's order; and each file's
+ * name where fflate would read it wrong (`utf8Name`).
  */
-function checkLayout(bytes: Uint8Array, name: string): number[] {
+function checkLayout(bytes: Uint8Array, name: string): { starts: number[]; names: (string | undefined)[] } {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   // The directory's end record, which a comment of up to 64 KB can follow.
   let end = bytes.length - 22
@@ -1661,6 +1875,7 @@ function checkLayout(bytes: Uint8Array, name: string): number[] {
   if (count > MAX_ENTRIES) throw tooMany(name)
   const spans: [start: number, end: number][] = []
   const starts: number[] = []
+  const names: (string | undefined)[] = []
   for (let i = 0, at = directory; i < count; i++) {
     const local = view.getUint32(at + 42, true)
     if (view.getUint32(at, true) !== 0x02014b50 || view.getUint32(local, true) !== 0x04034b50) {
@@ -1669,13 +1884,29 @@ function checkLayout(bytes: Uint8Array, name: string): number[] {
     const data = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true)
     spans.push([local, data + view.getUint32(at + 20, true)])
     starts.push(data)
+    names.push(view.getUint16(at + 8, true) & 0x800 ? undefined : utf8Name(bytes.subarray(at + 46, at + 46 + view.getUint16(at + 28, true))))
     at += 46 + view.getUint16(at + 28, true) + view.getUint16(at + 30, true) + view.getUint16(at + 32, true)
   }
   spans.sort((a, b) => a[0] - b[0])
   for (let i = 1; i < spans.length; i++) {
     if (spans[i][0] < spans[i - 1][1]) throw new Refused(`${name}: couldn’t be opened`)
   }
-  return starts
+  return { starts, names }
+}
+
+/**
+ * A file's name in a zip that doesn't say its names are UTF-8, as Finder's and
+ * Windows' own are believed not to: fflate reads it a byte a letter, and
+ * "Café.md" came in as "CafÃ©.md". Where its bytes read as UTF-8, and aren't
+ * plain ASCII, which reads the same either way, they're that.
+ */
+function utf8Name(raw: Uint8Array): string | undefined {
+  if (raw.every((byte) => byte < 0x80)) return undefined
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(raw)
+  } catch {
+    return undefined
+  }
 }
 
 /** Folders, Finder's `__MACOSX` copies, and dotfiles like `.DS_Store`. */
@@ -1711,7 +1942,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
   const used = new Set<string>()
   const read = (path: string) => {
     used.add(path)
-    return decoder.decode(opened.files.get(path))
+    return decoded(opened.files.get(path), extensionOf(path))
   }
   const pictureAt = (path: string | undefined): Picture | null => {
     const found = pictureIn(opened, path)
@@ -1762,7 +1993,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
    * notebook's notes under `notebooks/<Notebook>/`, beside the notes
    * themselves: each a file of its note's name, holding the path to it or,
    * written on Windows, a shortcut. Of the notebooks a note is in, the first
-   * listed; of one inside another, the one it is directly in.
+   * listed; of one inside another, as deep as Nib's go (`nested`).
    */
   const notebooks = new Map<string, string>()
   for (const path of paths) {
@@ -1771,7 +2002,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
     if (!list || !(list[4] || /^(?:\.\.\/)+[^<>]*$/.test(decoder.decode(opened.files.get(path)).trim()))) continue
     used.add(path)
     const note = list[1] + list[3]
-    if (!notebooks.has(note)) notebooks.set(note, list[2].split('/').at(-2)!)
+    if (!notebooks.has(note)) notebooks.set(note, nested(list[2].split('/'))!)
   }
   // A page of FuseBase's has an `assets` folder beside it: its pictures and files, among FuseBase's own stylesheet
   // and fonts. None of it is a note, whatever kind of file, and none of it is said to be left: the page says what it held.
@@ -1856,7 +2087,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
   }
   /**
    * One note of a Joplin Markdown export: its words under whatever front
-   * matter it has, in the notebook its folder is, the innermost. A link to
+   * matter it has, in the notebook its folder is, as deep as Nib's go. A link to
    * another note of the export, which Joplin writes as the path to its file,
    * becomes one by that note's title (`wikiLink`); any other path, which
    * leads nowhere once the note is in Nib, comes in as its words, and where
@@ -1867,7 +2098,8 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
     const { meta, markdown } = frontmatter(text)
     const folder = folderOf(path)
     if (/^completed\?:/m.test(FRONTMATTER.exec(text)?.[1] ?? '')) count(run, 'joplinTodos')
-    const known: Meta = { ...meta, title: titleOf(path), folder: folder.slice(root.length).split('/').at(-2), tags: propertyTags(text) }
+    // Joplin writes its front matter itself, none of it the writer's words: where the note was written, its author, its source, a to-do's due date. None is kept.
+    const known: Meta = { ...meta, title: titleOf(path), folder: nested(folder.slice(root.length).split('/')), tags: propertyTags(text), front: [] }
     const links = (doc: Document) => {
       for (const anchor of doc.querySelectorAll('a[href]')) {
         const href = anchor.getAttribute('href')!
@@ -1887,7 +2119,8 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
       }
     }
     if (HTML.has(extensionOf(path))) addHtml(run, markdown, known, { find: findIn(folder), prepare: links })
-    else addMarkdown(run, markdown, findIn(folder), known, links)
+    // Joplin shows a line's end as one.
+    else addMarkdown(run, markdown, findIn(folder), known, links, true)
   }
 
   // Each bundle's folder, mapped to its text file. Looked up by folder rather
@@ -1950,14 +2183,24 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
       if (simplenote && extension === 'txt') used.add(path)
       else {
         const vault = vaultOf(path)
-        // In Obsidian a note is called what its file is, whatever its first line says.
-        if (vault === undefined) attempt(path, () => addMarkdown(run, read(path), findIn(folderOf(path))))
+        // A .txt is plain text, wherever it is, unless it's plainly Markdown.
+        if (vault === undefined) {
+          attempt(path, () => {
+            const text = read(path)
+            if (extension === 'txt' && !markdownIn(text)) addText(run, text, 'note')
+            else addMarkdown(run, text, findIn(folderOf(path)))
+          })
+        }
         else {
           attempt(path, () => {
             const text = read(path)
-            // Obsidian's folders go as deep as you like, Nib's one: the one the note is in.
-            const folder = folderOf(path).slice(vault.length).split('/').at(-2)
-            addMarkdown(run, text, findInVault(vault, folderOf(path)), { title: nameOf(path).slice(0, -extension.length - 1), folder, tags: propertyTags(text), vault: true }, obsidianMarks)
+            // Obsidian's folders go as deep as you like, Nib's two (`nested`).
+            const folder = nested(folderOf(path).slice(vault.length).split('/'))
+            // In Obsidian a note is called what its file is, whatever its first line says.
+            const title = nameOf(path).slice(0, -extension.length - 1)
+            if (extension === 'txt' && !markdownIn(text)) return addText(run, text, 'note', { title, folder })
+            // Obsidian shows a line's end as one.
+            addMarkdown(run, text, findInVault(vault, folderOf(path)), { title, folder, tags: propertyTags(text), vault: true }, obsidianMarks, true)
           })
         }
       }
@@ -2059,6 +2302,22 @@ function replaceInText(doc: Document, pattern: RegExp, make: (match: RegExpMatch
 // Paths and bytes
 
 const extensionOf = (path: string) => /\.([^./]+)$/.exec(path)?.[1].toLowerCase() ?? ''
+
+/** The longest a folder's name can be, a folder it's in and the slash too (lib/folders MAX_NAME). */
+const FOLDER_NAME = 60
+
+/**
+ * A note's folder as Nib has folders, one inside another and no deeper
+ * (lib/folders): the first two of `path`, from the top, "Book A/Drafts", so
+ * two books' Drafts stay two; a folder deeper in goes in those two, so a
+ * book's drafts stay in its folder. Where both won't fit a folder's name,
+ * the inner one.
+ */
+function nested(path: (string | undefined)[]): string | undefined {
+  const names = path.map((name) => name?.trim()).filter((name): name is string => Boolean(name)).slice(0, 2)
+  const both = names.join('/')
+  return both.length <= FOLDER_NAME ? both || undefined : names.at(-1)
+}
 
 /** The folder part of a path, with its trailing slash; empty at the top of the zip. */
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)

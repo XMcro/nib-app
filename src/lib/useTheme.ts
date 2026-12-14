@@ -37,15 +37,19 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
       // when it is up before the page has said anything (NibLockPlugin):
       // with Inkwell asleep on it if it's in its corner, in the Plus colours
       // as the corner has it, and moving as much as Customize's Motion lets.
+      // Plus only once the App Store has said: till then the cover keeps what
+      // the last launch knew. Said as none, a launch's Inkwell went from blue
+      // to the theme's ink and back to blue (the owner's recording, 13 December).
       if (!nativeApp) return
       const colors = getComputedStyle(document.documentElement)
       const color = (name: string) => colors.getPropertyValue(name).trim()
-      nibWindow.setCover({ shell: color('--color-shell'), ink: color('--color-ink'), inkwell, plus: plusGate.active, motion: look.motion }).catch(() => {})
+      const plus = plusGate.known ? plusGate.active : undefined
+      nibWindow.setCover({ shell: color('--color-shell'), ink: color('--color-ink'), inkwell, plus, motion: look.motion }).catch(() => {})
     }
     apply()
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [shownTheme, look.ownTheme, inkwell, plusGate.active, look.motion])
+  }, [shownTheme, look.ownTheme, inkwell, plusGate.active, plusGate.known, look.motion])
 
   function changeTheme(next: Theme) {
     count('theme_changed')

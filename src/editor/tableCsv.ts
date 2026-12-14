@@ -74,11 +74,11 @@ const unguarded = (piece: string, looks = LOOKS_LIKE_A_FORMULA) => (piece[0] ===
 const asText = (cell: string) => guarded(cell.replace(AFTER_A_SPLIT, (_, split: string, piece: string) => split + guarded(piece, PIECE_LOOKS_LIKE_A_FORMULA)))
 const fromText = (cell: string) => unguarded(cell).replace(AFTER_A_SPLIT, (_, split: string, piece: string) => split + unguarded(piece, PIECE_LOOKS_LIKE_A_FORMULA))
 
-/** A file Excel reads as UTF-8, which it does only with the byte-order mark. */
+/** A file Excel reads as UTF-8, which it does only with the byte-order mark. A semicolon or a tab is quoted too: unquoted, one in the first row could be read as what the file is split by (delimiterOf). */
 export function toCsv(rows: string[][]): string {
   const written = (cell: string) => {
     const text = asText(cell)
-    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+    return /[",;\t\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
   }
   return `\uFEFF${rows.map((row) => row.map(written).join(',')).join('\r\n')}\r\n`
 }

@@ -141,21 +141,29 @@ export function usePlus(): [Entitlement, (entitlement: Entitlement) => void, boo
   useEffect(() => {
     if (!entitlement.active || !entitlement.expiresAt) return
     let live = true
-    const timer = setTimeout(
-      () =>
-        store
-          .entitlement()
-          .then((next) => live && setEntitlement(next))
-          .catch((error: unknown) => console.warn('Nib: could not read Plus status', error)),
-      Math.min(Math.max(0, entitlement.expiresAt - Date.now()) + 5000, 2 ** 31 - 1),
+    const clear = at(Math.max(Date.now(), entitlement.expiresAt) + 5000, () =>
+      store
+        .entitlement()
+        .then((next) => live && setEntitlement(next))
+        .catch((error: unknown) => console.warn('Nib: could not read Plus status', error)),
     )
     return () => {
       live = false
-      clearTimeout(timer)
+      clear()
     }
   }, [entitlement.active, entitlement.expiresAt])
 
   return [entitlement, setEntitlement, known]
+}
+
+/** `run` at `time`, however far off: a timer waits at most 2^31 - 1 ms, about 24.8 days, so one that goes off early is set again. Answers its clearing. */
+function at(time: number, run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout>
+  const arm = () => {
+    timer = setTimeout(() => (Date.now() < time ? arm() : run()), Math.min(Math.max(0, time - Date.now()), 2 ** 31 - 1))
+  }
+  arm()
+  return () => clearTimeout(timer)
 }
 
 /** `Entitled`, from the App Store's word and the end of any days bought with points. */
@@ -166,26 +174,18 @@ export function useEntitled(subscription: Entitlement, known: boolean, plusUntil
   const [, setPlusEnded] = useState(0)
   useEffect(() => {
     if (!pointsUntil) return
-    const timer = setTimeout(
-      () => {
-        setPlusEnded((ended) => ended + 1)
-        setNotice('Your days of Nib Plus have ended.')
-      },
-      Math.min(pointsUntil - Date.now(), 2 ** 31 - 1),
-    )
-    return () => clearTimeout(timer)
+    return at(pointsUntil, () => {
+      setPlusEnded((ended) => ended + 1)
+      setNotice('Your days of Nib Plus have ended.')
+    })
   }, [pointsUntil, setNotice])
   // The day before, said once (lib/upsell endingNotice): at once if that's now.
   useEffect(() => {
     if (!pointsUntil) return
-    const timer = setTimeout(
-      () => {
-        const notice = endingNotice(pointsUntil, Date.now())
-        if (notice) setNotice(notice)
-      },
-      Math.min(Math.max(0, pointsUntil - DAY_MS - Date.now()), 2 ** 31 - 1),
-    )
-    return () => clearTimeout(timer)
+    return at(pointsUntil - DAY_MS, () => {
+      const notice = endingNotice(pointsUntil, Date.now())
+      if (notice) setNotice(notice)
+    })
   }, [pointsUntil, setNotice])
   return { subscribed: subscription.active, features: subscription.active || pointsUntil !== null, known, pointsUntil }
 }

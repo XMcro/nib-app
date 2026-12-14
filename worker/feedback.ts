@@ -42,7 +42,11 @@ export const PER_WIDE = 30
  * the day of January 2027's newsletter. At this many, MOST_KEPT of a kind waiting fill in two days if none are deleted.
  */
 export const PER_DAY = 500
-const QUOTA_EVERYONE = `feedback ${EVERYONE}`
+/**
+ * Each kind's own day for everyone: ideas still counted where they always were, bugs apart. As one, a flood of ideas
+ * from enough networks kept every bug report out till midnight, and the other way round (the audit of 2026-12-12).
+ */
+const QUOTA_EVERYONE: Record<Kind, string> = { idea: `feedback ${EVERYONE}`, bug: `feedback bugs ${EVERYONE}` }
 /** Waiting to be read, of each kind. What's kept is kept until it's deleted, so a flood can't go on growing, and the whole list still fits in one answer. */
 export const MOST_KEPT = 1000
 /** No more alerts than one in this long. */
@@ -209,7 +213,7 @@ export async function handleFeedback(request: Request, deps: Deps): Promise<Resp
   const spent = await spendEach([
     [deps.quota(here), PER_NETWORK, fromHere],
     [deps.quota(around), PER_WIDE, fromHere],
-    [deps.quota(QUOTA_EVERYONE), PER_DAY, 'So many people have written today that Nib’s inbox is full. Please try again tomorrow.'],
+    [deps.quota(QUOTA_EVERYONE[kind]), PER_DAY, 'So many people have written today that Nib’s inbox is full. Please try again tomorrow.'],
   ])
   if ('refused' in spent) return json(request, spent.refused.status, spent.refused.body)
   let kept: Call
@@ -224,7 +228,7 @@ export async function handleFeedback(request: Request, deps: Deps): Promise<Resp
   }
   // Full: everyone's place is given back, where it came from keeps its count. Kept, tries from many networks used up
   // the day for everyone, and the inbox once read still took nothing till midnight (the check of the 30 November fixes).
-  if (kept.status === 503) await deps.quota(QUOTA_EVERYONE).refund()
+  if (kept.status === 503) await deps.quota(QUOTA_EVERYONE[kind]).refund()
   if (kept.status !== 200) return json(request, kept.status, kept.body)
   if ((kept.body as { alert?: boolean }).alert) deps.alert?.()
   return json(request, 200, { ok: true })

@@ -13,7 +13,7 @@ import { download, share } from './download'
 import { handOverFile, takeExport } from './exportFile'
 import { attachedName, NOT_INCLUDED } from './attachment'
 import { allowedImageSrc, asImageSize, asSpan, filterBodyImages, IMAGE_SHARE, IMAGE_SIZE_RULES, withoutAboutIn } from './image'
-import { linkTitle, withoutLines } from './links'
+import { linkWords, withoutLines } from './links'
 import { outward } from './markdown'
 import { fromMarkup, withMathML } from './math'
 import type { Stretch } from '../editor/codeWorker'
@@ -449,8 +449,8 @@ async function wordFile(title: string, bodies: JSONContent[], standard?: Standar
       } else if (node.type === 'hardBreak') {
         out.push(new TextRun({ text: '', break: 1 }))
       } else if (node.type === 'noteLink') {
-        // The note it points to is not in the file, so it is its title.
-        out.push(new TextRun({ text: linkTitle(node), font: base.font }))
+        // The note it points to is not in the file, so it is its title, or its own words.
+        out.push(new TextRun({ text: linkWords(node), font: base.font }))
       } else if (node.type === 'mathInline') {
         // A formula, as its LaTeX: Word's own equations are another format altogether.
         out.push(new TextRun({ text: (node.content ?? []).map((child) => child.text ?? '').join(''), font: MONO }))

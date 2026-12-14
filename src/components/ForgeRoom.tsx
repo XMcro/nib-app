@@ -494,14 +494,16 @@ function Smithy({ row, points, today, others, onForge, onPick, onClose, acting, 
             Forge {'★'.repeat(next)} · {repeats(row.need)} · +{coins.toLocaleString()}
           </button>
         )}
-        {/* For VoiceOver, and anyone who'd rather: the star at once, the anvil left be. */}
+        {/* For VoiceOver, and anyone who'd rather: the star at once, the anvil left be. Unseen till the keyboard comes to
+            it, then where Forge is with motion off (the audit of 12 December). */}
         {scale > 0 && phase !== 'forged' && phase !== 'failed' && (
           <button
             onClick={(event) => {
               event.stopPropagation()
               now()
             }}
-            className="sr-only"
+            className="sr-only inset-x-5 z-30 cursor-pointer rounded-lg bg-[#ffcf5a] text-center text-[13px] font-semibold text-[#2a120a] focus-visible:m-0 focus-visible:h-auto focus-visible:w-auto focus-visible:overflow-visible focus-visible:px-4 focus-visible:py-2 focus-visible:whitespace-normal focus-visible:[clip-path:none]"
+            style={{ top: 470 }}
           >
             Forge the star on {entry.name} now, {repeats(row.need)} for {coins.toLocaleString()} coins
           </button>

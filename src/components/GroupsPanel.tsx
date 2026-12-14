@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { Share } from '@capacitor/share'
 import { groupsApi, GroupHttpError, GroupUnanswered, type GroupSprint, type GroupsApi } from '../groups/api'
 import { dayPrompt, startGroupSprint, thisWeek, type SprintNow } from '../groups/together'
@@ -8,11 +8,11 @@ import { ActionRow, Group, Switch, SwitchRow } from './SettingsParts'
 import { NibMark } from './NibMark'
 import { countUp } from './countUp'
 import { motion } from '../lib/motion'
-import { createGroup, deleteGroup, endInvite, inviteLink, joinGroup, leaveGroup, makeInvite, openGroup, previewInvite, removeMember, renameGroup, type Preview, type Seen } from '../groups/index'
+import { createGroup, deleteGroup, endInvite, inviteLink, joinGroup, leaveGroup, makeInvite, previewInvite, removeMember, renameGroup, type Preview, type Seen } from '../groups/index'
 import { blockMember, forgetJoining, forgetMaking, forgetMembership, groupBeingMade, keepMembership, memberBeingJoined, liveGroups, loadGroups, readGroups, useGroups, type Kept, type Making } from '../groups/store'
 import { openMail, report, REPORT_TO } from '../groups/report'
 import { pushOnFor, PushRefused, setGroupPush } from '../groups/push'
-import { commentOn, MAX_COMMENT, readPiece, sharePiece, STOP_SHARING_PIECE, uncomment, type CommentRead } from '../groups/pieces'
+import { commentOn, MAX_COMMENT, MAX_QUOTE, readPiece, sharePiece, STOP_SHARING_PIECE, uncomment, type CommentRead } from '../groups/pieces'
 import type { Item } from '../db/db'
 import { isLocked } from '../lib/vault'
 import { Sheet } from './Sheet'
@@ -31,6 +31,8 @@ const PIECES_CHANGED = 'nib-group-pieces-changed'
 /** Said of a group the writer isn't in any more: deleted, or they were removed, or it went a year untouched. */
 const GONE = 'This group has ended, or you’re no longer in it.'
 const UNREACHABLE = 'Couldn’t reach Nib’s server. Check the connection, and try again.'
+/** Said once a page's looks have failed twice running: what it shows may be out of date (the audit of 12 December). */
+const STALE = 'Not up to date: Nib can’t reach its server just now.'
 const NAME_MOST = 60
 /** What a group's notifications are (groups/push), and where Nib's are off. */
 const PUSH_SAID = 'On this device: when something’s shared, someone comments on your piece, or a sprint starts. They don’t name the group or anyone in it.'
@@ -407,16 +409,21 @@ function GroupPage({
   // (inert, components/Library), where a sprint begun here would otherwise have it asked for as long as the writing takes.
   const out = useRef(false)
   const root = useRef<HTMLElement>(null)
-  /** What an action says went wrong: its own to keep, not a failed look's for the next look to take away. */
-  const tell = (message: string) => {
+  // Looks failed one after another: two, and the page says it may be out of date, till one works.
+  const misses = useRef(0)
+  const [stale, setStale] = useState(false)
+  // The card of the action under way: what goes wrong in the look it asks for after is said there too.
+  const doing = useRef<Where>('settings')
+  /** What an action says went wrong, beside its card (`at`): its own to keep, not a failed look's for the next look to take away. */
+  const tell = (message: string, at: Where) => {
     unreached.current = false
-    setError(message)
+    setError({ said: message, at })
   }
   // What the prompt's switch was just set to, shown before the server's word on it.
   const [promptSet, setPromptSet] = useState<boolean | null>(null)
   const [pushing, setPushing] = useState(false)
   const [gone, setGone] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ said: string; at: Where } | null>(null)
   const [asking, setAsking] = useState<null | 'leave' | 'delete' | { remove: Seen } | { block: Seen }>(null)
   const [busy, setBusy] = useState(false)
   const [push, setPush] = useState(() => pushOnFor(membership.group))
@@ -433,7 +440,7 @@ function GroupPage({
       setError(null)
     } catch (failed) {
       setPush(!on)
-      tell(failed instanceof PushRefused ? (failed.denied ? PUSH_DENIED : PUSH_FAILED) : said(failed))
+      tell(failed instanceof PushRefused ? (failed.denied ? PUSH_DENIED : PUSH_FAILED) : said(failed), 'settings')
     }
     setPushing(false)
   }
@@ -447,7 +454,7 @@ function GroupPage({
       setError(null)
       await load(true)
     } catch (failed) {
-      tell(said(failed))
+      tell(said(failed), 'settings')
     }
     setPromptSet(null)
   }
@@ -470,6 +477,8 @@ function GroupPage({
       }
       if (!quiet || unreached.current) setError(null)
       unreached.current = false
+      misses.current = 0
+      setStale(false)
       // Renamed by its owner on another device, or here: kept as it's called now.
       if (now.group.title !== mine.current.title && now.group.title !== '?') await keepMembership({ ...mine.current, title: now.group.title })
       return now
@@ -479,9 +488,12 @@ function GroupPage({
       if (failed instanceof GroupHttpError && failed.status === 401 && failed.code === GROUP_REFUSED.member) {
         out.current = true
         setGone(true)
-      } else if (!quiet) {
-        unreached.current = true
-        setError(said(failed))
+      } else {
+        if (++misses.current >= 2) setStale(true)
+        if (!quiet) {
+          unreached.current = true
+          setError({ said: said(failed), at: doing.current })
+        }
       }
       return null
     } finally {
@@ -516,16 +528,21 @@ function GroupPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocked])
 
-  async function act(run: () => Promise<unknown>, after?: () => Promise<unknown> | void) {
+  /** Done from the card `at`, and the page looked at again `after`: whether it was done. */
+  async function act(run: () => Promise<unknown>, after: (() => Promise<unknown> | void) | undefined, at: Where): Promise<boolean> {
     setBusy(true)
+    doing.current = at
+    let done = false
     try {
       await run()
+      done = true
       await after?.()
       setAsking(null)
     } catch (failed) {
-      tell(said(failed))
+      tell(said(failed), at)
     }
     setBusy(false)
+    return done
   }
 
   if (gone) {
@@ -538,7 +555,7 @@ function GroupPage({
       </div>
     )
   }
-  if (!page || !opened) return <p ref={root as RefObject<HTMLParagraphElement>} className="px-4 py-3 text-[13px] text-muted">{error ?? 'Opening…'}</p>
+  if (!page || !opened) return <p ref={root as RefObject<HTMLParagraphElement>} className="px-4 py-3 text-[13px] text-muted">{error?.said ?? 'Opening…'}</p>
 
   const owner = opened.members.find((one) => one.me)?.owner === true
   const invite = membership.invite && opened.invite === membership.invite.expiresAt && opened.invite > Date.now() ? membership.invite : null
@@ -556,6 +573,7 @@ function GroupPage({
         <p className="mt-0.5 text-[13.5px] text-muted">
           {opened.members.length} of {MAX_MEMBERS} writers{owner ? ' · you own it' : ''}
         </p>
+        <Stale on={stale} />
       </header>
 
       <Together
@@ -615,10 +633,10 @@ function GroupPage({
                     <Confirm
                       busy={busy}
                       question={
-                        blocking ? `Block ${one.name}? Their pieces and comments won’t show for you in this group, or come to you as notes. They aren’t told.` : `Remove ${one.name} from the group?${invite ? ' The invite ends too, so they can’t come back by it.' : ''}`
+                        blocking ? blockQuestion(one.name) : `Remove ${one.name} from the group?${invite ? ' The invite ends too, so they can’t come back by it.' : ''}`
                       }
                       yes={blocking ? 'Block' : 'Remove'}
-                      onYes={() => void (blocking ? act(() => blockMember(membership.group, one.id, true)) : act(() => removeMember(api, membership, one.id), load))}
+                      onYes={() => void (blocking ? act(() => blockMember(membership.group, one.id, true), undefined, 'people') : act(() => removeMember(api, membership, one.id), load, 'people'))}
                       onNo={() => setAsking(null)}
                     />
                   </div>
@@ -652,29 +670,35 @@ function GroupPage({
           })}
         </ul>
       </Card>
+      {error?.at === 'people' && <Wrong>{error.said}</Wrong>}
 
       {owner && (
         <Card title="Invite" order={7}>
           {invite ? (
             <InviteCard
               code={invite.code}
-              onNew={() => act(async () => keepMembership({ ...membership, invite: await makeInvite(api, membership) }), load)}
+              onNew={() => act(async () => keepMembership({ ...membership, invite: await makeInvite(api, membership) }), load, 'invite')}
               onEnd={() =>
-                act(async () => {
-                  await endInvite(api, membership)
-                  const { invite: _ended, ...rest } = membership
-                  await keepMembership(rest)
-                }, load)
+                act(
+                  async () => {
+                    await endInvite(api, membership)
+                    const { invite: _ended, ...rest } = membership
+                    await keepMembership(rest)
+                  },
+                  load,
+                  'invite',
+                )
               }
               busy={busy}
             />
           ) : opened.members.length >= MAX_MEMBERS ? (
             <p className="px-4 py-3.5 text-[13.5px] text-muted">The group is full.</p>
           ) : (
-            <ActionRow label="Invite someone" disabled={busy} onClick={() => void act(async () => keepMembership({ ...membership, invite: await makeInvite(api, membership) }), load)} />
+            <ActionRow label="Invite someone" disabled={busy} onClick={() => void act(async () => keepMembership({ ...membership, invite: await makeInvite(api, membership) }), load, 'invite')} />
           )}
         </Card>
       )}
+      {error?.at === 'invite' && <Wrong>{error.said}</Wrong>}
 
       <Card order={8}>
         <SwitchRow label="Notifications" sub={PUSH_SAID} on={push} disabled={busy || pushing} onChange={(on) => void turnPush(on)} />
@@ -687,10 +711,9 @@ function GroupPage({
             onChange={(on) => void turnPrompt(on)}
           />
         )}
-        {owner && <Rename current={opened.title} onRename={(title) => act(() => renameGroup(api, membership, title), load)} />}
+        {owner && <Rename current={opened.title} onRename={(title) => act(() => renameGroup(api, membership, title), load, 'settings')} />}
       </Card>
-
-      {error && <p className="-mt-2 px-1 text-[12.5px] text-muted">{error}</p>}
+      {error?.at === 'settings' && <Wrong>{error.said}</Wrong>}
 
       <Card order={9}>
         {asking === 'leave' || asking === 'delete' ? (
@@ -709,10 +732,12 @@ function GroupPage({
                   ? act(
                       () => leaveGroup(api, membership),
                       () => forgetMembership(membership.group).then(onGone),
+                      'leave',
                     )
                   : act(
                       () => deleteGroup(api, membership),
                       () => forgetMembership(membership.group).then(onGone),
+                      'leave',
                     ))
               }
               onNo={() => setAsking(null)}
@@ -725,9 +750,27 @@ function GroupPage({
           </>
         )}
       </Card>
+      {error?.at === 'leave' && <Wrong>{error.said}</Wrong>}
     </div>
   )
 }
+
+/** Where on a group's page something is done: the card what went wrong doing it is said beside. */
+type Where = 'people' | 'invite' | 'settings' | 'leave'
+
+/** What went wrong doing something, said beside where it was done, and heard as it comes (the audit of 12 December). */
+const Wrong = ({ children }: { children: ReactNode }) => (
+  <p role="alert" className="-mt-2 px-1 text-[12.5px] text-muted">
+    {children}
+  </p>
+)
+
+/** Said, and heard, once a page's looks have failed twice running; nothing, and no room taken, while they work. */
+const Stale = ({ on }: { on: boolean }) => (
+  <p role="status" className={`text-[12.5px] text-muted ${on ? 'mt-1' : ''}`}>
+    {on ? STALE : ''}
+  </p>
+)
 
 function InviteCard({ code, onNew, onEnd, busy }: { code: string; onNew: () => void; onEnd: () => void; busy: boolean }) {
   const link = inviteLink(code)
@@ -763,7 +806,8 @@ function InviteCard({ code, onNew, onEnd, busy }: { code: string; onNew: () => v
   )
 }
 
-function Rename({ current, onRename }: { current: string; onRename: (title: string) => Promise<unknown> }) {
+/** `onRename`: whether it was renamed. One that wasn't stays open, the name typed kept, for what went wrong to be said under it. */
+function Rename({ current, onRename }: { current: string; onRename: (title: string) => Promise<boolean> }) {
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(current)
   if (!editing) {
@@ -783,7 +827,7 @@ function Rename({ current, onRename }: { current: string; onRename: (title: stri
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        void onRename(title.trim()).then(() => setEditing(false))
+        void onRename(title.trim()).then((renamed) => renamed && setEditing(false))
       }}
       className="nib-group-drawer flex flex-col gap-2.5 px-4 py-3"
     >
@@ -800,10 +844,19 @@ function Rename({ current, onRename }: { current: string; onRename: (title: stri
   )
 }
 
+/** What blocking a member does, asked before it's done: from People, and from a report of what they shared or said. */
+const blockQuestion = (name: string) => `Block ${name}? Their pieces and comments won’t show for you in this group, or come to you as notes. They aren’t told.`
+
 function Confirm({ question, yes, busy, onYes, onNo }: { question: string; yes: string; busy: boolean; onYes: () => void; onNo: () => void }) {
+  // It takes the place of the button that asked it, which had the focus: the question has it, for a keyboard to go on
+  // from and VoiceOver to read.
+  const asked = useRef<HTMLParagraphElement>(null)
+  useEffect(() => asked.current?.focus({ preventScroll: true }), [])
   return (
     <div className="flex flex-col gap-2.5 text-[13.5px] leading-[1.5]">
-      <p>{question}</p>
+      <p ref={asked} tabIndex={-1} className="outline-none">
+        {question}
+      </p>
       <div className="flex gap-2">
         <Action disabled={busy} onClick={onYes}>
           {yes}
@@ -910,7 +963,7 @@ const Chevron = () => (
   </span>
 )
 
-function Action({ children, onClick, submit = false, disabled = false, quiet = false }: { children: ReactNode; onClick?: () => void; submit?: boolean; disabled?: boolean; quiet?: boolean }) {
+function Action({ children, onClick, submit = false, disabled = false, quiet = false }: { children: ReactNode; onClick?: (event: MouseEvent<HTMLButtonElement>) => void; submit?: boolean; disabled?: boolean; quiet?: boolean }) {
   return (
     <button
       type={submit ? 'submit' : 'button'}
@@ -960,41 +1013,101 @@ function Pieces({ pieces, names, onPiece, order }: { pieces: Listed[]; names: Ma
 
 type Read = Awaited<ReturnType<typeof readPiece>>
 
+/** Where on a piece's screen something is done, for what went wrong doing it to be said beside it: the comment being written, the comments, the piece. */
+type Spot = 'comment' | 'comments' | 'piece'
+
 /**
- * A piece, to read and to comment on: its text, chosen from as any text is, a passage at a time, and the comments
- * on it, each with the passage it's on. Its writer can stop sharing it; whoever left a comment can take it back; the
- * group's owner can remove either. Anyone else's can be reported to Nib.
+ * A passage as a comment quotes it (groups/pieces `commentOn`): its spaces one, and no longer than a quote is kept,
+ * not cut through a character, which would leave half of one at the end of the note it makes in the writer's document.
+ */
+function quoted(passage: string): string {
+  const cut = passage.replace(/\s+/g, ' ').trim().slice(0, MAX_QUOTE)
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut
+}
+
+/**
+ * A piece, to read and to comment on: a paragraph at a time, from its own button, or a passage chosen in it as any
+ * text is chosen; and the comments on it, each with the passage it's on, as they come. Its writer can stop sharing
+ * it; whoever left a comment can take it back; the group's owner can remove either. Anyone else's can be reported to Nib.
  */
 function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; membership: Kept; piece: string; onBack: () => void }) {
   const [read, setRead] = useState<Read | null>(null)
   const [names, setNames] = useState<Map<string, string>>(new Map())
   // Each member's place in the group, for the colour of their initial, as on the group's page.
   const [places, setPlaces] = useState<Map<string, number>>(new Map())
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ said: string; at: Spot } | null>(null)
   const [chosen, setChosen] = useState('')
+  // The paragraph the passage chosen is all in, if it's in one: that paragraph's button comments on the passage.
+  const [chosenIn, setChosenIn] = useState<number | null>(null)
   const [writing, setWriting] = useState<string | null>(null)
+  // What a comment was begun from, for the keyboard to go back to once it's sent or put away.
+  const opener = useRef<HTMLElement | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [owner, setOwner] = useState(false)
   const [reporting, setReporting] = useState<{ what: 'piece' | 'comment'; author: string; says: string } | null>(null)
   const textId = useId()
+  const quoteId = useId()
+  const root = useRef<HTMLDivElement>(null)
+  // The piece as the group's page lists it, when it was last read: its comments counted, and when it was last shared.
+  const listed = useRef<{ comments: number; updated: number } | null>(null)
+  const misses = useRef(0)
+  const [stale, setStale] = useState(false)
 
-  async function load(): Promise<Read | null> {
+  /** The membership as kept now: someone blocked from here a moment ago is in it before this screen is drawn again. */
+  const mine = () => readGroups()[membership.group] ?? membership
+
+  /** The piece read, as it is now, if it was; and who's in the group, and how the page lists the piece, from its page. */
+  function show(now: Read | null, page: PageNow) {
+    if (now) setRead(now)
+    setNames(new Map(page.group.members.map((one) => [one.id, one.name])))
+    setPlaces(new Map(page.group.members.map((one, at) => [one.id, at])))
+    setOwner(page.group.members.find((one) => one.me)?.owner === true)
+    const one = page.pieces.find((each) => each.id === piece)
+    listed.current = one ? { comments: one.comments, updated: one.updated } : null
+    misses.current = 0
+    setStale(false)
+  }
+
+  /** The piece, and the group's page; what went wrong, if anything, said at `at`. */
+  async function load(at: Spot = 'piece'): Promise<Read | null> {
     try {
-      const [now, group] = await Promise.all([readPiece(api, membership, piece), openGroup(api, membership)])
-      setRead(now)
-      setNames(new Map(group.members.map((one) => [one.id, one.name])))
-      setPlaces(new Map(group.members.map((one, at) => [one.id, at])))
-      setOwner(group.members.find((one) => one.me)?.owner === true)
+      const [now, page] = await Promise.all([readPiece(api, mine(), piece), openPage(api, mine(), thisWeek().week)])
+      show(now, page)
       return now
     } catch (failed) {
-      setError(said(failed))
+      setError({ said: said(failed), at })
       return null
     }
   }
   useEffect(() => {
     void load()
+    // Asked again as the group's page is, by the same one request: the piece read again only once that says its
+    // comments, or its text, have changed. Not with Nib put away, nor the library, nor once out of the group.
+    let looking = false
+    let out = false
+    const again = async () => {
+      if (looking || out || document.visibilityState !== 'visible' || root.current?.closest('[inert]')) return
+      looking = true
+      try {
+        const page = await openPage(api, mine(), thisWeek().week)
+        const one = page.pieces.find((each) => each.id === piece)
+        const changed = one !== undefined && (one.comments !== listed.current?.comments || one.updated !== listed.current?.updated)
+        show(changed ? await readPiece(api, mine(), piece) : null, page)
+      } catch (failed) {
+        if (failed instanceof GroupHttpError && failed.status === 401 && failed.code === GROUP_REFUSED.member) out = true
+        else if (++misses.current >= 2) setStale(true)
+      }
+      looking = false
+    }
+    const timer = window.setInterval(() => void again(), PAGE_LOOK_MS)
+    const back = () => void again()
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', back)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [piece])
 
@@ -1002,47 +1115,61 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
   useEffect(() => {
     const onChange = () => {
       const selection = window.getSelection()
-      const within = selection && selection.rangeCount > 0 && document.querySelector('[aria-label="The piece"]')?.contains(selection.getRangeAt(0).commonAncestorContainer)
-      if (within) setChosen(selection!.toString().replace(/\s+/g, ' ').trim())
+      const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+      if (!range || !document.querySelector('[aria-label="The piece"]')?.contains(range.commonAncestorContainer)) return
+      setChosen(selection!.toString().replace(/\s+/g, ' ').trim())
+      const around = range.commonAncestorContainer
+      const block = (around instanceof Element ? around : around.parentElement)?.closest('[data-block]')
+      setChosenIn(block ? Number(block.getAttribute('data-block')) : null)
     }
     document.addEventListener('selectionchange', onChange)
     return () => document.removeEventListener('selectionchange', onChange)
   }, [])
+
+  /** A comment begun, on `passage`, from the button pressed. */
+  function begin(passage: string, from: HTMLElement) {
+    opener.current = from
+    setWriting(quoted(passage))
+  }
+  /** The comment put away, sent or not: the keyboard back where it was begun. */
+  function putAway() {
+    setWriting(null)
+    if (opener.current?.isConnected) opener.current.focus()
+  }
 
   async function send(event: FormEvent) {
     event.preventDefault()
     if (writing === null) return
     setBusy(true)
     const sent = () => {
-      setWriting(null)
       setText('')
       setChosen('')
+      setError(null)
       window.getSelection()?.removeAllRanges()
+      putAway()
     }
     try {
       await commentOn(api, membership, piece, { quote: writing, text })
       sent()
-      await load()
+      await load('comment')
     } catch (failed) {
       // No answer, it may have been taken all the same: the piece, read again, has a new comment of this writer's that
       // says this, or hasn't. Left as unsent when the server has it, the next press made it twice.
       const had = new Set(read?.comments.map((one) => one.id))
-      const now = failed instanceof GroupUnanswered || failed instanceof TypeError ? await load() : null
-      if (now?.comments.some((one) => one.mine && !had.has(one.id) && one.text === text.trim().slice(0, MAX_COMMENT))) {
-        sent()
-        setError(null)
-      } else setError(said(failed))
+      const now = failed instanceof GroupUnanswered || failed instanceof TypeError ? await load('comment') : null
+      if (now?.comments.some((one) => one.mine && !had.has(one.id) && one.text === text.trim().slice(0, MAX_COMMENT))) sent()
+      else setError({ said: said(failed), at: 'comment' })
     }
     setBusy(false)
   }
 
-  if (!read) return <p className="px-4 py-3 text-[13px] text-muted">{error ?? 'Opening…'}</p>
+  if (!read) return <p className="px-4 py-3 text-[13px] text-muted">{error?.said ?? 'Opening…'}</p>
   const who = (author: string) => (author === membership.member ? 'You' : (names.get(author) ?? 'Someone who left'))
   const initial = (author: string, className: string) => <Initial name={names.get(author) ?? '?'} order={places.get(author) ?? 0} className={className} />
   // Its title is over it: not again as its first line.
   const blocks = read.blocks[0]?.text === read.title ? read.blocks.slice(1) : read.blocks
   return (
-    <div className="flex flex-col gap-4 px-4 pt-2 pb-28">
+    <div ref={root} className="flex flex-col gap-4 px-4 pt-2 pb-28">
       <header className="nib-group-in">
         <h2 className="font-[family-name:var(--nib-serif)] text-[26px] leading-[1.2] font-semibold break-words">{read.title}</h2>
         <p className="mt-1.5 flex items-center gap-2 text-[13px] text-muted">
@@ -1051,6 +1178,7 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
             {read.mine ? 'Yours' : `By ${who(read.author)}`} · {read.words.toLocaleString()} words
           </span>
         </p>
+        <Stale on={stale} />
       </header>
       <article
         aria-label="The piece"
@@ -1063,29 +1191,50 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
               {block.text}
             </h3>
           ) : (
-            <p key={index}>{block.text}</p>
+            <p key={index} data-block={index} className="group/block">
+              {block.text}
+              {/* Each paragraph's own way to comment: by keyboard and VoiceOver too, where a passage can't be chosen. Quiet
+                  till the paragraph's pointed at, or it's tabbed to; always there on touch. On the passage chosen in it, if one is. */}
+              <button
+                type="button"
+                aria-label="Comment on this paragraph"
+                // Pressed, the passage chosen stays chosen.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => begin(chosenIn === index && chosen ? chosen : block.text, event.currentTarget)}
+                className="nib-tap -my-1.5 ml-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-full align-middle text-muted opacity-0 select-none group-hover/block:opacity-100 hover:bg-item-hover hover:text-ink focus-visible:opacity-100 pointer-coarse:-my-2.5 pointer-coarse:size-9 pointer-coarse:opacity-100"
+              >
+                <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                  <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
+                </svg>
+              </button>
+            </p>
           ),
         )}
       </article>
 
       {writing === null ? (
         <div className="nib-group-in flex flex-wrap items-center gap-x-3 gap-y-2" style={{ '--i': 2 } as CSSProperties}>
-          <Action disabled={!chosen} onClick={() => setWriting(chosen.slice(0, 600))}>
+          <Action disabled={!chosen} onClick={(event) => begin(chosen, event.currentTarget)}>
             Comment on the passage chosen
           </Action>
           {!chosen && <p className="text-[12.5px] text-muted">Choose a passage to comment on it.</p>}
         </div>
       ) : (
         <form onSubmit={(event) => void send(event)} className="nib-group-drawer flex flex-col gap-2.5 rounded-xl border border-line bg-paper px-4 py-3.5">
-          <p className="border-l-2 border-accent pl-3 font-[family-name:var(--nib-serif)] text-[14.5px] leading-[1.55] text-muted italic">“{writing}”</p>
+          <p id={quoteId} className="border-l-2 border-accent pl-3 font-[family-name:var(--nib-serif)] text-[14.5px] leading-[1.55] text-muted italic">
+            “{writing}”
+          </p>
           <label htmlFor={textId} className="text-[12.5px] font-medium text-muted">
             Your comment
           </label>
+          {/* Gone to as it opens, from wherever it was begun, saying what it's on. */}
           <textarea
             id={textId}
             value={text}
             maxLength={MAX_COMMENT}
             rows={3}
+            autoFocus
+            aria-describedby={quoteId}
             onChange={(event) => setText(event.target.value)}
             className="rounded-lg border border-line bg-paper px-3 py-2 text-[16px] text-ink transition-[border-color,box-shadow] outline-none focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-accent)_18%,transparent)]"
           />
@@ -1093,12 +1242,13 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
             <Action submit disabled={busy || !text.trim()}>
               {busy ? 'Sending…' : 'Send'}
             </Action>
-            <Action quiet onClick={() => setWriting(null)}>
+            <Action quiet onClick={putAway}>
               Cancel
             </Action>
           </div>
         </form>
       )}
+      {error?.at === 'comment' && <Wrong>{error.said}</Wrong>}
 
       {read.comments.length > 0 && (
         <Card title="Comments" order={3}>
@@ -1110,18 +1260,42 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
                 at={at}
                 who={who(one.author)}
                 initial={initial(one.author, 'size-8 text-[13px]')}
-                onDelete={one.mine || owner ? () => void uncomment(api, membership, piece, one.id).then(load, (failed: unknown) => setError(said(failed))) : undefined}
+                onDelete={
+                  one.mine || owner
+                    ? () =>
+                        uncomment(api, membership, piece, one.id).then(
+                          () => {
+                            setError(null)
+                            return load('comments')
+                          },
+                          (failed: unknown) => setError({ said: said(failed), at: 'comments' }),
+                        )
+                    : undefined
+                }
                 onReport={one.mine ? undefined : () => setReporting({ what: 'comment', author: one.author, says: `“${one.quote}”\n${one.text}` })}
               />
             ))}
           </ul>
         </Card>
       )}
-
-      {error && <p className="px-1 text-[12.5px] text-muted">{error}</p>}
+      {error?.at === 'comments' && <Wrong>{error.said}</Wrong>}
 
       {reporting ? (
-        <Report what={reporting.what} name={who(reporting.author)} says={reporting.says} group={membership.group} member={reporting.author} onClose={() => setReporting(null)} />
+        <Report
+          what={reporting.what}
+          name={who(reporting.author)}
+          says={reporting.says}
+          group={membership.group}
+          member={reporting.author}
+          blocked={membership.blocked?.includes(reporting.author) === true}
+          // Their comments go from here at once; the report stays, to be sent.
+          onBlock={() => blockMember(membership.group, reporting.author, true).then(() => load('comments'))}
+          onClose={() => {
+            setReporting(null)
+            // The piece's own writer blocked: it isn't shown in the group for this writer any more, nor here.
+            if (mine().blocked?.includes(read.author)) onBack()
+          }}
+        />
       ) : stopping ? (
         <div className="nib-group-drawer rounded-xl border border-line bg-paper px-4 py-3.5">
           <Confirm
@@ -1146,6 +1320,7 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
           {!read.mine && owner && <Row onClick={() => setStopping(true)}>Remove from the group</Row>}
         </Card>
       )}
+      {error?.at === 'piece' && <Wrong>{error.said}</Wrong>}
     </div>
   )
 
@@ -1155,14 +1330,16 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
       await api.unshare(membership, piece)
       onBack()
     } catch (failed) {
-      setError(said(failed))
+      setError({ said: said(failed), at: 'piece' })
       setBusy(false)
     }
   }
 }
 
-/** `onDelete`: one's own taken back, or anyone's removed by the group's owner. */
-function Comment({ comment, at, who, initial, onDelete, onReport }: { comment: CommentRead; at: number; who: string; initial: ReactNode; onDelete?: () => void; onReport?: () => void }) {
+/** `onDelete`: one's own taken back, or anyone's removed by the group's owner, once asked, as Leave and Delete the group are. */
+function Comment({ comment, at, who, initial, onDelete, onReport }: { comment: CommentRead; at: number; who: string; initial: ReactNode; onDelete?: () => Promise<unknown>; onReport?: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
   return (
     <li className="nib-group-row flex gap-3 px-4 py-3" style={{ '--j': at } as CSSProperties}>
       {initial}
@@ -1170,10 +1347,26 @@ function Comment({ comment, at, who, initial, onDelete, onReport }: { comment: C
         <p className="font-medium">{who}</p>
         <p className="mt-1 border-l-2 border-line pl-2.5 font-[family-name:var(--nib-serif)] text-[13.5px] text-muted italic">“{comment.quote}”</p>
         <p className="mt-1.5 break-words">{comment.text}</p>
-        {(onDelete || onReport) && (
+        {asking && onDelete ? (
+          <div className="mt-2">
+            <Confirm
+              busy={busy}
+              question={comment.mine ? 'Delete your comment for everyone in the group?' : `Remove ${who}’s comment for everyone in the group?`}
+              yes={comment.mine ? 'Delete' : 'Remove'}
+              onYes={() => {
+                setBusy(true)
+                void onDelete().finally(() => {
+                  setBusy(false)
+                  setAsking(false)
+                })
+              }}
+              onNo={() => setAsking(false)}
+            />
+          </div>
+        ) : (onDelete || onReport) && (
           <div className="mt-1 flex gap-3">
             {onDelete && (
-              <button onClick={onDelete} className="nib-tap min-h-8 cursor-pointer text-[12.5px] text-muted hover:text-ink">
+              <button onClick={() => setAsking(true)} className="nib-tap min-h-8 cursor-pointer text-[12.5px] text-muted hover:text-ink">
                 {comment.mine ? 'Delete' : 'Remove'}
               </button>
             )}
@@ -1193,14 +1386,28 @@ function Comment({ comment, at, who, initial, onDelete, onReport }: { comment: C
  * A piece or a comment reported to Nib (groups/report): written in the writer's own mail app, or copied for one, with
  * what it says only if they choose; the server can't read it to send it.
  */
-function Report({ what, name, says, group, member, onClose }: { what: 'piece' | 'comment'; name: string; says: string; group: string; member: string; onClose: () => void }) {
+function Report({ what, name, says, group, member, blocked: was, onBlock, onClose }: { what: 'piece' | 'comment'; name: string; says: string; group: string; member: string; blocked: boolean; onBlock: () => Promise<unknown>; onClose: () => void }) {
   const [sending, setSending] = useState(true)
   const [copied, setCopied] = useState(false)
+  // Write the report pressed: on a device with no mail app nothing opens, and Copy it is the way.
+  const [mailed, setMailed] = useState(false)
+  const [blocked, setBlocked] = useState(was)
+  // Block them too pressed: asked first, as People's Block is (the owner's choice, 12 December).
+  const [asking, setAsking] = useState(false)
+  const [blocking, setBlocking] = useState(false)
   const shown = useRef<HTMLDivElement>(null)
   // Asked from a comment far up a long piece: brought into view.
   useEffect(() => {
     shown.current?.scrollIntoView?.({ block: 'nearest' })
   }, [])
+  // The question answered, its buttons are gone: the focus goes back to the one that asked, or, blocked and so not to
+  // be pressed again, to the first of the report's.
+  const actions = useRef<HTMLDivElement>(null)
+  const answered = useRef(false)
+  useEffect(() => {
+    if (asking) answered.current = true
+    else if (answered.current) (actions.current?.querySelector<HTMLButtonElement>('[data-asks-in] button:enabled') ?? actions.current?.querySelector('button'))?.focus({ preventScroll: true })
+  }, [asking])
   const { href, text } = report({ what, name, group, member, says: sending ? says : undefined })
   return (
     <div ref={shown} className="nib-group-drawer flex flex-col gap-3 rounded-xl border border-line bg-paper px-4 py-3.5 text-[13.5px] leading-[1.5]">
@@ -1211,15 +1418,51 @@ function Report({ what, name, says, group, member, onClose }: { what: 'piece' | 
         <span>Send what it says</span>
         <Switch on={sending} label="Send what it says" onClick={() => setSending(!sending)} />
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Action onClick={() => openMail(href)}>Write the report</Action>
-        <Action quiet onClick={() => void copyText(text).then(() => setCopied(true))}>
-          {copied ? 'Copied' : 'Copy it'}
-        </Action>
-        <Action quiet onClick={onClose}>
-          Cancel
-        </Action>
-      </div>
+      {asking ? (
+        // Blocked here as from People: on this device only, and they aren't told. The report stays, to be sent.
+        <Confirm
+          busy={blocking}
+          question={blockQuestion(name)}
+          yes="Block"
+          onYes={() => {
+            setBlocking(true)
+            void onBlock()
+              .then(
+                () => setBlocked(true),
+                // Not blocked: Block them too is there to be pressed again.
+                (error: unknown) => console.warn('Nib: could not block a member', error),
+              )
+              .finally(() => {
+                setBlocking(false)
+                setAsking(false)
+              })
+          }}
+          onNo={() => setAsking(false)}
+        />
+      ) : (
+        <div ref={actions} className="flex flex-wrap gap-2">
+          <Action
+            onClick={() => {
+              openMail(href)
+              setMailed(true)
+            }}
+          >
+            Write the report
+          </Action>
+          <Action quiet onClick={() => void copyText(text).then(() => setCopied(true))}>
+            {copied ? 'Copied' : 'Copy it'}
+          </Action>
+          <span data-asks-in className="contents">
+            <Action quiet disabled={blocked} onClick={() => setAsking(true)}>
+              {blocked ? 'Blocked' : 'Block them too'}
+            </Action>
+          </span>
+          <Action quiet onClick={onClose}>
+            Cancel
+          </Action>
+        </div>
+      )}
+      {mailed && <p className="text-[12.5px] text-muted">No mail app opened? Press Copy it, and send it to {REPORT_TO} from any email.</p>}
     </div>
   )
 }

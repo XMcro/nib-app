@@ -14,7 +14,8 @@ export function TabStrip({ tabs, front, hidden, onShow, onClose, onUnpin, onNew 
   onShow: (key: number) => void
   onClose: (key: number) => void
   onUnpin: (key: number) => void
-  onNew: () => void
+  /** Not given with tabs turned off (lib/features): those open stay, to show and close. */
+  onNew?: () => void
 }) {
   return (
     // Over the writing's half when a document is beside it. Its notices come down over its right end, as over the pane's own row.
@@ -53,11 +54,13 @@ export function TabStrip({ tabs, front, hidden, onShow, onClose, onUnpin, onNew 
           )
         })}
       </div>
-      <button aria-label="New tab" onClick={onNew} className="nib-tap flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-item-hover hover:text-ink pointer-coarse:size-9">
-        <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-          <path d="M6 2v8M2 6h8" />
-        </svg>
-      </button>
+      {onNew && (
+        <button aria-label="New tab" onClick={onNew} className="nib-tap flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-item-hover hover:text-ink pointer-coarse:size-9">
+          <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+            <path d="M6 2v8M2 6h8" />
+          </svg>
+        </button>
+      )}
     </div>
   )
 }

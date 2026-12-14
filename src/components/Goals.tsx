@@ -7,6 +7,7 @@ import { localDay } from '../lib/time'
 import { ReminderError } from '../lib/reminders'
 import { download, SaveRefused } from '../lib/download'
 import { macApp } from '../lib/platform'
+import { MacTime } from './MacTime'
 import { hourOf, readFolders, readHours, summarize, type Summary } from '../lib/writingStats'
 import { cardDue } from '../lib/yearCard'
 import { Sheet } from './Sheet'
@@ -31,6 +32,8 @@ export function Goals({
   goal,
   onGoalChange,
   daily,
+  stamps,
+  counted = true,
   plus,
   onOpenBilling,
 }: {
@@ -38,6 +41,10 @@ export function Goals({
   onGoalChange: (goal: number) => void
   /** Where notifications can ring: the app. */
   daily?: Pick<DailyReminder, 'time' | 'change' | 'invitations' | 'changeInvitations'>
+  /** Stamps are on (lib/features): off, there's no pack for the daily reminder to ring for, nor for an invitation to name. */
+  stamps: boolean
+  /** The daily goal is on (lib/features): off, there's no goal to set here, nor the year's words to look over. */
+  counted?: boolean
   plus: boolean
   onOpenBilling: () => void
   /** Not used: Settings' bar is the way back. */
@@ -65,10 +72,10 @@ export function Goals({
     <div>
 
       {/* Free: the year's card, in December, once there's a word to put on it. */}
-      {cardDue(Date.now()) && stats.total > 0 && <YearCard sums={stats} calendar={calendar} />}
+      {counted && cardDue(Date.now()) && stats.total > 0 && <YearCard sums={stats} calendar={calendar} />}
 
       {/* Empty means no goal. */}
-      <label className="mt-3 flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2.5">
+      {counted && <label className="mt-3 flex w-full items-center gap-2 rounded-lg border border-line px-3 py-2.5">
         <span className="flex-1 text-[14px] font-medium whitespace-nowrap">Daily goal</span>
         <input
           type="number"
@@ -82,11 +89,11 @@ export function Goals({
           className="w-12 min-w-0 bg-transparent text-right text-[13px] outline-none placeholder:text-muted pointer-coarse:text-[16px]"
         />
         {goal > 0 && <span className="text-[13px] text-muted">words</span>}
-      </label>
-      {daily && <DailyRow daily={daily} />}
-      {daily && invitationsHere && <InvitationsRow daily={daily} />}
+      </label>}
+      {daily && stamps && <DailyRow daily={daily} />}
+      {daily && invitationsHere && <InvitationsRow daily={daily} stamps={stamps} />}
 
-      {!plus ? (
+      {!counted ? null : !plus ? (
         <button
           onClick={onOpenBilling}
           className="nib-tap mt-3 flex w-full cursor-pointer items-center justify-between gap-2 text-left text-[13px] text-muted hover:text-ink"
@@ -267,7 +274,7 @@ function Stats({ sums }: { sums: Summary }) {
 }
 
 /** Invitations to write (lib/invitations, free): on or off. Their time is the daily reminder's when that's on. */
-function InvitationsRow({ daily }: { daily: Pick<DailyReminder, 'invitations' | 'changeInvitations'> }) {
+function InvitationsRow({ daily, stamps }: { daily: Pick<DailyReminder, 'invitations' | 'changeInvitations'>; stamps: boolean }) {
   const [message, setMessage] = useState('')
   const on = daily.invitations
 
@@ -285,7 +292,11 @@ function InvitationsRow({ daily }: { daily: Pick<DailyReminder, 'invitations' | 
       <div className="flex items-center gap-2">
         <span className="flex-1">
           <span className="block text-[14px] font-medium">Invitations to write</span>
-          <span className="block text-[13px] leading-[1.4] text-muted">A short line to bring you back: your streak, your book, today’s pack. One a day at most, the reminder included, and none once you’ve written. On this device only.</span>
+          <span className="block text-[13px] leading-[1.4] text-muted">
+            {stamps
+              ? 'A short line to bring you back: your streak, your book, today’s pack. One a day at most, the reminder included, and none once you’ve written. On this device only.'
+              : 'A short line to bring you back: your streak, your book. One a day at most, and none once you’ve written. On this device only.'}
+          </span>
         </span>
         <button
           role="switch"
@@ -350,16 +361,29 @@ function DailyRow({ daily }: { daily: Pick<DailyReminder, 'time' | 'change'> }) 
       {on && (
         <label className="mt-1.5 flex items-center justify-between gap-2 text-[13px] text-muted">
           <span>At</span>
-          <input
-            type="time"
-            value={time}
-            onChange={(event) => {
-              setTime(event.target.value)
-              if (event.target.value) void change(event.target.value)
-            }}
-            aria-label="Daily reminder at"
-            className="bg-transparent text-right text-[13px] text-ink outline-none pointer-coarse:text-[16px]"
-          />
+          {/* The Mac's wheel isn't allowed there and ended Nib (components/MacTime). */}
+          {macApp ? (
+            <MacTime
+              defaultValue={time}
+              onChange={(next) => {
+                setTime(next)
+                void change(next)
+              }}
+              label="Daily reminder at"
+              className="bg-transparent text-right text-[13px] text-ink outline-none"
+            />
+          ) : (
+            <input
+              type="time"
+              value={time}
+              onChange={(event) => {
+                setTime(event.target.value)
+                if (event.target.value) void change(event.target.value)
+              }}
+              aria-label="Daily reminder at"
+              className="bg-transparent text-right text-[13px] text-ink outline-none pointer-coarse:text-[16px]"
+            />
+          )}
         </label>
       )}
       {message && (

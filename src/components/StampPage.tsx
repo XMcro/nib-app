@@ -50,8 +50,14 @@ export function StampPage({
 }) {
   // Sold here, a copy at a time: each rises off the button as coins.
   const [sold, setSold] = useState(0)
+  // A legendary or mythic one: asked first, as the Market's Sell all asks (the audit of 12 December).
+  const [asking, setAsking] = useState(false)
   const entry = 'entry' in chosen ? chosen.entry : null
   const holiday = 'holiday' in chosen ? chosen.holiday : null
+  function sell() {
+    onSell?.()
+    setSold((was) => was + 1)
+  }
   const when = days
     ? days.length === 1
       ? `Found on ${longDay(days[0])}.`
@@ -82,14 +88,30 @@ export function StampPage({
         <div className="relative mt-4 border-t border-line pt-3">
           {copies > 1 && (
             <button
-              onClick={() => {
-                onSell()
-                setSold((was) => was + 1)
-              }}
+              onClick={() => (entry.rarity === 'legendary' || entry.rarity === 'mythic' ? setAsking(true) : sell())}
               className="nib-tap cursor-pointer rounded-md border border-line px-3 py-1.5 text-[12px] text-ink hover:bg-item-hover"
             >
               Sell one for {VALUE[entry.rarity]} {VALUE[entry.rarity] === 1 ? 'coin' : 'coins'}
             </button>
+          )}
+          {copies > 1 && asking && (
+            <div className="mt-2 flex items-center gap-2 rounded-md bg-item-hover px-2.5 py-2 text-left">
+              <span className="min-w-0 flex-1 text-[11.5px] leading-[1.45]">
+                Sell one {entry.name}, a {RARITY_NAMES[entry.rarity].toLowerCase()} stamp, for {VALUE[entry.rarity]} coins? You keep one.
+              </span>
+              <button
+                onClick={() => {
+                  setAsking(false)
+                  sell()
+                }}
+                className="nib-tap shrink-0 cursor-pointer rounded-md bg-ink px-2.5 py-1 text-[12px] font-medium text-paper"
+              >
+                Sell
+              </button>
+              <button onClick={() => setAsking(false)} className="nib-tap shrink-0 cursor-pointer text-[12px] text-muted hover:text-ink">
+                Cancel
+              </button>
+            </div>
           )}
           <p className="mt-1.5 text-[11px] text-muted" aria-live="polite">
             You have {copies}. You always keep one.

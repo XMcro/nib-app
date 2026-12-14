@@ -9,6 +9,12 @@ export const linkPickerKey = new PluginKey('nibLinkPicker')
 /** Enough to choose from without a list that runs off a phone's screen. */
 const SHOWN = 8
 
+/** Lists made, for an id of each one's own: two editors side by side each have one. */
+let lists = 0
+
+/** What a screen reader is told of the list, on the text, where the focus stays: that it's open, which it is, and which of it is chosen. */
+const TOLD = ['aria-expanded', 'aria-controls', 'aria-activedescendant']
+
 /** The documents `query` could mean, nearest first: titles that start with it, then any that contain it. */
 export function matches(query: string, self: string | null): Linkable[] {
   const needle = query.trim().toLowerCase()
@@ -86,6 +92,7 @@ export function linkPicker(editor: Editor, self: () => string | null) {
       let selected = 0
       let unmount: (() => void) | undefined
       const list = document.createElement('div')
+      list.id = `nib-link-picker-${++lists}`
       list.setAttribute('role', 'listbox')
       list.setAttribute('aria-label', 'Link to a note')
       list.className = 'nib-link-picker nib-float origin-top-left z-50 w-64 overflow-hidden rounded-md border border-line bg-shell py-1 shadow-lg'
@@ -106,6 +113,7 @@ export function linkPicker(editor: Editor, self: () => string | null) {
         const options = items.map((item, index) => {
           const option = document.createElement('button')
           option.type = 'button'
+          option.id = `${list.id}-${index}`
           option.setAttribute('role', 'option')
           option.setAttribute('aria-selected', String(index === selected))
           option.className = `flex w-full cursor-pointer items-baseline justify-between gap-3 px-3 py-1.5 text-left text-[13px] text-ink pointer-coarse:py-2.5 ${
@@ -128,6 +136,11 @@ export function linkPicker(editor: Editor, self: () => string | null) {
           ...(options.length ? [] : [note(of ? (of.readOnly ? 'It’s read-only: its lines can’t be linked to' : 'No heading or paragraph with those words') : 'No note or page by that name')]),
           ...(options.length && !of ? [note('# after a name, for one line of it')] : []),
         )
+        const text = editor.view.dom
+        text.setAttribute('aria-expanded', 'true')
+        text.setAttribute('aria-controls', list.id)
+        if (options.length) text.setAttribute('aria-activedescendant', options[selected].id)
+        else text.removeAttribute('aria-activedescendant')
       }
 
       return {
@@ -165,6 +178,7 @@ export function linkPicker(editor: Editor, self: () => string | null) {
           unmount?.()
           unmount = undefined
           props = null
+          for (const name of TOLD) editor.view.dom.removeAttribute(name)
         },
       }
     },

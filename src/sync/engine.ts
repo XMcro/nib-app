@@ -11,6 +11,7 @@ import { asCollection, emptyCollection, mergedWith, takeIn } from '../lib/collec
 import { asFolderSettings, mergeFolderSettings, readFolderSettings, takeInFolderSettings } from '../lib/folderSettings'
 import { asSavedLooks, mergeSavedLooks, readSavedLooks, takeInSavedLooks } from '../lib/look'
 import { asSubmissions, mergeSubmissions, readSubmissions, takeInSubmissions } from '../lib/submissions'
+import { asTodos, mergeTodos, readTodos, takeInTodos } from '../lib/todoStore'
 import { asGroups, loadGroups, mergeGroups, readGroups, takeInGroups, type Groups } from '../groups/store'
 import { sendFiles } from '../lib/fileQueue'
 import { letGo } from '../lib/fileUse'
@@ -36,7 +37,7 @@ type ItemPayload = Omit<Item, 'version' | 'rev'>
  * from before counts sends none. `b`: the count of the version it was made
  * over, if any, which a Nib from before sends none of either.
  */
-type Payload = { t: 'item'; v: ItemPayload; n?: number; b?: number } | { t: 'revision'; v: Revision } | { t: 'gone'; n?: number; b?: number } | { t: 'stamps'; v: unknown } | { t: 'folders'; v: unknown } | { t: 'looks'; v: unknown } | { t: 'submissions'; v: unknown } | { t: 'groups'; v: unknown }
+type Payload = { t: 'item'; v: ItemPayload; n?: number; b?: number } | { t: 'revision'; v: Revision } | { t: 'gone'; n?: number; b?: number } | { t: 'stamps'; v: unknown } | { t: 'folders'; v: unknown } | { t: 'looks'; v: unknown } | { t: 'submissions'; v: unknown } | { t: 'todos'; v: unknown } | { t: 'groups'; v: unknown }
 
 /**
  * The stamps (lib/collection), all in one record of their own. A Nib from
@@ -51,6 +52,8 @@ const FOLDERS = 'folders'
 const LOOKS = 'looks'
 /** The submission tracker's (lib/submissions), the same way. */
 const SUBMISSIONS = 'submissions'
+/** The to-dos (lib/todoStore), the same way. */
+const TODOS = 'todos'
 /** The writing groups this writer is in (groups/store), the same way. */
 const GROUPS = 'groups'
 
@@ -310,6 +313,7 @@ async function apply(record: Wire, payload: Payload | null, made: Made, strays: 
   if (payload?.t === 'folders') return applyFolders(standing, payload.v)
   if (payload?.t === 'looks') return applyLooks(standing, payload.v)
   if (payload?.t === 'submissions') return applySubmissions(standing, payload.v)
+  if (payload?.t === 'todos') return applyTodos(standing, payload.v)
   if (payload?.t === 'groups') return applyGroups(standing, payload.v, record.p!)
   if (payload?.t === 'item') return applyItem(standing, payload.v, made)
   return null
@@ -317,7 +321,7 @@ async function apply(record: Wire, payload: Payload | null, made: Made, strays: 
 
 /** A record deleted on the server. `withSeal`: its delete came sealed. */
 async function applyDelete({ k, seq, known, count, uncounted, forked, n }: Standing, withSeal: boolean): Promise<string | null> {
-  if (known?.type === 'stamps' || known?.type === 'folders' || known?.type === 'looks' || known?.type === 'submissions' || known?.type === 'groups') {
+  if (known?.type === 'stamps' || known?.type === 'folders' || known?.type === 'looks' || known?.type === 'submissions' || known?.type === 'todos' || known?.type === 'groups') {
     // Never deleted by a device: sent up again, merged as ever (outgoing).
     await db.syncRecords.put({ ...known, seq, deleted: true })
     return null
@@ -415,6 +419,15 @@ async function applySubmissions({ k, seq }: Standing, value: unknown): Promise<n
   if (!there) return null
   takeInSubmissions(there)
   await db.syncRecords.put({ k, type: 'submissions', id: SUBMISSIONS, seq, sum: JSON.stringify(there) })
+  return null
+}
+
+/** The to-dos (lib/todoStore) from another device: merged with this device's, one by one, as the submissions are. */
+async function applyTodos({ k, seq }: Standing, value: unknown): Promise<null> {
+  const there = asTodos(value)
+  if (!there) return null
+  takeInTodos(there)
+  await db.syncRecords.put({ k, type: 'todos', id: TODOS, seq, sum: JSON.stringify(there) })
   return null
 }
 
@@ -699,6 +712,19 @@ async function* outgoing(keys: SyncKeys, now: number, known: SyncRecord[], docum
     }
   }
 
+  // The to-dos, the same way.
+  const sentTodos = byPair.get(pairKey('todos', TODOS))
+  const todosOnServer = sentTodos?.sum ? asTodos(JSON.parse(sentTodos.sum)) : undefined
+  const todos = todosOnServer ? mergeTodos(readTodos(), todosOnServer) : readTodos()
+  const todosSum = JSON.stringify(todos)
+  if (Object.keys(todos).length > 0 && (!sentTodos || sentTodos.deleted || sentTodos.sum !== todosSum)) {
+    const k = sentTodos?.k ?? (await recordKey(keys, 'todos', TODOS))
+    yield {
+      wire: { k, b: sentTodos?.seq ?? 0, p: await seal(keys, k, { t: 'todos', v: todos }) },
+      record: { k, type: 'todos', id: TODOS, seq: 0, sum: todosSum },
+    }
+  }
+
   // The writing groups, the same way: once what this device keeps of them is read (groups/store), or none might seem to be.
   await loadGroups()
   const sentGroups = byPair.get(pairKey('groups', GROUPS))
@@ -715,7 +741,7 @@ async function* outgoing(keys: SyncKeys, now: number, known: SyncRecord[], docum
   // Not read through, none here was seen: that's not to say any is gone.
   if (!documents) return
   for (const record of known) {
-    if (record.deleted || record.type === 'stamps' || record.type === 'folders' || record.type === 'looks' || record.type === 'submissions' || record.type === 'groups') continue
+    if (record.deleted || record.type === 'stamps' || record.type === 'folders' || record.type === 'looks' || record.type === 'submissions' || record.type === 'todos' || record.type === 'groups') continue
     if (record.type === 'item' ? localItems.has(record.id) : localRevisions.has(record.id)) continue
     yield gone(record)
   }
@@ -811,7 +837,7 @@ export async function syncOnce(keys: SyncKeys, api: Api, now = Date.now(), uncha
   for (let round = 0; round < MAX_ROUNDS; round++) {
     for (const id of await pull(keys, api, made, started)) changed.add(id)
     const documents = !unchanged || made.took
-    const known = documents ? await db.syncRecords.toArray() : await db.syncRecords.where('[type+id]').anyOf([['stamps', STAMPS], ['folders', FOLDERS], ['looks', LOOKS], ['submissions', SUBMISSIONS], ['groups', GROUPS]]).toArray()
+    const known = documents ? await db.syncRecords.toArray() : await db.syncRecords.where('[type+id]').anyOf([['stamps', STAMPS], ['folders', FOLDERS], ['looks', LOOKS], ['submissions', SUBMISSIONS], ['todos', TODOS], ['groups', GROUPS]]).toArray()
     const waits = { settling: false }
     const result = await push(api, outgoing(keys, now, known, documents, waits), started)
     full ||= result.full

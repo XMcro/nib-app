@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core'
 import type { Item } from '../db/db'
-import { listAll } from '../db/items'
-import { takeBackup } from './backup'
+import { get, listAll } from '../db/items'
+import { replacedIn, takeBackup } from './backup'
 import { fileNamed } from './documentExport'
 import { filingOf, split, under } from './folders'
 import { filterBodyImages, withoutAboutIn } from './image'
@@ -258,6 +258,61 @@ async function write(now: number): Promise<Last> {
     const code = (error as { code?: unknown }).code
     console.warn('Nib: could not back up to the folder', error)
     return done({ at: now, day, failed: code === 'lost' || code === 'none' ? 'lost' : code === 'refused' ? 'refused' : 'error' })
+  }
+}
+
+/**
+ * A note just locked into the vault (useOpenDocument lockCurrent), out of the folder now: its file there, and its
+ * words and past versions in the backup, stayed until the next day's backup, and for good if Plus ended first (the
+ * audit of 2026-12-12, S1). With backups going, a backup now, whatever the day, which takes its file away and
+ * writes the backup with it sealed. With them stopped as Plus ended, its file is taken away, and the backup there
+ * written again with it sealed and without its past versions, and nothing else: no writing since goes in, as that
+ * would be a backup, and backups stay stopped. Nothing with no folder chosen. True if it couldn't be done.
+ */
+export function lockedOut(id: string, now = Date.now()): Promise<boolean> {
+  // One at a time: each reads the backup there, takes its note out and writes it, and two at once left the first's
+  // words in it for good, the second writing over it from what it had read before (the check of this fix).
+  const mine = leaving.then(() => takeOut(id, now))
+  leaving = mine.catch(() => false)
+  return mine
+}
+
+let leaving: Promise<unknown> = Promise.resolve()
+
+async function takeOut(id: string, now: number): Promise<boolean> {
+  try {
+    const kept = await folderPlugin.folder().catch(() => ({}) as { name?: string; lost?: boolean })
+    if (!kept.name && !kept.lost) return false
+    if (!readJson(STOPPED_KEY, false)) {
+      // One under way read the library before the lock, and may write the note as it was: this one comes after it.
+      await running
+      const before = lastBackup()
+      const last = await backUp(now)
+      if (!('failed' in last)) return false
+      // Not the day's backup, which still runs, and is said if it doesn't (dueBackupFailed): this one's said as the lock's.
+      writeJson(LAST_KEY, before)
+      return true
+    }
+    const list = asList((await folderPlugin.read({ path: LIST })).data)
+    // Only files this library wrote there (`write`).
+    if (list.library !== readJson<string | null>(LIBRARY_KEY, null)) return false
+    const written = list.documents[id]
+    if (written) {
+      // Taken away first: a list written without it first, and a failure after, left it there as someone else's.
+      await folderPlugin.write({ files: [], remove: [written.path] })
+      delete list.documents[id]
+      await folderPlugin.write({ files: [{ path: LIST, data: JSON.stringify(list) }] })
+    }
+    // In the backup too, with no file of its own (in the trash, a template), unless it's been unlocked since.
+    const item = await get(id)
+    if (!list.backup || !item?.vault) return false
+    const { data } = await folderPlugin.read({ path: list.backup })
+    const sealed = data === undefined ? null : replacedIn(data, item)
+    if (sealed !== null) await folderPlugin.write({ files: [{ path: list.backup, data: sealed }] })
+    return false
+  } catch (error) {
+    console.warn('Nib: could not take a locked note out of the backup folder', error)
+    return true
   }
 }
 

@@ -1,3 +1,5 @@
+import { useTodos } from '../lib/todoStore'
+import { findTodos, type Shown } from '../lib/todoViews'
 import { memo, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type Dispatch, type PointerEvent, type ReactNode, type SetStateAction } from 'react'
 import { createPortal } from 'react-dom'
 import badge from '../assets/plus-badge.png'
@@ -44,6 +46,8 @@ type LibraryProps = {
   activeId: string | null
   onSelect: (id: string) => void
   onDelete: (which: string | string[]) => void
+  /** Into the archive, said as the trash is, with Undo. */
+  onArchive: (ids: string[]) => void
   onTogglePin: (id: string) => void
   onNew: () => void
   /** In Pages: a new page written as a screenplay (lib/fountain). Not offered where Plus can't be had. */
@@ -92,6 +96,8 @@ type LibraryProps = {
   onLimit: (kind: 'folder' | 'category') => void
   /** With a folder shown that has pages: them as a manuscript's chapters (components/useLibraryPanels), as the panel for it, given the way back. */
   manuscript?: ((onBack: () => void) => ReactNode) | null
+  /** With To-dos on in Settings → Features: its button beside search, with how many are due today or overdue, and the to-dos search finds; opened at one if it's said (components/Todos). */
+  todos?: { count: number; onOpen: (at?: string) => void } | null
 }
 
 /**
@@ -112,8 +118,12 @@ function LibraryScreen(props: LibraryProps) {
   const noun = kind === 'note' ? 'note' : 'page'
   const unsearched = apart(place) ? '' : [props.archived > 0 && 'the archive', trash.length > 0 && 'the trash'].filter(Boolean).join(' or ')
   const [arranging, setArranging] = useState(false)
+  // The to-dos search finds, with To-dos on.
+  const todoList = useTodos()
+  const foundTodos = props.todos && searching ? findTodos(todoList, query) : []
   if (arranging && !manuscript) setArranging(false)
   const elsewhere = Boolean(props.panel) || (arranging && Boolean(manuscript))
+  const off = elsewhere ? 'invisible phone:hidden' : ''
   const nextSort = SORTS[(SORTS.indexOf(props.sort) + 1) % SORTS.length]
 
   // "+ New folder" taking a name, and the card dropped on it, if one was. Or "+ Subfolder", for one inside the folder `inside`.
@@ -152,7 +162,7 @@ function LibraryScreen(props: LibraryProps) {
   const drag = useCardDrag((item, drop, chip) => {
     flash(setLanded, chip, 600)
     if (drop === 'new') return startNaming(item)
-    if (drop === 'archive') return props.run(() => setArchived(item.id, true))
+    if (drop === 'archive') return props.onArchive([item.id])
     if ('folder' in drop) return props.run(() => setFolder(item.id, drop.folder))
     const category = props.library.categories.find((known) => sameName(known.name, drop.category))
     if (!category || item.categories?.some((had) => sameName(had.name, category.name))) return
@@ -200,14 +210,19 @@ function LibraryScreen(props: LibraryProps) {
 
   // The round New of a phone floats over the list just above the footer, however tall a notice in it makes it (its
   // bottom, below, from --nib-foot): over the footer's right end it covered a notice's words, Dismiss and Trash (the close
-  // of the audit of 2026-11-29). The footer alone, 41 high, leaves it where it was.
+  // of the audit of 2026-11-29). The footer alone, 41 high, leaves it where it was. Known to the whole page: a voice
+  // note's bars, App's, keep above the footer and the round New by it too (components/RecordingBar).
   const foot = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const footer = foot.current
     if (!footer || typeof ResizeObserver !== 'function') return
-    const watch = new ResizeObserver(() => footer.parentElement?.style.setProperty('--nib-foot', `${footer.offsetHeight}px`))
+    const page = document.documentElement.style
+    const watch = new ResizeObserver(() => page.setProperty('--nib-foot', `${footer.offsetHeight}px`))
     watch.observe(footer)
-    return () => watch.disconnect()
+    return () => {
+      watch.disconnect()
+      page.removeProperty('--nib-foot')
+    }
   }, [])
 
   // Cards rise in, one after another, on each return to the library (CardGrid)
@@ -247,15 +262,20 @@ function LibraryScreen(props: LibraryProps) {
         <span className="hidden h-[2.34375rem] min-w-0 items-center [container-type:size] phone:flex">
           <h1 className="min-w-0 flex-1 truncate text-[30px] leading-tight font-bold tracking-[-0.02em] supports-[width:1cqi]:text-[length:max(17px,min(80cqb,33cqi))] supports-[width:1cqi]:[-webkit-text-size-adjust:100%]">{kind === 'note' ? 'Notes' : 'Pages'}</h1>
         </span>
-        <KindSwitch kind={kind} onChange={props.onKindChange} className="justify-self-center phone:order-3 phone:col-span-full phone:mt-2 phone:justify-self-stretch" />
-        <input
-          value={query}
-          onChange={(event) => props.onQueryChange(event.target.value)}
-          placeholder={searching ? 'Searching everything' : `Search ${noun}s`}
-          aria-label="Search"
-          data-search
-          className="h-8 w-full min-w-0 rounded-lg border border-line bg-paper px-2.5 text-[13px] outline-none placeholder:text-muted phone:order-4 phone:col-span-full phone:mt-2 phone:h-10 phone:border-0 phone:bg-item-active phone:text-[16px]"
-        />
+        {/* Over a panel, neither this nor search: they changed nothing to be seen there (the audit of 2026-12-12). Their
+            places kept, on a wider screen, so the rest stay where they are. */}
+        <KindSwitch kind={kind} onChange={props.onKindChange} className={`justify-self-center phone:order-3 phone:col-span-full phone:mt-2 phone:justify-self-stretch ${off}`} />
+        <div className={`flex min-w-0 items-center gap-1.5 phone:order-4 phone:col-span-full phone:mt-2 ${off}`}>
+          {props.todos && <TodosButton count={props.todos.count} onOpen={props.todos.onOpen} />}
+          <input
+            value={query}
+            onChange={(event) => props.onQueryChange(event.target.value)}
+            placeholder={searching ? 'Searching everything' : `Search ${noun}s`}
+            aria-label="Search"
+            data-search
+            className="h-8 w-full min-w-0 rounded-lg border border-line bg-paper px-2.5 text-[13px] outline-none placeholder:text-muted phone:h-10 phone:border-0 phone:bg-item-active phone:text-[16px]"
+          />
+        </div>
         <button
           aria-label={`New ${noun}`}
           onClick={(event) => create(event.currentTarget)}
@@ -359,6 +379,8 @@ function LibraryScreen(props: LibraryProps) {
         </div>
       )}
 
+      {!elsewhere && props.todos && foundTodos.length > 0 && <FoundTodos found={foundTodos} onOpen={props.todos.onOpen} />}
+
       {elsewhere ? (
         // Panels made for a column, kept to one.
         <div className="mx-auto flex min-h-0 w-full max-w-[440px] flex-1 flex-col pt-3 phone:min-h-[9rem]">
@@ -381,7 +403,7 @@ function LibraryScreen(props: LibraryProps) {
         <div key={kind} className="nib-swap mx-auto flex w-full max-w-[1100px] flex-1 flex-col items-start gap-[5px] px-5 py-4 phone:px-4">
           <span className="text-[13px] text-muted">
             {/* Where search doesn't look, if anything's there: the archive (searched only while it's open) and the trash. "No matches." alone left a note there unfound (the audit of 2026-11-29). */}
-            {searching ? `No matches.${unsearched ? ` Search doesn’t look in ${unsearched}.` : ''}` : place && 'templates' in place ? `No ${noun} templates yet.` : place ? `No ${noun}s in ${'archive' in place ? 'the archive' : 'folder' in place ? saidAs(place.folder) : place.category} yet.` : `No ${noun}s yet.`}
+            {searching ? `${foundTodos.length ? `No ${noun}s match.` : 'No matches.'}${unsearched ? ` Search doesn’t look in ${unsearched}.` : ''}` : place && 'templates' in place ? `No ${noun} templates yet.` : place ? `No ${noun}s in ${'archive' in place ? 'the archive' : 'folder' in place ? saidAs(place.folder) : place.category} yet.` : `No ${noun}s yet.`}
           </span>
           {!searching && showsShortcuts && <span className="font-mono text-[11px] whitespace-pre text-muted touch-only:hidden">{`${kind === 'note' ? NEW_NOTE_SHORTCUT : NEW_PAGE_SHORTCUT}  new ${noun}`}</span>}
         </div>
@@ -418,7 +440,15 @@ function LibraryScreen(props: LibraryProps) {
               <button disabled={!toFile.length} onClick={() => setFiling(true)} className={actionClass}>
                 Move…
               </button>
-              <button disabled={!picked.length} onClick={() => toAll(() => setArchived(ids, !allArchived))} className={actionClass}>
+              <button
+                disabled={!picked.length}
+                onClick={() => {
+                  if (allArchived) return toAll(() => setArchived(ids, false))
+                  props.onArchive(ids)
+                  setSelected(null)
+                }}
+                className={actionClass}
+              >
                 {allArchived ? 'Take out' : 'Archive'}
               </button>
               <button disabled={!picked.length} onClick={() => setExporting(true)} className={actionClass}>
@@ -470,6 +500,50 @@ function LibraryScreen(props: LibraryProps) {
           document.body,
         )}
     </div>
+  )
+}
+
+/** The to-dos search finds, done ones too, above the notes and pages it finds: the first few, and how many more. */
+function FoundTodos({ found, onOpen }: { found: Shown[]; onOpen: (at?: string) => void }) {
+  const shown = found.slice(0, 3)
+  return (
+    <section aria-label="To-dos found" className="mx-auto w-full max-w-[1100px] shrink-0 px-5 pb-2 phone:px-4">
+      <ul className="rounded-xl border border-line">
+        {shown.map((todo) => (
+          <li key={todo.id} className="border-b border-line last:border-0">
+            <button onClick={() => onOpen(todo.id)} className="nib-tap flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left text-[14px] hover:bg-item-hover pointer-coarse:min-h-11">
+              <span aria-hidden className={`size-[14px] shrink-0 rounded-full border-[1.5px] ${todo.done !== undefined ? 'border-accent bg-accent' : 'border-faint'}`} />
+              <span className={`min-w-0 flex-1 truncate ${todo.done !== undefined ? 'text-muted line-through' : ''}`}>{todo.text}</span>
+            </button>
+          </li>
+        ))}
+        {found.length > shown.length && (
+          <li>
+            <button onClick={() => onOpen()} className="nib-tap w-full cursor-pointer px-3 py-2 text-left text-[13px] text-accent pointer-coarse:min-h-11">
+              {`${found.length - shown.length} more in To-dos`}
+            </button>
+          </li>
+        )}
+      </ul>
+    </section>
+  )
+}
+
+/** To-dos (components/Todos), beside search: a ticked circle, and how many are due today or overdue. */
+function TodosButton({ count, onOpen }: { count: number; onOpen: (at?: string) => void }) {
+  return (
+    <button
+      aria-label={count ? `To-dos, ${count} due` : 'To-dos'}
+      title="To-dos"
+      onClick={() => onOpen()}
+      className="nib-tap flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-muted hover:text-ink phone:h-10 phone:min-w-11"
+    >
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="m8.5 12.2 2.4 2.4 4.6-5" />
+      </svg>
+      {count > 0 && <span className="text-[12px] font-medium tabular-nums">{count}</span>}
+    </button>
   )
 }
 
@@ -793,6 +867,14 @@ function CardGrid({ items, library, arrivals, activeId, showKind, searched, held
   )
 }
 
+/** The card drawn after `card` in the grid, or else the one before, past the room kept for those not drawn. */
+function nextTo(card: HTMLElement): HTMLElement | null {
+  for (const step of ['nextElementSibling', 'previousElementSibling'] as const) {
+    for (let at = card[step]; at; at = at[step]) if (at instanceof HTMLElement && at.dataset.id !== undefined) return at
+  }
+  return null
+}
+
 /** Sets `value` for as long as its animation runs, then clears it, unless another has taken its place. */
 function flash(set: Dispatch<SetStateAction<string | null>>, value: string, ms: number) {
   set(value)
@@ -905,6 +987,8 @@ const Card = memo(function Card({
     const card = box.current
     const ms = TRASH_MS * motion()
     if (leaving.current) return
+    // By the keyboard, on to the card after it, or the one before: it went with the card, and the next Tab began at the top (the audit of 2026-12-12).
+    if (card?.contains(document.activeElement)) nextTo(card)?.querySelector<HTMLElement>(':scope > button')?.focus()
     if (!ms || !card || typeof card.animate !== 'function') return onDelete(item.id)
     leaving.current = true
     void toss(card, ms).then(() => {

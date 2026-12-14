@@ -2,12 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
+import { getSchema } from '@tiptap/core'
 import '../index.css'
 import { db, type Item } from '../db/db'
 import { withoutDefaultAlignment } from '../lib/alignment'
 import { asBlock, setLinkable } from '../lib/links'
 import { goToBlock } from './arrive'
 import { Editor } from './Editor'
+import { nibExtensions } from './extensions'
+import { fitSchema } from './fitSchema'
+import { NoteLink } from './NoteLink'
 
 /** `[[` in the live editor: the list, choosing, a link that opens its note, and one whose note is gone. */
 
@@ -99,6 +103,38 @@ describe('linking with [[', () => {
     act(() => setLinkable([]))
     expect(shown.hasAttribute('data-missing')).toBe(true)
     expect(shown.textContent).toBe('Ferry')
+  })
+
+  // Only a click opened one (the audit of 2026-12-12). Chosen with an arrow key, as a formula is (Math), Return opens it.
+  it('opens its note with Return, once an arrow key has chosen it, and leaves the text as it was', async () => {
+    setLinkable([item('ferry', 'Ferry at 07:40', 3)])
+    const body: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'See ' }, { type: 'noteLink', attrs: { id: 'ferry', title: 'Ferry' } }] }] }
+    const { editor, onOpenLink } = await open(body)
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 5 })
+    await userEvent.keyboard('{Enter}')
+    expect(onOpenLink).toHaveBeenCalledWith('ferry', null)
+    expect(editor.getText()).toBe('See Ferry at 07:40')
+    expect(links(editor)).toHaveLength(1)
+  })
+
+  it('tells VoiceOver which is chosen in its list, and that the list is open', async () => {
+    setLinkable([item('a', 'Apples', 3), item('b', 'Bananas', 2)])
+    const { editor } = await open()
+    const text = editor.view.dom
+    expect(text.hasAttribute('aria-expanded')).toBe(false)
+    await userEvent.keyboard(' [[[[')
+    const list = await screen.findByRole('listbox')
+    expect(text.getAttribute('aria-expanded')).toBe('true')
+    expect(text.getAttribute('aria-controls')).toBe(list.id)
+    const chosen = () => document.getElementById(text.getAttribute('aria-activedescendant')!)
+    expect(chosen()?.textContent).toBe('ApplesNote')
+    await userEvent.keyboard('{ArrowDown}')
+    expect(chosen()?.textContent).toBe('BananasNote')
+    expect(chosen()?.getAttribute('aria-selected')).toBe('true')
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+    expect(['aria-expanded', 'aria-controls', 'aria-activedescendant'].filter((name) => text.hasAttribute(name))).toEqual([])
   })
 })
 
@@ -239,5 +275,32 @@ describe('linking to one line with [[ and #', () => {
     act(() => goToBlock(editor, 'zzzz9999'))
     expect(editor.state.selection.from).toBe(before)
     expect(document.querySelector('.ProseMirror .nib-arrived')).toBeNull()
+  })
+})
+
+// The audit of 2026-12-12: `[[Ferry|the boat]]` came in showing "Ferry".
+describe('a link with words of its own', () => {
+  const own: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Take ' }, { type: 'noteLink', attrs: { id: 'ferry', title: 'Ferry', shown: 'the boat' } }] }] }
+
+  it('shows them, opens its note, and keeps them through copy and paste', async () => {
+    setLinkable([item('ferry', 'Ferry at 07:40', 3)])
+    const { editor, onOpenLink } = await open(own)
+    const shown = document.querySelector<HTMLElement>('.ProseMirror .nib-note-link')!
+    expect(shown.textContent).toBe('the boat')
+    expect(editor.getText()).toBe('Take the boat')
+    await userEvent.click(shown)
+    expect(onOpenLink).toHaveBeenCalledWith('ferry', null)
+    // Copied out as HTML and back, its words come back, and its title, as it is now, apart from them.
+    const html = editor.getHTML()
+    editor.commands.setContent(html)
+    expect(links(editor)).toEqual([{ type: 'noteLink', attrs: { id: 'ferry', title: 'Ferry at 07:40', shown: 'the boat' } }])
+  })
+
+  it('on a Nib from before them, opens as a link to its note showing its title', () => {
+    const older = getSchema(nibExtensions(false).map((extension) => (extension.name === 'noteLink' ? NoteLink.extend({ addAttributes: () => ({ id: { default: '' }, title: { default: '' }, block: { default: null }, part: { default: null } }) }) : extension)))
+    expect(fitSchema(own, older)).toEqual(own)
+    const node = older.nodeFromJSON(own)
+    expect(() => node.check()).not.toThrow()
+    expect(node.toJSON().content[0].content[1]).toEqual({ type: 'noteLink', attrs: { id: 'ferry', title: 'Ferry', block: null, part: null } })
   })
 })

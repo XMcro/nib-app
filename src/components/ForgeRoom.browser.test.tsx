@@ -113,6 +113,24 @@ describe('the forge', () => {
     expect(within(room).queryByText(/strike/i)).toBeNull()
   })
 
+  // The audit of 12 December: the button that forges at once was for VoiceOver alone, and reached by Tab it couldn't be seen.
+  it('shows the button that forges at once when the keyboard comes to it, and only then', async () => {
+    render(<ForgeRoom row={{ no: 7, stars: 0, spare: 1, need: 1 }} points={0} today="2026-11-04" others={[]} onForge={vi.fn()} onPick={vi.fn()} onClose={vi.fn()} />)
+    const room = screen.getByRole('dialog', { name: /^Forging a star on / })
+    const now = within(room).getByRole('button', { name: /^Forge the star on .* now/ })
+    expect(now.getBoundingClientRect().width).toBeLessThanOrEqual(1)
+    for (let i = 0; i < 8 && document.activeElement !== now; i++) await userEvent.keyboard('{Tab}')
+    expect(document.activeElement).toBe(now)
+    const shown = now.getBoundingClientRect()
+    const inside = room.getBoundingClientRect()
+    expect(shown.width).toBeGreaterThan(150)
+    expect(shown.height).toBeGreaterThan(20)
+    // Within the room, and clear of its edges.
+    expect(shown.left).toBeGreaterThan(inside.left)
+    expect(shown.right).toBeLessThan(inside.right)
+    expect(shown.bottom).toBeLessThan(inside.bottom)
+  })
+
   // The sheen waited just left of the stamp, but slanted: its top corner reached into the stamp's box, a light wedge over the perforated corner (seen in 1.10.16 (57)).
   it('keeps its sheen off the stamp at rest, and off the perforations when it passes', async () => {
     render(<ForgeRoom row={{ no: 7, stars: 0, spare: 1, need: 1 }} points={0} today="2026-11-04" others={[]} onForge={vi.fn()} onPick={vi.fn()} onClose={vi.fn()} />)

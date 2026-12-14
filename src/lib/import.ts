@@ -7,8 +7,10 @@ import { withoutDefaultAlignment } from './alignment'
 import { asCalloutKind, type CalloutKind } from './callouts'
 import { allowedImageSrc, filterBodyImages } from './image'
 import { looksLikeMath } from './math'
+import { isTime } from './time'
 
-export type Incoming = { kind: Kind; markdown: string }
+/** `createdAt`, for one entry of a Nib export: the day its date line says. */
+export type Incoming = { kind: Kind; markdown: string; createdAt?: number }
 
 // Dated, so a user's own note titled "# Nib export format notes" is imported
 // as the ordinary document it is rather than unpacked as an export. No `g`
@@ -21,15 +23,18 @@ const ENTRY_START = '###[^\\n]*\\n\\n\\*\\d{4}-\\d{2}-\\d{2}\\*(?:\\n|$)'
 const SECTION = new RegExp(`\\n## (Notes|Pages)\\n(?=\\n${ENTRY_START})`)
 const ENTRY_RULE = new RegExp(`\\n\\n---\\n\\n(?=${ENTRY_START})`)
 
-/** Drops the `### Title` and `*date*` lines an export adds back on. */
-function stripEntryHeader(entry: string): string {
+/**
+ * Drops the `### Title` and `*date*` lines an export adds back on, and keeps
+ * the date: the day the document was made, as noon of it in UTC, where the
+ * export wrote it, so it's that day wherever the file is read.
+ */
+function readEntry(entry: string): { markdown: string; createdAt?: number } {
   // Trim first: the section split leaves a leading newline, which would stop
   // the ^ anchors below from matching.
-  return entry
-    .trim()
-    .replace(/^###\s+.*\n+/, '')
-    .replace(/^\*\d{4}-\d{2}-\d{2}\*\n+/, '')
-    .trim()
+  const headed = entry.trim().replace(/^###\s+.*\n+/, '')
+  const day = /^\*(\d{4})-(\d{2})-(\d{2})\*\n+/.exec(headed)
+  const createdAt = day ? Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]), 12) : NaN
+  return { markdown: headed.slice(day?.[0].length ?? 0).trim(), ...(isTime(createdAt) && { createdAt }) }
 }
 
 /** True for a file Nib's own export wrote, which holds many documents. */
@@ -56,8 +61,8 @@ export function parseImport(markdown: string, fallbackKind: Kind): Incoming[] {
   for (let i = 1; i < sections.length; i += 2) {
     const kind: Kind = sections[i] === 'Pages' ? 'page' : 'note'
     for (const entry of sections[i + 1].split(ENTRY_RULE)) {
-      const body = stripEntryHeader(entry)
-      if (body) incoming.push({ kind, markdown: body })
+      const read = readEntry(entry)
+      if (read.markdown) incoming.push({ kind, ...read })
     }
   }
   // An export whose section headings were edited away unpacks to nothing.
@@ -150,6 +155,21 @@ function reshapeForSchema(html: string): string {
       parsed.createTextNode(`![${image.getAttribute('alt') ?? ''}](${src})`),
     )
   }
+
+  // The schema has no rule: a scene break written as one (`***`, `* * *`, `---`, an `<hr>`) is Nib's own, a line of three stars (lib/manuscript SCENE_BREAK).
+  // One before all the words or after them all breaks nothing, and goes, so a note doesn't open with one, its title `***`.
+  const walker = parsed.createTreeWalker(parsed.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+  const marks: Node[] = []
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeName === 'HR' || node.nodeName === 'IMG' || (node.nodeType === Node.TEXT_NODE && node.textContent!.trim())) marks.push(node)
+  }
+  const first = marks.findIndex((node) => node.nodeName !== 'HR')
+  const last = marks.findLastIndex((node) => node.nodeName !== 'HR')
+  for (const [i, rule] of marks.entries()) {
+    if (!(rule instanceof Element) || rule.nodeName !== 'HR') continue
+    if (first < 0 || i < first || i > last) rule.remove()
+    else rule.replaceWith(Object.assign(parsed.createElement('p'), { textContent: '***' }))
+  }
   return parsed.body.innerHTML
 }
 
@@ -202,10 +222,14 @@ marked.use({
   ],
 })
 
-/** Markdown as HTML, read the same way wherever Markdown comes in. */
-export function markdownToHtml(markdown: string): string {
+/**
+ * Markdown as HTML, read the same way wherever Markdown comes in. With
+ * `breaks`, a line's end is a line break, as Obsidian, Joplin and Simplenote
+ * show one, rather than a space.
+ */
+export function markdownToHtml(markdown: string, breaks = false): string {
   dollars = markdown.includes('$')
-  return marked.parse(tame(markdown), { async: false, gfm: true }) as string
+  return marked.parse(tame(markdown), { async: false, gfm: true, breaks }) as string
 }
 
 /** More `*`, `_`, `~` and `[` than any paragraph of writing has. */

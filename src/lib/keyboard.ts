@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { registerPlugin } from '@capacitor/core'
 import type { Look } from './look'
+import { pageScale, SCALED } from './textSize'
 import type { Theme } from './theme'
 
 /**
@@ -25,7 +26,8 @@ export const nibWindow = registerPlugin<{
    * Inkwell asleep on it when it's in its corner, in the Plus colours with Plus;
    * and Customize's Motion, for how much it moves.
    */
-  setCover(options: { shell: string; ink: string; inkwell: boolean; plus: boolean; motion: Look['motion'] }): Promise<void>
+  /** `plus` left out while it isn't known yet: the cover keeps what it had. */
+  setCover(options: { shell: string; ink: string; inkwell: boolean; plus?: boolean; motion: Look['motion'] }): Promise<void>
   /** Puts away the system's Cut, Copy and Paste menu (editor/SelectionToolbar). */
   hideEditMenu(): Promise<void>
   /** "Open Nib at login", on a Mac (Settings): whether macOS opens Nib at login, and asking it to or not to. */
@@ -48,7 +50,9 @@ const listeners = new Set<() => void>()
 
 function update(sliding: boolean) {
   // The web view may end at the keyboard (fitting) or run the whole window.
-  const over = windowHeight ? Math.max(0, Math.round(height - (windowHeight - innerHeight))) : 0
+  // Both come in the window's points; the page counts fewer down the same window when an iPad draws it larger (lib/textSize).
+  const scale = pageScale()
+  const over = windowHeight ? Math.max(0, Math.round(height / scale - (windowHeight / scale - innerHeight))) : 0
   if (over !== state.over) state = { over, sliding }
   listeners.forEach((listener) => listener())
 }
@@ -80,10 +84,12 @@ export function startKeyboard(): () => void {
   const onResize = () => update(false)
   window.addEventListener('nibkeyboard', onKeyboard)
   window.addEventListener('resize', onResize)
+  window.addEventListener(SCALED, onResize)
   document.addEventListener('focusin', decide)
   return () => {
     window.removeEventListener('nibkeyboard', onKeyboard)
     window.removeEventListener('resize', onResize)
+    window.removeEventListener(SCALED, onResize)
     document.removeEventListener('focusin', decide)
   }
 }

@@ -104,7 +104,9 @@ const told = (nos: number[]) => `In today’s pack: ${nos.map((no) => `${BOOK[no
 
 beforeEach(async () => {
   localStorage.clear()
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): these are theirs
   localStorage.setItem('nib-device-asked', '1') // the welcome, already seen
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-daily-asked', 'true') // the daily reminder, already offered (dailyReminder.browser.test)
   await db.items.clear()
   await page.viewport(1280, 800)

@@ -77,7 +77,7 @@ const Lock = () => (
  * one at a time with the coins that buy Plus's days (lib/market STYLE_PRICE),
  * in the app, where there are coins. What shows chosen is what is drawn.
  */
-export function StyleTiles({ plus, market, onPlus }: { plus: boolean; market?: StampMarket; onPlus: () => void }) {
+export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: boolean; market?: StampMarket; /** Stamps are on (lib/features): off, a style kept is still kept, and none is offered for coins. */ buying?: boolean; onPlus: () => void }) {
   const shown = useLook().style
   const kept = market?.styles ?? []
   const [asking, setAsking] = useState<Style | null>(null)
@@ -108,7 +108,7 @@ export function StyleTiles({ plus, market, onPlus }: { plus: boolean; market?: S
                 if (!locked) {
                   setAsking(null)
                   setLook({ style })
-                } else if (market) {
+                } else if (market && buying) {
                   setAsking(style)
                   setAsked((was) => was + 1)
                 } else onPlus()

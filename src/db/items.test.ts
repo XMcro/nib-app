@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type { JSONContent } from '@tiptap/react'
 import { db, type Item } from './db'
 import * as items from './items'
+import { forBackup } from '../lib/documentFields'
 import * as revisions from './revisions'
 import { titleOf } from '../lib/text'
 import * as vault from '../lib/vault'
@@ -771,6 +772,192 @@ describe('the vault', () => {
     await expect(items.reseal(next.sealed, again)).rejects.toBeInstanceOf(items.ChangedSince)
     expect((await items.get(id))!.vault).toEqual(again[0].vault)
     shut()
+  })
+})
+
+// The audit of 12 December (S2): a locked note's shares and blog posts went into every backup in the clear. They're
+// sealed beside its text for files (Item `sealedLinks`), and stay in the clear here, for sync and for stopping a share.
+describe('a locked note’s shares and blog posts', () => {
+  const share = { slug: 'S'.repeat(22), key: 'K'.repeat(43), owner: 'O'.repeat(43), password: 'tide-and-lantern', createdAt: 1, expiresAt: Date.now() + 86_400_000 }
+  const post = { site: 'https://blog.example', id: '42', url: 'https://blog.example/?p=42', edit: 'https://blog.example/wp-admin/post.php?post=42&action=edit', pictures: {} }
+  const opened = async (id: string) => {
+    const item = (await items.get(id))!
+    return item.sealedLinks ? vault.unsealLinks(id, item.sealedLinks) : undefined
+  }
+  const forget = (id: string) =>
+    db.items.where('id').equals(id).modify((item) => {
+      delete item.shares
+      delete item.posted
+    })
+  afterEach(() => vault.closeVault())
+
+  async function sharedAndPosted() {
+    const id = await items.create('note', body('The ferry leaves at 07:40'))
+    await items.setShares(id, [share])
+    await items.setPosted(id, post)
+    return id
+  }
+
+  it('are sealed with its text as it locks, stay in the clear in the library, and the seal goes as it unlocks', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    const locked = (await items.get(id))!
+    expect(locked.sealedLinks?.salt).toBe(locked.vault!.salt)
+    expect(JSON.stringify(locked.sealedLinks)).not.toContain(share.owner)
+    expect(await opened(id)).toEqual({ shares: [share], posted: [post] })
+    // What sync sends, and what stopping the share reads (share/index revokeShare), as ever.
+    expect(locked).toMatchObject({ shares: [share], posted: [post] })
+
+    await items.unlock(id, body('The ferry leaves at 07:40'))
+    const open = (await items.get(id))!
+    expect(open).not.toHaveProperty('sealedLinks')
+    expect(open).toMatchObject({ shares: [share], posted: [post] })
+  })
+
+  it('are sealed again as they change with the vault open, and only if they did', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    // Its share stopped (share/useSharing stopLocked), and it sent to the blog again (fileActions sendToBlog).
+    await items.setShares(id, [])
+    await items.setPosted(id, { ...post, id: '43' })
+    expect(await opened(id)).toEqual({ shares: [], posted: [{ ...post, id: '43' }] })
+    // Each time the vault opens (`sealCopies`), not again: sync would send it, and the app's copy write it, for nothing.
+    // Its share as the share dialog stores it, in another order than a seal's is read back in.
+    await items.setShares(id, [{ expiresAt: share.expiresAt, createdAt: 1, password: share.password, owner: share.owner, key: share.key, slug: share.slug }])
+    const rev = (await items.get(id))!.rev
+    await items.sealCopies()
+    expect((await items.get(id))!.rev).toBe(rev)
+  })
+
+  // Found by the check of this fix: a seal left as it was while the shares changed went into every backup in their
+  // place, and a restore brought a stopped share back, or lost one made since. A seal is only ever of what's here.
+  it('changed with the vault shut, when they can’t be sealed again, lose their seal: a backup holds them as they are', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    vault.closeVault()
+    // Stop sharing, from the trash or the share dialog, once the vault has shut behind the note.
+    await items.setShares(id, [])
+    const stopped = (await items.get(id))!
+    expect(stopped).not.toHaveProperty('sealedLinks')
+    expect(forBackup(stopped)).toMatchObject({ shares: [], posted: [post] })
+    // Sealed again, as they are now, the next time the vault opens.
+    await vault.openVault('harbour lights', [{ id, vault: stopped.vault! }])
+    await items.sealCopies()
+    expect(await opened(id)).toEqual({ shares: [], posted: [post] })
+    vault.closeVault()
+    await items.setPosted(id, { ...post, id: '43' })
+    expect(await items.get(id)).not.toHaveProperty('sealedLinks')
+  })
+
+  it('missing in the clear, as after a restore, come back from their seal when the vault opens, or as it unlocks', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    const { vault: sealed } = (await items.get(id))!
+    vault.closeVault()
+    await forget(id)
+    await items.sealCopies()
+    expect(await items.get(id)).not.toHaveProperty('shares')
+    await vault.openVault('harbour lights', [{ id, vault: sealed! }])
+    // As opening the vault does (useOpenDocument answerVault).
+    await items.sealCopies()
+    expect(await items.get(id)).toMatchObject({ shares: [share], posted: [post] })
+
+    await forget(id)
+    await items.unlock(id, body('The ferry leaves at 07:40'))
+    const open = (await items.get(id))!
+    expect(open).toMatchObject({ shares: [share], posted: [post] })
+    expect(open).not.toHaveProperty('sealedLinks')
+  })
+
+  it('locked by a Nib before the seal, are sealed the next time the vault opens here', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    await db.items.where('id').equals(id).modify((item) => void delete item.sealedLinks)
+    await items.sealCopies()
+    expect(await opened(id)).toEqual({ shares: [share], posted: [post] })
+  })
+
+  it('are sealed again under a new passcode with its text, from the library, or from their seal where they’re missing', async () => {
+    const id = await sharedAndPosted()
+    const other = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    await items.lock(other, body('The ferry leaves at 07:40'))
+    await forget(other)
+    const locked = (await items.listAll()).map((item) => ({ id: item.id, vault: item.vault! }))
+    const { sealed, adopt } = await vault.changePasscode('new harbour lights', locked)
+    await items.reseal(sealed, locked)
+    adopt()
+    for (const each of [id, other]) {
+      const item = (await items.get(each))!
+      expect(item.sealedLinks?.salt).toBe(item.vault!.salt)
+      expect(await opened(each)).toEqual({ shares: [share], posted: [post] })
+    }
+    // Only the new passcode opens them.
+    vault.closeVault()
+    await vault.openVault('new harbour lights', [{ id, vault: (await items.get(id))!.vault! }])
+    expect(await opened(other)).toEqual({ shares: [share], posted: [post] })
+  })
+
+  it('are sealed again with Argon2id with its text, a vault from before it opened', async () => {
+    // Sealed by Nib 1.10.02, with PBKDF2, under the passcode "tide" (lib/vault.test); its shares in the clear, as it locked them.
+    const before = {
+      salt: 'gJZGG155czZXOC69NCe8wg',
+      sealed: 'd_au8mQrHpBkfMIoKrlYjwA4RJ_wfi_GJlhi05S86_hte5NawbLCck0Ep0ffa1R0RnuEg0pUEstCsK-lIT-_4YoIo33uk5IUP6EZCSa7DeECp39i-CxJ1sQs-C2K1HGSghVIyJ-QVso0KQG1frQnKk0bDPZ3wrkxdCPEdlrqTUhQtFR3',
+    }
+    await db.items.add({ id: 'doc-1', kind: 'note', body: vault.LOCKED_BODY, version: 1, rev: 1, createdAt: 1, updatedAt: 2, vault: before, shares: [share] })
+    const locked = [{ id: 'doc-1', vault: before }]
+    expect((await vault.openVault('tide', locked)).old).toBe(true)
+    const moved = (await vault.toArgon2id('tide', locked))!
+    await items.reseal(moved.sealed, locked, { moved: false })
+    moved.adopt()
+    const item = (await items.get('doc-1'))!
+    expect(item.vault!.salt).not.toBe(before.salt)
+    expect(item.sealedLinks?.salt).toBe(item.vault!.salt)
+    expect(await opened('doc-1')).toEqual({ shares: [share] })
+  })
+
+  it('sealed under a passcode the vault isn’t open to, and not in the library, are left as they are by a change, and said', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('an older passcode', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    const stranded = (await items.get(id))!.sealedLinks
+    vault.closeVault()
+    await vault.openVault('harbour lights', [])
+    // Its text under this passcode, as a change made on a Nib before the seal leaves it, and its shares not here.
+    await db.items.where('id').equals(id).modify((item) => {
+      item.vault = undefined
+    })
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    await db.items.where('id').equals(id).modify((item) => {
+      item.sealedLinks = stranded
+      delete item.shares
+      delete item.posted
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => warn.mockRestore())
+    const locked = [{ id, vault: (await items.get(id))!.vault! }]
+    const { sealed, adopt } = await vault.changePasscode('new harbour lights', locked)
+    await items.reseal(sealed, locked)
+    adopt()
+    expect((await items.get(id))!.sealedLinks).toEqual(stranded)
+    expect(warn).toHaveBeenCalled()
+  })
+
+  // Deleting it for good stops its shares (share/index stopSharing, from the Trash), from what the library holds: with
+  // the vault shut, as before, they're still there to stop.
+  it('are still in the library to stop with the vault shut, for a note deleted for good', async () => {
+    const id = await sharedAndPosted()
+    await vault.openVault('harbour lights', [])
+    await items.lock(id, body('The ferry leaves at 07:40'))
+    vault.closeVault()
+    await items.remove(id)
+    expect((await items.listTrash()).find((item) => item.id === id)?.shares).toEqual([share])
   })
 })
 

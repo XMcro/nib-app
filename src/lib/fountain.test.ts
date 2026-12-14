@@ -249,6 +249,11 @@ describe('pageCount', () => {
     expect(pageCount(lines(27, 'action', 'x'.repeat(70)))).toBe(1)
   })
 
+  it('counts every page of one very long paragraph', () => {
+    // 120 lines at 60: two full pages and ten lines on a third.
+    expect(pageCount(lines(1, 'action', 'x'.repeat(120 * 60)))).toBe(3)
+  })
+
   it('starts a new page at a page break, and doesn’t count what isn’t printed', () => {
     expect(pageCount([...lines(3, 'action'), { element: 'pageBreak', text: '' }, ...lines(3, 'action')])).toBe(2)
     expect(pageCount([...lines(1, 'action'), ...lines(200, 'note'), ...lines(200, 'section')])).toBe(1)

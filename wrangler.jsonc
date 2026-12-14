@@ -51,7 +51,15 @@
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "nib-files", "jurisdiction": "eu" }],
   // Requests for a code's coins, from one network (by a keyed hash of it), a
   // minute: none stands in front of the one object that holds every code otherwise.
-  "ratelimits": [{ "name": "COINS_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } }],
+  // And a member's requests of a writing group, a minute, by a hash of the group and the member (worker/index
+  // GroupObject `limited`), counted once they're signed. The app asks at most about 20 a minute from a device: the
+  // open group page every 5 seconds (12), a sprint's count every 20 (3), comments and the week every 5 minutes, and
+  // an open piece twice more for each comment left. Three devices of one writer, with a backlog of comments to
+  // fetch, come to about 85. Past it, a 429 in words the app shows for something done; the page just looks again in 5 seconds.
+  "ratelimits": [
+    { "name": "COINS_LIMIT", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "GROUP_LIMIT", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+  ],
   // Once a day, in the small hours (UTC): the file store looked through for files nothing accounts for
   // (worker/filecheck). What it deletes is written down (worker/sweeps; npm run sweeps).
   "triggers": { "crons": ["17 3 * * *"] },

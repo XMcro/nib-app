@@ -30,4 +30,18 @@ describe('Lock Nib’s cover', () => {
     act(() => setLook({ motion: 'none' }))
     expect(setCover).toHaveBeenLastCalledWith(expect.objectContaining({ motion: 'none' }))
   })
+
+  it('isn’t told there’s no Plus while the App Store hasn’t said yet, so a launch keeps Inkwell blue from the last', async () => {
+    localStorage.clear()
+    setCover.mockClear()
+    const { useTheme } = await import('./useTheme')
+    const { setBuddy } = await import('./buddy')
+    act(() => setBuddy(true))
+    const { rerender } = renderHook((plus: { active: boolean; known: boolean }) => useTheme(plus), { initialProps: { active: false, known: false } })
+    expect(setCover).toHaveBeenCalled()
+    for (const [options] of setCover.mock.calls) expect(options.plus).toBeUndefined()
+
+    rerender({ active: true, known: true })
+    expect(setCover).toHaveBeenLastCalledWith(expect.objectContaining({ inkwell: true, plus: true }))
+  })
 })

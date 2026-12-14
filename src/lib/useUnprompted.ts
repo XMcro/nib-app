@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { Sync } from '../sync'
 import { saying } from './cheers'
 import { keepInCloud } from './cloud'
+import { useDailyCards } from './dailyCards'
 import { dailyAsked } from './dailyReminder'
 import { askDue, rememberOffered } from './feedback'
 import { rememberCardOffered } from './yearCard'
@@ -56,6 +57,8 @@ export function useUnprompted({
   const [offeringDaily, setOfferingDaily] = useState(false)
   // Its turn, held for a pause: it would have been the third in a row.
   const [dailyDue, setDailyDue] = useState(false)
+  // Off in Settings (lib/dailyCards), the day's coins and pack wait to be asked for, and hold back nothing after them.
+  const cards = useDailyCards()
 
   // Today's pack may have been opened, and today's coins collected, on another
   // device (lib/collection), signed in to the same Apple Account (lib/cloud) or
@@ -119,7 +122,7 @@ export function useUnprompted({
   // library's here and nothing else is being asked; the coins once the App
   // Store has said whether Plus is on, for Plus's two and a half times. Put
   // off, the pack waits beside the way back to the library. And only at a
-  // pause (lib/quiet).
+  // pause (lib/quiet). Turned off in Settings, both wait there, to be asked for.
   // First steps' card next, when the last of them has been done. A writer with
   // a library from before first steps never saw the welcome that begins them:
   // theirs is given, once, its card at a pause after the day's coins, and its
@@ -136,11 +139,11 @@ export function useUnprompted({
     // Seen only now: come back to while something held all this, it was taken as seen then, and the keyboard never put away.
     const back = fronts !== frontsSeen.current
     frontsSeen.current = fronts
-    const next = coinsDue
+    const next = coinsDue && cards
       ? plusKnown && coinsOffered.current !== today
         ? 'coins'
         : null
-      : packWaiting && packOffered.current !== today
+      : packWaiting && cards && packOffered.current !== today
         ? 'pack'
         : dailyDue
           ? 'daily'
@@ -191,11 +194,30 @@ export function useUnprompted({
       live = false
       clearInterval(timer)
     }
-  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment])
+  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment, cards])
 
   return {
     coinsOpen,
-    closeCoins: () => setCoinsOpen(false),
+    /**
+     * `putOff`: closed once collected by a tap outside it or Escape, "not now" for the pack after it too: it waits
+     * beside the way back, as Later leaves it, offered again when that would be (the audit of 12 December).
+     */
+    closeCoins: (putOff?: boolean) => {
+      // The pack of the day the card came up for: left up over midnight, not the new day's.
+      if (putOff) packOffered.current = coinsOffered.current
+      setCoinsOpen(false)
+    },
+    /**
+     * With them off in Settings, today's coins, to be asked for beside the way back to the library: once the App Store
+     * has said whether Plus is on, for its two and a half times, and sync and iCloud have looked, for the days before.
+     */
+    coinsWaiting: !cards && coinsDue && plusKnown && syncLooked && !coinsOpen,
+    /** The App Store has said whether Plus is on, and sync and iCloud have looked: the day's coins and pack are as they'll be. */
+    settled: plusKnown && syncLooked,
+    openCoins: () => {
+      coinsOffered.current = today
+      setCoinsOpen(true)
+    },
     packOpen,
     /** Asked for, from the button beside the way back to the library: not offered again today. */
     openPack: () => {

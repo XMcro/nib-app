@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { touchApp } from '../lib/platform'
 import { momentOf } from '../lib/time'
 import { CONSENT, formatElapsed, ON_DEVICE, type Kept, type Recording, type Transcribing } from '../lib/voiceNotes'
 import { Sheet } from './Sheet'
@@ -28,13 +29,24 @@ export function VoiceConsent({ onGo, onClose }: { onGo: () => void; onClose: () 
  * middle of the bottom edge as the reading bar is, in the library and the
  * writing alike, so the writing can go on meanwhile. On a phone, above
  * Inkwell's corner and the library's round New note button, which it's as
- * wide as to reach.
+ * wide as to reach. Over the library (components/Library, z-30) and Inkwell
+ * (z-35), and under every sheet (z-50): under the library, a note started
+ * there recorded with no sign of it and no Stop (found 12 December 2026).
+ * With the library showing (`library`), above the library's foot, however
+ * tall (Library's --nib-foot): what the foot says, and what's done there
+ * with the notes selected; and on a phone above the round New, which rises
+ * with the foot.
  */
-export function RecordingBar({ recording, limit = null, onPause, onResume, onStop }: { recording: Recording; limit?: number | null; onPause: () => void; onResume: () => void; onStop: () => void }) {
+export function RecordingBar({ recording, limit = null, library = false, onPause, onResume, onStop }: { recording: Recording; limit?: number | null; library?: boolean; onPause: () => void; onResume: () => void; onStop: () => void }) {
   const { elapsed, level, paused, interrupted, full } = recording
   const why = full ? 'Paused: there’s no room on this device for more. What’s recorded so far is kept.' : interrupted ? 'Paused: another app is using the microphone.' : ''
+  const writing = useWriting()
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-1 phone:bottom-[calc(6.75rem+env(safe-area-inset-bottom))]">
+    // While words are written, the keyboard and its bar lie over the foot of the screen: above them, as the count of words chosen goes (EditorStatus).
+    <div
+      style={writing ? { bottom: 'calc(var(--nib-above-bar, 0px) + 0.5rem)' } : undefined}
+      className={`pointer-events-none fixed inset-x-0 z-40 flex flex-col items-center gap-1 ${place(library)}`}
+    >
       {/* Said once, as it pauses for a call, another app or a full device, not each second. */}
       <p role="status" className={`nib-float rounded-md bg-paper px-2 py-0.5 text-[12px] text-muted ${why ? '' : 'sr-only'}`}>
         {why}
@@ -59,6 +71,32 @@ export function RecordingBar({ recording, limit = null, onPause, onResume, onSto
   )
 }
 
+/**
+ * Over the middle of the bottom edge, and on a phone above Inkwell's corner. Over the library, above its foot, and on a
+ * phone above the round New: New's place (Library, `nib-new`), its 3.5rem and a little air.
+ */
+const place = (library: boolean) =>
+  library
+    ? 'bottom-[calc(var(--nib-foot,2.75rem)+0.75rem+env(safe-area-inset-bottom))] phone:bottom-[calc(max(3.5rem,var(--nib-foot,0px)+15px)+3.75rem+env(safe-area-inset-bottom))]'
+    : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] phone:bottom-[calc(6.75rem+env(safe-area-inset-bottom))]'
+
+/** Whether the writing has the focus, on an iPhone or iPad: the keyboard is up then. Text only to be read raises none. */
+function useWriting() {
+  const [writing, setWriting] = useState(false)
+  useEffect(() => {
+    if (!touchApp) return
+    const check = () => setWriting(document.activeElement?.matches('.ProseMirror[contenteditable="true"]') ?? false)
+    check()
+    document.addEventListener('focusin', check)
+    document.addEventListener('focusout', check)
+    return () => {
+      document.removeEventListener('focusin', check)
+      document.removeEventListener('focusout', check)
+    }
+  }, [])
+  return writing
+}
+
 function Action({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <button onClick={onClick} className="h-7 min-w-7 cursor-pointer rounded-md px-2 hover:bg-item-hover pointer-coarse:h-11 pointer-coarse:min-w-11">
@@ -67,12 +105,12 @@ function Action({ onClick, children }: { onClick: () => void; children: ReactNod
   )
 }
 
-/** While a recording is turned into text (lib/useVoiceNote): how far, where the bar was, saying so to VoiceOver. */
-export function TranscribingBar({ transcribing }: { transcribing: Transcribing }) {
+/** While a recording is turned into text (lib/useVoiceNote): how far, where the bar was and over the library as it was, saying so to VoiceOver. */
+export function TranscribingBar({ transcribing, library = false }: { transcribing: Transcribing; library?: boolean }) {
   const { done, of, preparing } = transcribing
   const words = preparing ? 'Getting Apple’s speech model for this language…' : of > 1 ? `Turning it into text… ${done} of ${of}` : 'Turning it into text…'
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 flex justify-center phone:bottom-[calc(6.75rem+env(safe-area-inset-bottom))]">
+    <div className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center ${place(library)}`}>
       <p role="status" className="nib-float rounded-lg border border-line bg-paper px-3 py-2 text-[12px] pointer-coarse:text-[15px]">
         {words}
       </p>

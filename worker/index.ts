@@ -10,7 +10,7 @@ import { emptyFiles, type FileStore } from './files'
 import { Group, groupRequests, Invite, inviteRequests, retireGroup, type GroupEffects, type GroupRequests, type InviteRequests } from './group'
 import { handleGroups } from './groups'
 import { apns } from './apns'
-import { fromHere } from './http'
+import { fromHere, sha256 } from './http'
 import { verifySigned, verifyTransaction } from './jws'
 import { Library, libraryRequests, retireLibrary, type LibraryRequests, type Region, type Sql } from './library'
 import { handlePost } from './inbox'
@@ -43,6 +43,8 @@ type Env = {
   FEEDBACK_BARK_CIPHER?: string
   /** Requests for a code's coins from one network, before they reach the one object all codes are in (worker/coins). */
   COINS_LIMIT?: RateLimit
+  /** Each member's requests of a writing group a minute, counted by the group's object once they're signed (worker/group). */
+  GROUP_LIMIT?: RateLimit
   /** The secret that makes, reads and ends codes for coins (worker/coins); a Worker secret, set with wrangler. */
   COINS_ADMIN?: string
   /** The Ed25519 key a code's coins are signed with (worker/coins), base64 of its PKCS#8; a Worker secret. The app holds the public half. */
@@ -230,6 +232,12 @@ export class GroupObject extends DurableObject<Env> {
     push: (devices, what) => {
       if (!this.send || devices.length === 0) return
       this.ctx.waitUntil(this.send(devices, what).then((gone) => this.group.forgetDevices(gone)))
+    },
+    // By a hash of this group's object and the member. Not there (`wrangler dev`), failing, or with no answer in a
+    // second, it stops no one: every request of the group waits on it.
+    limited: async (member) => {
+      const counted = this.env.GROUP_LIMIT?.limit({ key: await sha256(`${this.ctx.id} ${member}`) }).catch(() => null)
+      return (await Promise.race([counted, new Promise<null>((resolve) => setTimeout(resolve, 1000, null))]))?.success === false
     },
   }
   private send = this.env.APNS_KEY && this.env.APNS_KEY_ID && this.env.APNS_TEAM_ID ? apns({ key: this.env.APNS_KEY, keyId: this.env.APNS_KEY_ID, teamId: this.env.APNS_TEAM_ID }) : null

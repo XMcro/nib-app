@@ -74,8 +74,12 @@ describe('writing a CSV', () => {
     expect(toCsv([['a,b', 'say "hi"', 'one\ntwo', 'plain']])).toBe('\uFEFF"a,b","say ""hi""","one\ntwo",plain\r\n')
   })
 
-  it.each(['=SUM(A1:A2)', '@cmd', '+cmd|x', '-cmd|x', '\tx'])('makes text of %j, which a spreadsheet would run', (cell) => {
+  it.each(['=SUM(A1:A2)', '@cmd', '+cmd|x', '-cmd|x'])('makes text of %j, which a spreadsheet would run', (cell) => {
     expect(toCsv([[cell]])).toBe(`\uFEFF'${cell}\r\n`)
+  })
+
+  it('makes text of a tab first, which a spreadsheet would run, in quotes as every tab is', () => {
+    expect(toCsv([['\tx']])).toBe(`\uFEFF"'\tx"\r\n`)
   })
 
   it.each(['-5', '+1.5', '-3,000.25', '+1 555 1234', '-12%', 'a=b', ''])('leaves %j as it is', (cell) => {
@@ -112,6 +116,14 @@ describe('writing a CSV', () => {
   ])('makes text of a formula after %s, however the file is split', (_, cell) => {
     const file = toCsv([['Item', cell, 'x'], [cell, 'y']]).slice(1)
     for (const delimiter of [',', ';', '\t']) expect(cellsSplitBy(file, delimiter).filter(runs)).toEqual([])
+  })
+
+  it.each([
+    ['a semicolon', 'Time; place'],
+    ['a tab', 'Time\tplace'],
+  ])('comes back the same table with %s in its first row, which a reader might take to split it', (_, header) => {
+    const rows = [[header, 'Notes'], ['1', '2']]
+    expect(parseCsv(toCsv(rows).slice(1))).toEqual(rows)
   })
 
   it('comes back as it went, formulas and all', () => {

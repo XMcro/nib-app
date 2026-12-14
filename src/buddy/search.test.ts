@@ -114,6 +114,12 @@ describe('asking', () => {
     expect(first('how do I use a semic')).toBe('punct-semicolon')
   })
 
+  it('takes only the word being typed as a beginning, not one before a small word', () => {
+    const asked = ask(knowledge, 'is there a synonim for')
+    expect(asked.map(({ id }) => id)).toEqual(ask(knowledge, 'is there a synonim for?').map(({ id }) => id))
+    expect(asked.filter(({ q }) => /format/i.test(q))).toEqual([])
+  })
+
   it('finds nothing for what it doesn’t know, nor for words that say nothing', () => {
     expect(ask(knowledge, 'banana smoothie recipe')).toEqual([])
     expect(ask(knowledge, 'how do I')).toEqual([])

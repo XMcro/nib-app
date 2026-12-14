@@ -56,6 +56,8 @@ const FEATURES = [
 export { FEATURES }
 
 const PERIOD = { month: 'Monthly', year: 'Yearly' } as const
+/** Nib's page in the App Store, as sharing Nib and the shared-draft reader link it (components/TellUs, reader/page). */
+const APP_STORE = 'https://apps.apple.com/app/nib-private-notes/id6815422995'
 
 /**
  * Settings → Nib Plus: the plan in a tile of Plus's own (index.css
@@ -66,10 +68,13 @@ const PERIOD = { month: 'Monthly', year: 'Yearly' } as const
  */
 export function Billing({
   entitlement,
+  pointsUntil = null,
   onEntitlement,
   onOpenSync,
 }: {
   entitlement: Entitlement
+  /** When days of Plus's features end, from coins, feedback or sharing Nib (lib/plus `Entitled`), while they run without the subscription. */
+  pointsUntil?: number | null
   onEntitlement: (entitlement: Entitlement) => void
   /** Not used: Settings' bar is the way back. */
   onBack?: () => void
@@ -161,8 +166,23 @@ export function Billing({
               <div aria-hidden="true" className="text-[21px] leading-tight font-semibold tracking-[-0.02em]">
                 {entitlement.active && nativeApp ? 'Nib Plus is on' : 'Nib Plus'}
               </div>
+              {/* As its tile says, with what the days don't open: sync and shared drafts' extras go by the subscription (the audit of 2026-12-12, U14). */}
+              {pointsUntil !== null && !entitlement.active && (
+                <p className="mt-0.5 text-[12.5px] leading-[1.45] text-white">
+                  Nib Plus is open until {new Date(pointsUntil).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}: everything but sync, and readers’ notes, passwords and longer links on shared drafts. Those come with a plan.
+                </p>
+              )}
               <p className="mt-0.5 text-[12.5px] leading-[1.45] text-[#a9abbb]">
                 {said}
+                {/* In a browser, the way there: it was a dead end (the audit of 2026-12-12). */}
+                {!nativeApp && (
+                  <>
+                    {' '}
+                    <a href={APP_STORE} target="_blank" rel="noreferrer" className="nib-tap text-white underline underline-offset-2">
+                      Nib on the App Store
+                    </a>
+                  </>
+                )}
                 {products === 'unreachable' && nativeApp && !entitlement.active && (
                   <>
                     {' '}
@@ -275,7 +295,20 @@ export function Billing({
       </div>
 
       {group && (
-        <div ref={panelRef} role="region" aria-label={group.name} tabIndex={-1} className="absolute z-10 flex origin-top-left flex-col bg-paper outline-none" style={place ?? { inset: 0 }}>
+        <div
+          ref={panelRef}
+          role="region"
+          aria-label={group.name}
+          tabIndex={-1}
+          // Back to the tiles, not out of Settings (the audit of 2026-12-12).
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            event.stopPropagation()
+            shut()
+          }}
+          className="absolute z-10 flex origin-top-left flex-col bg-paper outline-none"
+          style={place ?? { inset: 0 }}
+        >
           <div className="flex items-center gap-2 border-b border-line px-4 py-3">
             <button ref={back} aria-label="Back" onClick={shut} className="nib-tap grid size-8 cursor-pointer place-items-center rounded-full bg-item-hover text-[18px] leading-none">
               ‹

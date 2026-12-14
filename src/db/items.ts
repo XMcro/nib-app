@@ -10,7 +10,8 @@ import { forgetPlace } from '../lib/places'
 import { oneLine } from '../lib/text'
 import { localDay } from '../lib/time'
 import * as vault from '../lib/vault'
-import type { Posted } from '../lib/posted'
+import { asPosted, type Posted } from '../lib/posted'
+import { asShares } from '../share/crypto'
 
 /**
  * The only module that touches the database. If records ever carry ciphertext,
@@ -387,11 +388,14 @@ export async function setExpiry(id: string, day: string | null): Promise<void> {
   })
 }
 
-/** The document's shared drafts. Like a goal: `rev` moves, `version` and `updatedAt` don't. */
+/** The document's shared drafts. Like a goal: `rev` moves, `version` and `updatedAt` don't. Locked, sealed again for its backups (`sealLinksOf`). */
 export async function setShares(id: string, shares: ShareRef[]): Promise<void> {
   await touch(id, (item) => {
     item.shares = shares
+    // No seal of what they were (`relink`).
+    delete item.sealedLinks
   })
+  await relink(id)
 }
 
 /** Into a folder, or out of one with null. Like a goal: `rev` moves, `version` and `updatedAt` don't. */
@@ -426,11 +430,13 @@ export async function setSummary(id: string, summary: string | null): Promise<vo
   })
 }
 
-/** Where the document went on the blog at `posted.site` (lib/posted), in place of what was kept for that blog. Like a goal: `rev` moves, `version` and `updatedAt` don't. */
+/** Where the document went on the blog at `posted.site` (lib/posted), in place of what was kept for that blog. Like a goal: `rev` moves, `version` and `updatedAt` don't. Locked, sealed again as `setShares` is. */
 export async function setPosted(id: string, posted: Posted): Promise<void> {
   await touch(id, (item) => {
     item.posted = [...(item.posted ?? []).filter((one) => one.site !== posted.site), posted]
+    delete item.sealedLinks
   })
+  await relink(id)
 }
 
 /** A chapter's status on the corkboard: a draft is none, as `null`. Like a goal: `rev` moves, `version` and `updatedAt` don't. */
@@ -532,12 +538,20 @@ export async function lock(id: string, body: JSONContent, expectedVersion?: numb
   let latest = 0
   await db.items.each((item) => (latest = Math.max(latest, item.vault?.nth ?? 0)))
   const sealed = await vault.seal(id, body, vault.sealingSalt(latest))
+  // And its shares and blog posts, for its backups to hold in their place (Item `sealedLinks`).
+  const read = await db.items.get(id)
+  const links = read ? linksOf(read) : null
+  const sealedLinks = links ? await vault.sealLinks(id, links, sealed.salt) : undefined
   const files = filesIn(body).map((file) => file.id)
   await db.transaction('rw', [db.items, db.revisions], async () => {
     await unchanged(id, expectedVersion)
+    const now = await db.items.get(id)
+    if (now && !sameLinks(linksOf(now), links)) throw new ChangedSince()
     const touched = await touch(id, (item) => {
       item.vault = sealed
       item.body = vault.LOCKED_BODY
+      if (sealedLinks) item.sealedLinks = sealedLinks
+      else delete item.sealedLinks
       // The vault seals only the text: words about it left beside it would be read without the passcode.
       if (typeof item.summary === 'string') item.summary = null
       item.updatedAt = Date.now()
@@ -553,13 +567,18 @@ export async function lock(id: string, body: JSONContent, expectedVersion?: numb
   await letGo(files)
 }
 
-/** Out of the vault: `body`, already opened at `expectedVersion`, stored in the clear again. */
+/** Out of the vault: `body`, already opened at `expectedVersion`, stored in the clear again, with its shares and blog posts, the seal of them gone. */
 export async function unlock(id: string, body: JSONContent, expectedVersion?: number): Promise<void> {
+  // Not here in the clear, as after a restore: from their seal, which goes with the lock.
+  const read = await db.items.get(id)
+  const back = read && !linksOf(read) ? await openLinks(read) : null
   const touched = await db.transaction('rw', db.items, async () => {
     await unchanged(id, expectedVersion)
     return touch(id, (item) => {
       item.vault = null
       item.body = body
+      if (back && !linksOf(item)) Object.assign(item, back)
+      delete item.sealedLinks
       item.updatedAt = Date.now()
       item.version += 1
     })
@@ -572,6 +591,74 @@ async function unchanged(id: string, expectedVersion: number | undefined) {
   if (expectedVersion === undefined) return
   const item = await db.items.get(id)
   if (item && item.version !== expectedVersion) throw new ChangedSince()
+}
+
+type Links = Pick<Item, 'shares' | 'posted'>
+
+/** A document's shares and blog posts, those it has; null for neither. */
+function linksOf(item: Item): Links | null {
+  if (item.shares === undefined && item.posted === undefined) return null
+  return { ...(item.shares !== undefined && { shares: item.shares }), ...(item.posted !== undefined && { posted: item.posted }) }
+}
+
+const sameLinks = (a: Links | null, b: Links | null) => JSON.stringify(a) === JSON.stringify(b)
+
+/** Shares and blog posts checked as any from outside are, each in the order of its check: as a seal of them opens (`openLinks`). */
+function checked(raw: Record<string, unknown>): Links {
+  const shares = asShares(raw.shares)
+  const posted = asPosted(raw.posted)
+  return { ...(shares !== undefined && { shares }), ...(posted !== undefined && { posted }) }
+}
+
+/** A locked document's shares and blog posts, from their seal (Item `sealedLinks`); null if the vault isn't open to it. */
+async function openLinks(item: Item): Promise<Links | null> {
+  const raw = item.sealedLinks && ((await vault.unsealLinks(item.id, item.sealedLinks)) as Record<string, unknown> | null)
+  return raw && typeof raw === 'object' ? checked(raw) : null
+}
+
+/**
+ * A locked document's shares and blog posts against their seal (Item `sealedLinks`), the vault open to its text:
+ * missing here, as after a restore, they're opened from it; here, they're sealed again if it isn't of them, or isn't
+ * under its text's passcode. Each written only if the document is as it was read, `rev` moving, as for its shares.
+ */
+async function sealLinksOf(item: Item): Promise<void> {
+  const salt = item.vault?.salt
+  if (!salt || !vault.openTo(salt)) return
+  const links = linksOf(item)
+  const had = item.sealedLinks?.salt === salt ? await openLinks(item) : null
+  if (!links) {
+    if (!had) return
+    await db.items.where('id').equals(item.id).modify((now) => {
+      if (now.vault?.salt !== salt || linksOf(now)) return
+      Object.assign(now, had)
+      now.rev = nextRev(now)
+    })
+    return
+  }
+  if (had && sameLinks(had, checked(links))) return
+  const sealedLinks = await vault.sealLinks(item.id, links, salt)
+  await db.items.where('id').equals(item.id).modify((now) => {
+    if (now.vault?.salt !== salt || !sameLinks(linksOf(now), links)) return
+    now.sealedLinks = sealedLinks
+    now.rev = nextRev(now)
+  })
+}
+
+/**
+ * `sealLinksOf` for one document, its shares or blog posts just changed, and their seal gone with the change: a seal
+ * is only ever of what's here. With the vault shut it can't be made again till it opens, and a backup holds them in
+ * the clear till then, as backups always did. Left as it was, the seal went into backups in their place, and a
+ * restore brought back a share since stopped (the check of 12 December's fix).
+ */
+async function relink(id: string): Promise<void> {
+  const item = await db.items.get(id)
+  if (item?.vault) await sealLinksOf(item)
+}
+
+/** `sealLinksOf` for every locked document the vault is open to: after a restore (lib/backup `putBack`). Opening the vault does it with `sealCopies`. */
+export async function sealLinks(): Promise<void> {
+  if (!vault.vaultOpen()) return
+  for (const item of await db.items.filter((item) => Boolean(item.vault)).toArray()) await sealLinksOf(item)
 }
 
 /** `item` with its text, opened from the vault if it is locked; null while the vault is shut to it. */
@@ -593,6 +680,18 @@ export async function opened(item: Item): Promise<Item | null> {
  * nothing the writer did, it leaves their documents' order in the lists.
  */
 export async function reseal(sealed: Map<string, Vault>, from?: { id: string; vault: Vault }[], { moved = true } = {}): Promise<void> {
+  // Each one's shares and blog posts with it (Item `sealedLinks`), under the new passcode, before it's taken up: from
+  // those here, or from their seal where they aren't. A seal neither opens, with none here, is left as it is, and said:
+  // under a passcode the vault wasn't opened with, it opened with none given before the change either.
+  const links = new Map<string, { of: string; sealed: Vault }>()
+  for (const [id, next] of sealed) {
+    const item = await db.items.get(id)
+    if (!item) continue
+    const here = linksOf(item)
+    const of = here ?? (await openLinks(item))
+    if (of) links.set(id, { of: JSON.stringify(here), sealed: await vault.sealLinks(id, of, next.salt) })
+    else if (item.sealedLinks) console.warn('Nib: a locked note’s shares are sealed under a passcode the vault isn’t open to, and stay so')
+  }
   await db.transaction('rw', db.items, async () => {
     if (from) {
       const read = new Map(from.map((item) => [item.id, item.vault.sealed]))
@@ -603,6 +702,9 @@ export async function reseal(sealed: Map<string, Vault>, from?: { id: string; va
       await touch(id, (item) => {
         item.vault = next
         if (moved) item.updatedAt = Date.now()
+        // Changed since they were read: sealed again from the library the next time the vault opens (`sealCopies`), and left out of backups till then (lib/documentFields `forBackup`).
+        const made = links.get(id)
+        if (made && JSON.stringify(linksOf(item)) === made.of) item.sealedLinks = made.sealed
       })
     }
   })
@@ -692,10 +794,14 @@ export async function boxCopies(): Promise<boolean> {
 export async function sealCopies(): Promise<void> {
   let latest = 0
   const copies: Item[] = []
+  // And, from the same read, every locked document's shares and blog posts against their seal (`sealLinksOf`).
+  const locked: Item[] = []
   await db.items.each((item) => {
     latest = Math.max(latest, item.vault?.nth ?? 0)
     if (item.unsealed !== undefined) copies.push(item)
+    else if (item.vault) locked.push(item)
   })
+  for (const item of locked) await sealLinksOf(item)
   let salt: string
   try {
     salt = vault.sealingSalt(latest)

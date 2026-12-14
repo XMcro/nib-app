@@ -143,22 +143,47 @@ export const Screenplay = Extension.create({
           const { $from } = state.selection
           if (index < 0 || $from.parent.type.name !== 'paragraph' || $from.depth !== 1) return false
           if (!dispatch) return true
-          const old = $from.parent.textContent
-          const { text, caret, before, after } = asElement(words(state), index, element)
           const start = $from.start(1)
-          if ($from.parent.content.size !== old.length) tr.replaceWith(start, $from.end(1), text ? state.schema.text(text) : [])
-          else {
-            // Only what differs, so bold or italic elsewhere in the line stays.
-            let same = 0
-            while (same < old.length && same < text.length && old[same] === text[same]) same++
-            let tail = 0
-            while (tail < old.length - same && tail < text.length - same && old[old.length - 1 - tail] === text[text.length - 1 - tail]) tail++
-            tr.insertText(text.slice(same, text.length - tail), start + same, start + old.length - tail)
+          // The line's own words, and where each of their characters is. Anything else in it, a footnote, a formula, a
+          // link, a picture, has a place among them and is kept as it is.
+          let old = ''
+          const at: number[] = []
+          $from.parent.forEach((child, offset) => {
+            if (!child.isText) return
+            old += child.text
+            for (let i = 0; i < child.text!.length; i++) at.push(start + offset + i)
+          })
+          const lines = words(state)
+          lines[index] = old
+          const { text, caret, before, after } = asElement(lines, index, element)
+          // Only what differs, so bold or italic in the line stays; and what's kept in it, after what differs if among it.
+          const alike = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+          let same = 0
+          while (same < old.length && same < text.length && alike(old[same], text[same])) same++
+          let tail = 0
+          while (tail < old.length - same && tail < text.length - same && alike(old[old.length - 1 - tail], text[text.length - 1 - tail])) tail++
+          // A letter only put in capitals, or out of them, is changed where it is: one for one, so nothing moves.
+          for (let i = 0; i < old.length; i++) {
+            const j = i < same ? i : i >= old.length - tail ? i + text.length - old.length : -1
+            if (j >= 0 && old[i] !== text[j]) tr.insertText(text[j], at[i], at[i] + 1)
           }
+          let end = old.length - tail
+          for (let i = end - 1; i > same; i--)
+            if (at[i] !== at[i - 1] + 1) {
+              tr.delete(at[i], at[end - 1] + 1)
+              end = i
+            }
+          const from = same < old.length ? at[same] : same > 0 ? at[same - 1] + 1 : start
+          tr.insertText(text.slice(same, text.length - tail), from, same < end ? at[end - 1] + 1 : from)
+          // The caret in the words, past what's kept before it.
+          let place = start + caret
+          tr.doc.resolve(start).parent.forEach((child, offset) => {
+            if (!child.isText && start + offset < place) place += child.nodeSize
+          })
           const paragraph = state.schema.nodes.paragraph
           if (after) tr.insert(tr.mapping.map($from.after(1)), paragraph.create())
           if (before) tr.insert($from.before(1), paragraph.create())
-          tr.setSelection(TextSelection.create(tr.doc, start + (before ? 2 : 0) + caret))
+          tr.setSelection(TextSelection.create(tr.doc, place + (before ? 2 : 0)))
           if (element === 'character') tr.setMeta(screenplayKey, MADE_CHARACTER)
           dispatch(tr.scrollIntoView())
           return true

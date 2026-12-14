@@ -1,11 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { momentOf } from '../lib/time'
 import { RecordingBar, VoiceLeft } from './RecordingBar'
 
-afterEach(cleanup)
+// The iPhone and iPad app, where the keyboard comes up over the foot of the screen.
+vi.mock('../lib/platform', async (actual) => ({ ...(await actual<typeof import('../lib/platform')>()), touchApp: true }))
+
+afterEach(() => {
+  cleanup()
+  document.body.replaceChildren()
+})
 
 describe('the bar while a voice note is recorded', () => {
   it('says it’s recording, for how long, with Pause and Stop', async () => {
@@ -39,6 +45,27 @@ describe('the bar while a voice note is recorded', () => {
   it('says it paused when there was no more room, and that what’s recorded is kept', () => {
     render(<RecordingBar recording={{ elapsed: 2710, level: 0, paused: true, full: true }} onPause={vi.fn()} onResume={vi.fn()} onStop={vi.fn()} />)
     expect(screen.getByRole('status').textContent).toBe('Paused: there’s no room on this device for more. What’s recorded so far is kept.')
+  })
+})
+
+// Under the keyboard while words were written, which a voice note is recorded for (the audit of 2026-12-12).
+describe('the bar while the writing has the focus', () => {
+  it('comes up above the keyboard and its bar (editor/FormatBar), and goes back down after', () => {
+    render(<RecordingBar recording={{ elapsed: 5, level: 0.4, paused: false }} onPause={vi.fn()} onResume={vi.fn()} onStop={vi.fn()} />)
+    const placed = () => screen.getByRole('toolbar', { name: 'Recording a voice note' }).parentElement!.style.bottom
+    expect(placed()).toBe('')
+    const writing = document.body.appendChild(document.createElement('div'))
+    writing.className = 'ProseMirror'
+    writing.setAttribute('contenteditable', 'true')
+    writing.tabIndex = 0
+    act(() => writing.focus())
+    expect(placed()).toBe('calc(var(--nib-above-bar, 0px) + 0.5rem)')
+    act(() => writing.blur())
+    expect(placed()).toBe('')
+    // Text that's only to be read raises no keyboard.
+    writing.setAttribute('contenteditable', 'false')
+    act(() => writing.focus())
+    expect(placed()).toBe('')
   })
 })
 

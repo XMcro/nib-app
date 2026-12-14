@@ -31,6 +31,7 @@ const launch = () => act(async () => void render(<App />))
 beforeEach(async () => {
   localStorage.clear()
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true }))
   subscriber.active = true
   await db.items.clear()

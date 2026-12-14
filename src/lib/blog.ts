@@ -194,6 +194,8 @@ async function toWordPress(site: string, title: string, content: string, sent?: 
   const save = (path: string, fields: object) => blogPlugin.request({ method: 'POST', path, json: JSON.stringify({ title, content, ...fields }) })
   let answer = id && /^\d+$/.test(id) ? await save(`${WP}posts/${id}`, {}) : null
   const updated = answer?.status === 200 && parsed<{ status?: unknown }>(answer)?.status !== 'trash'
+  // A new draft only for a post that's gone: one the blog couldn't change just now is still the one to point at.
+  if (answer && answer.status !== 200 && answer.status !== 404 && answer.status !== 410) throw refused(answer, 'Your blog didn’t take the post.')
   if (!updated) answer = await save(`${WP}posts`, { status: 'draft' })
   const post = parsed<{ id?: unknown; link?: unknown }>(answer!)
   if ((answer!.status !== 200 && answer!.status !== 201) || typeof post?.id !== 'number') throw refused(answer!, 'Your blog didn’t take the post.')

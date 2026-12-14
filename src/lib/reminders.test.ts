@@ -13,7 +13,9 @@ vi.mock('@capacitor/core', async (importOriginal) => ({
 vi.mock('./platform', async (importOriginal) => ({ ...(await importOriginal<typeof import('./platform')>()), nativeApp: true }))
 
 const { useReminders } = await import('./reminders')
-const { asReminder, describeReminder, followedUp, followUpsOf, forget, keepReminders, nextAt, remind, ReminderError, reminderOf, reminderPlan, refreshReminders, repeatWord, setReminder, silentHere, snoozedFor, suggestedTimes, toLocalInput, unkept, useKeptReminders } = await import('./reminders')
+const { asReminder, describeReminder, followedUp, followUpsOf, forget, keepReminders, nextAt, remind, ReminderError, reminderOf, reminderPlan, refreshReminders, repeatWord, setReminder, silentHere, snoozedFor, suggestedTimes, todoReminded, todoRingsOf, toLocalInput, unkept, useKeptReminders } = await import('./reminders')
+const { setFeatures, DEFAULT_FEATURES } = await import('./features')
+const { addTodo, changeTodo } = await import('./todoStore')
 const { db } = await import('../db/db')
 const items = await import('../db/items')
 
@@ -202,6 +204,19 @@ describe('a reminder snoozed on this device', () => {
 
   it('is cancelled once, with a notification of the note’s own that goes too', () => {
     expect(reminderPlan([], [snooze('gone'), { id: 'gone', at: soon, title: 'Note gone' }], NOW).cancel).toEqual(['gone'])
+  })
+
+  // The audit of 12 December (S5): rung, or snoozed, under its title, and then locked into the vault, the title stayed
+  // in Notification Center, and the snooze rang with it again.
+  it('is taken down with what has rung of it once its note is locked, unless it says only “A locked note”', () => {
+    const rang = note('a', { reminder: { at: NOW - 60_000 }, ...LOCKED })
+    expect(reminderPlan([rang], [snooze('a')], NOW)).toEqual({ ring: [], cancel: ['a'] })
+    // What rang and was left in Notification Center: there's nothing waiting to see, so it's taken down all the same.
+    expect(reminderPlan([rang], [], NOW)).toEqual({ ring: [], cancel: ['a'] })
+    // Snoozed from one that rang as a locked note's: it says nothing, and waits on.
+    expect(reminderPlan([rang], [{ ...snooze('a'), title: 'A locked note' }], NOW)).toEqual({ ring: [], cancel: [] })
+    // Unlocked, it waits on as before.
+    expect(reminderPlan([note('a', { reminder: { at: NOW - 60_000 } })], [snooze('a')], NOW)).toEqual({ ring: [], cancel: [] })
   })
 
   it('is known to the page apart from the note’s own, until it rings', async () => {
@@ -533,3 +548,43 @@ describe('a submission’s follow-up', () => {
   })
 })
 
+
+describe('a to-do with a time', () => {
+  const todos = {
+    soon: { at: 1, made: 1, text: 'Call Ana', due: '2026-10-08', time: '15:30' },
+    gone: { at: 1, made: 2, text: 'Rang already', due: '2026-10-08', time: '07:00' },
+    done: { at: 1, made: 3, text: 'Done', due: '2026-10-09', time: '09:00', done: 5 },
+    noTime: { at: 1, made: 4, text: 'Some day', due: '2026-10-09' },
+    deleted: { at: 1, gone: true },
+    list: { at: 1, list: true, name: 'Book', made: 1 },
+  } as never
+
+  it('rings at its time, saying the to-do, while it’s still to do; one passed is kept, if snoozed', () => {
+    expect(todoRingsOf(todos, NOW)).toEqual({ ring: [{ id: 'todo-soon', at: at(8, 15, 30), title: 'Call Ana' }], pending: ['todo-soon', 'todo-gone'] })
+  })
+
+  it('when tapped, is for its to-do; a note’s or a follow-up’s isn’t', () => {
+    expect(todoReminded('todo-soon')).toBe('soon')
+    expect(todoReminded('soon')).toBeNull()
+    expect(todoReminded('follow-a')).toBeNull()
+  })
+
+  it('rings only while To-dos and Reminders are both on, and stops when either is turned off or it’s ticked', async () => {
+    const when = new Date(Date.now() + 2 * 3_600_000)
+    const day = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`
+    const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
+    const id = addTodo('Post the proofs', { due: day, time })!
+    setFeatures({ ...DEFAULT_FEATURES, todos: true, reminders: true })
+    await keepReminders([])
+    expect(device.map((one) => [one.id, one.title])).toEqual([[`todo-${id}`, 'Post the proofs']])
+    setFeatures({ ...DEFAULT_FEATURES, todos: true, reminders: false })
+    await keepReminders([])
+    expect(device).toEqual([])
+    setFeatures({ ...DEFAULT_FEATURES, todos: true, reminders: true })
+    await keepReminders([])
+    expect(device).toHaveLength(1)
+    changeTodo(id, { done: true })
+    await keepReminders([])
+    expect(device).toEqual([])
+  })
+})

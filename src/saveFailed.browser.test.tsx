@@ -5,6 +5,21 @@ import './index.css'
 import { App } from './App'
 import { db } from './db/db'
 import * as items from './db/items'
+import { SEALED_COPY } from './lib/clipboard'
+import * as vault from './lib/vault'
+
+// What each copy is asked to be: for this device alone, and only for a while, or not.
+const copies = vi.hoisted(() => ({ privately: [] as unknown[] }))
+vi.mock('./lib/clipboard', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./lib/clipboard')>()
+  return {
+    ...real,
+    copyText: (...args: Parameters<typeof real.copyText>) => {
+      copies.privately.push(args[2])
+      return real.copyText(...args)
+    },
+  }
+})
 
 /**
  * A save the device refuses, with the words still on the screen (the audit of 2026-11-29): the warning over the
@@ -18,7 +33,18 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vault.closeVault()
+  copies.privately = []
 })
+
+/** The device refuses every write from now on, as one out of room does. */
+function refuseWrites() {
+  const where = db.items.where.bind(db.items)
+  vi.spyOn(db.items, 'where').mockImplementation(((index: string) => {
+    if (index === 'id') throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    return where(index)
+  }) as typeof db.items.where)
+}
 
 it('copies what’s on screen, the words not yet saved among them, when a save has failed', async () => {
   const id = await items.create('note', {
@@ -50,4 +76,27 @@ it('copies what’s on screen, the words not yet saved among them, when a save h
   // And the caret is back in the text, to go on writing.
   await expect.poll(() => document.activeElement?.closest('.ProseMirror') ?? null).not.toBeNull()
   await expect.poll(() => main.queryByText('Copied.')).not.toBeNull()
+})
+
+// The audit of 2026-12-12 (S4): a locked note's words went to the ordinary clipboard, and on to the writer's other
+// devices and the clipboard's history, as every other copy from a locked note doesn't.
+it('copies a locked note’s words as its own copies go: for this device alone, for a while', async () => {
+  await vault.openVault('harbour lights', [])
+  const body = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The ferry left at dawn.' }] }] }
+  const id = await items.create('note', body)
+  await items.lock(id, body)
+  await act(async () => void render(<App />))
+  const card = () => document.querySelector<HTMLElement>(`.nib-library [data-id="${id}"] > button`)
+  await expect.poll(card).not.toBeNull()
+  await userEvent.click(card()!)
+  await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toContain('The ferry left at dawn.')
+  refuseWrites()
+  await userEvent.click(document.querySelector<HTMLElement>('.ProseMirror')!)
+  await userEvent.keyboard(' Nobody waved.')
+  const main = within(screen.getByRole('main'))
+  await expect.poll(() => main.queryByRole('alert')?.textContent, { timeout: 15_000 }).toBe('Can’t save to this device. Keep Nib open: it tries again as you type.')
+  vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+  await userEvent.click(main.getByRole('button', { name: 'Copy text' }))
+  await expect.poll(() => main.queryByText('Copied.')).not.toBeNull()
+  expect(copies.privately.at(-1)).toEqual(SEALED_COPY)
 })

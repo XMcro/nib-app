@@ -61,6 +61,8 @@ const marked = (salt: string) => fromBase64url(salt)[0] === ARGON_MARK
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const bound = (id: string) => encoder.encode(`nib-vault/${id}`)
+// A locked document's shares and blog posts (`sealLinks`): bound apart from its text, so neither passes for the other.
+const linksBound = (id: string) => encoder.encode(`nib-vault-links/${id}`)
 
 export class VaultError extends Error {
   constructor(message: string) {
@@ -85,6 +87,8 @@ export function asVault(raw: unknown): Vault | null | undefined {
 const keys = new Map<string, CryptoKey>()
 // Which passcode each open key's salt is for (Vault `nth`).
 const nths = new Map<string, number>()
+// A new passcode's key, made (`resealed`) and not taken up yet (`adopt`): what's sealed beside a document's text goes under it too (db/items `reseal`).
+const pending = new Map<string, CryptoKey>()
 // Titles of locked documents, known only while the vault is open.
 const titles = new Map<string, string>()
 const listeners = new Set<() => void>()
@@ -141,18 +145,18 @@ export function newSalt(): string {
   return base64url(bytes)
 }
 
-async function encrypt(key: CryptoKey, id: string, body: JSONContent): Promise<string> {
+async function encrypt(key: CryptoKey, id: string, body: unknown, additionalData = bound(id)): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bound(id) }, key, encoder.encode(JSON.stringify(body)))
+  const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, encoder.encode(JSON.stringify(body)))
   const out = new Uint8Array(12 + cipher.byteLength)
   out.set(iv)
   out.set(new Uint8Array(cipher), 12)
   return base64url(out)
 }
 
-async function decrypt(key: CryptoKey, id: string, sealed: string): Promise<JSONContent> {
+async function decrypt(key: CryptoKey, id: string, sealed: string, additionalData = bound(id)): Promise<JSONContent> {
   const bytes = fromBase64url(sealed)
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: bound(id) }, key, bytes.slice(12))
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData }, key, bytes.slice(12))
   return JSON.parse(decoder.decode(plain)) as JSONContent
 }
 
@@ -298,6 +302,7 @@ async function learnTitles(locked: Locked[]) {
 /** Forgets the key and every title: the vault is shut until the passcode is given again. */
 export function closeVault() {
   shuttings += 1
+  pending.clear()
   if (!keys.size && !titles.size) return
   keys.clear()
   nths.clear()
@@ -332,6 +337,26 @@ export async function seal(id: string, body: JSONContent, salt = sealingSalt()):
     changed()
   }
   return vault
+}
+
+/** Whether the vault is open to the passcode `salt` is for. */
+export const openTo = (salt: string) => keys.has(salt)
+
+/**
+ * A locked document's shares and blog posts (db Item `sealedLinks`), sealed under `salt` as its text is, or the new
+ * passcode's while it's being changed to (`changePasscode`): for a backup to hold in their place. Bound to the
+ * document, apart from its text.
+ */
+export async function sealLinks(id: string, links: object, salt: string): Promise<Vault> {
+  const key = keys.get(salt) ?? pending.get(salt)
+  if (!key) throw new VaultError('The vault is locked.')
+  return { salt, sealed: await encrypt(key, id, links, linksBound(id)) }
+}
+
+/** What `sealLinks` sealed, unchecked; null if the vault isn't open to it, or it doesn't open. */
+export async function unsealLinks(id: string, sealed: Vault): Promise<unknown> {
+  const key = keys.get(sealed.salt)
+  return key ? decrypt(key, id, sealed.sealed, linksBound(id)).catch(() => null) : null
 }
 
 /** The text of a locked document, if the vault is open to it. */
@@ -377,11 +402,13 @@ async function resealed(passcode: string, locked: Locked[], keep: boolean): Prom
   }
   const salt = newSalt()
   const key = await makeKey(passcode, salt)
+  pending.set(salt, key)
   // Counted on from every passcode there is: against an edit made elsewhere under one before, the change stays (sync/engine).
   const nth = Math.max(0, ...locked.map((item) => item.vault.nth ?? 0)) + 1
   const sealed = new Map<string, Vault>()
   for (const [id, body] of bodies) sealed.set(id, { salt, sealed: await encrypt(key, id, body), nth })
   const adopt = () => {
+    pending.delete(salt)
     if (!keep) {
       keys.clear()
       nths.clear()

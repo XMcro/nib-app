@@ -1,4 +1,5 @@
 import { attachedIn, hasAttachment } from './attachment'
+import { lockedOut } from './backupFolder'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import type { Item, Kind } from '../db/db'
@@ -23,6 +24,12 @@ import { plainText } from './text'
 import * as vault from './vault'
 
 const SAVE_DELAY = 400
+
+/** A note just locked that couldn't be taken out of the backup folder (lib/backupFolder `lockedOut`). */
+const STILL_IN_FOLDER = 'Locked, but Nib couldn’t take this note out of your backup folder, so its words may still be there.'
+
+/** Put in a locked note's editor as its words were replaced (rewrite), and kept apart. */
+const KEPT_MEANWHILE = 'What came into this locked note as its words were replaced is kept as a separate locked note.'
 
 /** Writing groups' server (groups/api), asked of a note just locked: made once it's first needed. */
 let groupsAt: GroupsApi | undefined
@@ -545,6 +552,9 @@ export function useOpenDocument({
         if (liveShare(item)) setSharedLocked(id)
         // Its summary went with the lock (db/items lock): said, as it would otherwise just be missing from its card.
         else setNotice(`Locked. Only the vault’s passcode opens it now, and its past versions are gone${item.summary ? ', as is its summary on the corkboard' : ''}.`)
+        // Out of the backup folder now, not with the next day's backup (lib/backupFolder `lockedOut`). Not waited for: a
+        // folder out of reach doesn't hold up the lock, or undo it, and is said.
+        void lockedOut(id).then((failed) => failed && setNotice(STILL_IN_FOLDER))
         // Nor anything shared in a writing group: its piece is still there, as it was shared, which a lock said nothing
         // of (the audit of 2026-11-29). Each group asked once it's locked; said, with the way to stop it, if so.
         void inGroups(id).catch((error: unknown) => console.warn('Nib: could not ask the writing groups about a note just locked', error))
@@ -716,16 +726,32 @@ export function useOpenDocument({
     resetToDraft()
   }
 
-  async function putBack(id: string, current: Item | undefined, body: JSONContent) {
+  /**
+   * `body` put in the document's place, the text it replaces kept in History first. Says whether it was: not into one
+   * locked on another device since, which is said. `derived`, for a `body` worked out from `current`'s words (rewrite,
+   * a passage brought back): `changed`, and nothing written, if the editor had more to say than `current` has, since
+   * words worked out without it would be put over it (the check of the 12 December fixes).
+   */
+  async function putBack(id: string, current: Item | undefined, body: JSONContent, derived = false): Promise<boolean | 'changed'> {
     // Snapshot what is on screen first, so restoring is itself undoable.
     // Both revisions are forced and the write is told not to record, or the
     // save would fold into the snapshot and overwrite the draft.
     // Locked on another device while History was open: its versions are from before, in the clear, and put back
     // they'd be the locked note's text in its history again. The save itself refuses one locked in the moment since.
-    const lockedSince = () => setNotice('This note was locked on another device. Open it from the vault to change it.')
+    const lockedSince = () => (setNotice('This note was locked on another device. Open it from the vault to change it.'), false)
+    // What its editor said since `current` was read (an inbox capture, a group comment put in it): saved first, at its
+    // own version, and so in the version kept of the text this replaces. Left to its timer, it was saved after this, at
+    // this one's version, over it, and nothing said so (the audit of 2026-12-12, B5).
+    if (idRef.current === id && pending.current) {
+      await flush()
+      const saved = await items.get(id)
+      if (derived && JSON.stringify(saved?.body) !== JSON.stringify(current?.body)) return 'changed'
+      current = saved
+    }
     if (current && vault.isLocked(current)) return lockedSince()
-    // The two stamped a millisecond apart, after every version there is: written in the same one, they came back in
+    // The two stamped apart, after every version there is: written in the same millisecond, they came back in
     // either order, and the next save could fold into the text before, which was the restore undone for good.
+    // `at + 1` is for what the editor says while these are written (shownAnew).
     const at = Math.max(Date.now(), ((await revisionStore.newest(id))?.createdAt ?? 0) + 1)
     if (current) await revisionStore.record(id, current.body, { force: true, now: at })
     const next = filterBodyImages(body)
@@ -736,12 +762,28 @@ export function useOpenDocument({
       if (error instanceof items.LockedElsewhere) return lockedSince()
       throw error
     }
-    // Another document opened during these writes: this one is restored, and
-    // what's on screen, with its version, stays that one's.
-    if (idRef.current === id) versionRef.current = version
     // As the version the restore made: the next save folds into it, as into any save's (db/revisions `record`).
-    await revisionStore.record(id, next, { force: true, now: at + 1, version })
-    if (idRef.current === id) showAnew(next)
+    await revisionStore.record(id, next, { force: true, now: at + 2, version })
+    // Another document opened during these writes: this one is restored, and what's on screen, with its version, stays that one's.
+    const meanwhile = shownAnew(id, version, next)
+    if (meanwhile) await revisionStore.record(id, meanwhile, { force: true, now: at + 1 })
+    return true
+  }
+
+  /**
+   * The document `id`, if it's still the one on screen, shown with words written to it from outside its editor
+   * (putBack, rewrite), at `version`. Gives what the editor going said while they were written, still waiting to
+   * be saved: it isn't saved over them, as it was at their version with nothing said (the audit of 2026-12-12, B5),
+   * and is for the caller to keep.
+   */
+  function shownAnew(id: string, version: number, body: JSONContent): JSONContent | null {
+    if (idRef.current !== id) return null
+    // Read now, while its editor is the one on the page.
+    const meanwhile = pending.current && written(pending.current)
+    dropPending()
+    versionRef.current = version
+    showAnew(body)
+    return meanwhile
   }
 
   /**
@@ -769,20 +811,33 @@ export function useOpenDocument({
     const done: Rewritten[] = []
     try {
       for (const id of ids) {
-        const current = await items.get(id)
-        const readable = current && (await items.opened(current))
-        const after = readable && change(readable.body, id)
-        if (!current || !readable || !after) continue
-        if (vault.isLocked(current)) {
-          const version = await items.update(id, after)
-          if (idRef.current === id) {
-            versionRef.current = version
-            showAnew(after)
-          }
-        } else await putBack(id, current, after)
+        let before: JSONContent | null = null
+        // Read and changed again if its editor has more to say by the time it's written: three times, then written
+        // as a restore is, what came since kept in History.
+        for (let tries = 0; ; tries++) {
+          // What the one on screen was given since the save above (an inbox capture, a group comment): saved first, so it's changed too.
+          if (idRef.current === id && pending.current) await flush()
+          const current = await items.get(id)
+          const readable = current && (await items.opened(current))
+          const after = readable && change(readable.body, id)
+          if (!current || !readable || !after) break
+          if (vault.isLocked(current)) {
+            const version = await items.update(id, after)
+            // Said to its editor while this was written: a locked note keeps no History, so it's a locked note of its own.
+            const meanwhile = shownAnew(id, version, after)
+            if (meanwhile) {
+              await items.addCopy(current.kind, { body: meanwhile })
+              await items.sealCopiesIfOpen()
+              setNotice(KEPT_MEANWHILE)
+            }
+          } else if ((await putBack(id, current, after, tries < 3)) === 'changed') continue
+          before = readable.body
+          break
+        }
+        if (!before) continue
         const stored = await items.get(id)
         const now = stored && (await items.opened(stored))
-        if (now) done.push({ id, before: readable.body, after: now.body })
+        if (now) done.push({ id, before, after: now.body })
       }
     } catch (error) {
       console.error('Nib: could not rewrite a document', error)

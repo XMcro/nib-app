@@ -17,6 +17,10 @@ vi.mock('../db/items', async (importOriginal) => {
   }
 })
 
+// The backup folder (lib/backupFolder), stood in for: whether a note just locked could be taken out of it.
+const folder = vi.hoisted(() => ({ lockedOut: vi.fn(async (_id: string) => false) }))
+vi.mock('./backupFolder', () => folder)
+
 const { useOpenDocument } = await import('./useOpenDocument')
 const { db } = await import('../db/db')
 const items = await import('../db/items')
@@ -84,6 +88,121 @@ describe('useOpenDocument', () => {
     await act(() => result.current.flush())
     expect(textOf((await items.get('b'))!.body)).toBe('B, typed')
     expect(result.current.conflict).toBeNull()
+  })
+
+  // The audit of 12 December (B5): something put into the editor from outside it (an inbox capture, a group comment)
+  // as History puts a version back. Its save, still waiting, was written at the restore's version, over the restore:
+  // the screen showed the version put back, and the library, and every other device, the words from before it.
+  describe('what the editor said just as a version is put back', () => {
+    const opened = () => renderHook(() => useOpenDocument({ setNotice: vi.fn(), filingRef: { current: {} }, onDraft: vi.fn() }))
+    const history = async () => (await db.revisions.where('itemId').equals('a').sortBy('createdAt')).map((revision) => textOf(revision.body))
+    const aWhile = () => act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+
+    it('is saved first, and kept in History as what the restore replaced, which stays put back', async () => {
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      const { result } = opened()
+      await act(() => result.current.select('a'))
+      const current = await items.get('a')
+      act(() => result.current.handleChange(bodyOf('A, and a capture')))
+      await act(() => result.current.putBack('a', current, bodyOf('RESTORED')))
+      await aWhile()
+
+      expect(textOf((await items.get('a'))!.body)).toBe('RESTORED')
+      expect(textOf(result.current.doc.body)).toBe('RESTORED')
+      expect(result.current.conflict).toBeNull()
+      expect((await history()).slice(-2)).toEqual(['A, and a capture', 'RESTORED'])
+    })
+
+    it('while it’s being written is kept in History before it, and isn’t written over it', async () => {
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      const { result } = opened()
+      await act(() => result.current.select('a'))
+      let release = () => {}
+      write.held = new Promise<void>((resolve) => (release = resolve))
+      const restoring = result.current.putBack('a', await items.get('a'), bodyOf('RESTORED'))
+      act(() => result.current.handleChange(bodyOf('A, and a capture')))
+      await act(async () => {
+        release()
+        await restoring
+      })
+      await aWhile()
+
+      expect(textOf((await items.get('a'))!.body)).toBe('RESTORED')
+      expect(textOf(result.current.doc.body)).toBe('RESTORED')
+      expect(result.current.conflict).toBeNull()
+      expect((await history()).slice(-3)).toEqual(['A', 'A, and a capture', 'RESTORED'])
+
+      // Typed on, it saves over the version put back, at its version.
+      act(() => result.current.handleChange(bodyOf('RESTORED, typed on')))
+      await act(() => result.current.flush())
+      expect(textOf((await items.get('a'))!.body)).toBe('RESTORED, typed on')
+      expect(result.current.conflict).toBeNull()
+    })
+
+    // Replace all's new words are worked out from the chapter as read: given a capture just after, it was saved first,
+    // then written over by words worked out without it, and only History had it (the check of the 12 December fixes).
+    it('just after Replace all read its chapter is in the chapter it writes, changed with the rest', async () => {
+      await items.create('page', bodyOf('A, Mara'), { id: 'a' })
+      const { result } = opened()
+      await act(() => result.current.select('a'))
+      let given = false
+      await act(() =>
+        result.current.rewrite(['a'], (body) => {
+          if (!given) result.current.handleChange(bodyOf('A, Mara, and a capture by Mara'))
+          given = true
+          return bodyOf(textOf(body)!.replaceAll('Mara', 'Maren'))
+        }),
+      )
+      await aWhile()
+
+      expect(textOf((await items.get('a'))!.body)).toBe('A, Maren, and a capture by Maren')
+      expect(textOf(result.current.doc.body)).toBe('A, Maren, and a capture by Maren')
+      expect(result.current.conflict).toBeNull()
+    })
+
+    it('just as a passage is brought back says the text changed, and the passage isn’t put over it', async () => {
+      await items.create('note', bodyOf('A'), { id: 'a' })
+      const { result } = opened()
+      await act(() => result.current.select('a'))
+      const current = await items.get('a')
+      act(() => result.current.handleChange(bodyOf('A, and a capture')))
+      let put: boolean | 'changed' = true
+      await act(async () => void (put = await result.current.putBack('a', current, bodyOf('A, with a passage back'), true)))
+      await aWhile()
+
+      expect(put).toBe('changed')
+      expect(textOf((await items.get('a'))!.body)).toBe('A, and a capture')
+    })
+
+    // A book's Replace all, over a locked chapter on screen: it keeps no History, so what came meanwhile is a note of its own.
+    it('in a locked one while Replace all writes it is a separate locked note, and the words replaced stay', async () => {
+      const vault = await import('./vault')
+      await vault.openVault('harbour lights', [])
+      await items.create('page', bodyOf('A, Mara'), { id: 'a' })
+      await items.lock('a', bodyOf('A, Mara'), 1)
+      const setNotice = vi.fn()
+      const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+      await act(() => result.current.select('a'))
+      let release = () => {}
+      write.held = new Promise<void>((resolve) => (release = resolve))
+      const rewriting = result.current.rewrite(['a'], (body) => bodyOf(textOf(body)!.replace('Mara', 'Maren')))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      act(() => result.current.handleChange(bodyOf('A, Mara, and a capture')))
+      await act(async () => {
+        release()
+        await rewriting
+      })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+
+      expect(textOf((await items.opened((await items.get('a'))!))!.body)).toBe('A, Maren')
+      expect(textOf(result.current.doc.body)).toBe('A, Maren')
+      const copies = (await items.listAll()).filter((item) => item.id !== 'a')
+      expect(copies).toHaveLength(1)
+      expect(textOf((await items.opened(copies[0]))!.body)).toBe('A, Mara, and a capture')
+      expect(JSON.stringify(await items.listAll())).not.toContain('capture')
+      expect(setNotice).toHaveBeenCalledWith(expect.stringMatching(/separate locked note/))
+      vault.closeVault()
+    })
   })
 
   describe('what a document left for another is kept as', () => {
@@ -158,6 +277,23 @@ describe('useOpenDocument', () => {
       expect(result.current.keptAs(was)).toBeNull()
       vault.closeVault()
     })
+  })
+
+  // The audit of 12 December (S1): a note locked stayed in the backup folder, words, past versions and all, till the next day's backup.
+  it('takes a note just locked out of the backup folder at once, and says so if it couldn’t, the lock standing', async () => {
+    const vault = await import('./vault')
+    await vault.openVault('harbour lights', [])
+    await items.create('note', bodyOf('Dear diary'), { id: 'a' })
+    const setNotice = vi.fn()
+    const { result } = renderHook(() => useOpenDocument({ setNotice, filingRef: { current: {} }, onDraft: vi.fn() }))
+    await act(() => result.current.select('a'))
+    folder.lockedOut.mockResolvedValueOnce(true)
+    await act(() => result.current.lockCurrent())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(folder.lockedOut).toHaveBeenCalledExactlyOnceWith('a')
+    expect(vault.isLocked((await items.get('a'))!)).toBe(true)
+    expect(setNotice).toHaveBeenLastCalledWith(expect.stringMatching(/backup folder/))
+    vault.closeVault()
   })
 
   // Seen in the audit of 25 November: a link opening B (a widget, a Shortcut) moves which document is open at once,

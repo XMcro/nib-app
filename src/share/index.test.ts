@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JSONContent } from '@tiptap/react'
 import type { ShareRef } from '../db/db'
 import { asShares, newShare, open, revealCheck, revealToken, seal, withPassword } from './crypto'
-import { createShare, freeShareHolder, liveShare, readNotes, revokeShare, ShareError, shareStatus, shareUrl, snapshot } from './index'
+import * as vault from '../lib/vault'
+import { createShare, freeShareHolder, liveShare, readNotes, revokeShare, ShareError, shareStatus, shareUrl, snapshot, stopLeft, stopSharing } from './index'
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 const ref = (overrides: Partial<ShareRef> = {}): ShareRef => ({ ...newShare(), createdAt: 1, expiresAt: Date.now() + 86_400_000, ...overrides })
@@ -334,5 +335,50 @@ describe('a shared screenplay', () => {
     expect(snapshot({ kind: 'page', body, screenplay: true }).screenplay).toBe(true)
     expect('screenplay' in snapshot({ kind: 'page', body })).toBe(false)
     expect('screenplay' in snapshot({ kind: 'note', body, screenplay: true })).toBe(false)
+  })
+})
+
+// Found by the check of the sealed share keys (the audit of 12 December, S2): a locked, shared note restored from a
+// backup has its shares only sealed till the vault opens. Deleted for good before that, nothing was stopped, and the
+// seal, the one copy of the token that stops it, went with the note.
+describe('a locked note deleted for good with its shares still sealed', () => {
+  const stored = new Map<string, string>()
+  const stopped = () => {
+    const calls: string[] = []
+    vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (calls.push(`${init?.method} ${String(url).replace(/^.*(?=\/v1\/)/, '')}`), new Response('{}'))))
+    return calls
+  }
+  afterEach(() => {
+    vault.closeVault()
+    stored.clear()
+  })
+
+  it('has them stopped the next time the vault opens, and not twice', async () => {
+    const share = ref()
+    const body = { type: 'doc', content: [{ type: 'paragraph' }] }
+    await vault.openVault('harbour lights', [])
+    const sealed = await vault.seal('diary', body)
+    const sealedLinks = await vault.sealLinks('diary', { shares: [share] }, sealed.salt)
+    vault.closeVault()
+    const calls = stopped()
+    const diary = { id: 'diary', kind: 'note' as const, body, version: 1, createdAt: 1, updatedAt: 1, deletedAt: 2, vault: sealed, sealedLinks }
+    stopSharing([diary])
+    await stopLeft()
+    expect(calls).toEqual([])
+
+    // Opened by another note under the same passcode, as the vault is: nothing else is asked of the writer.
+    await vault.openVault('harbour lights', [{ id: 'diary', vault: sealed }])
+    await vi.waitFor(() => expect(calls).toEqual([`DELETE /v1/shares/${share.slug}`]))
+    await stopLeft()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('stops the ones in the clear at once, as ever, and keeps nothing for them', async () => {
+    const share = ref()
+    const calls = stopped()
+    stopSharing([{ id: 'plain', kind: 'note' as const, body: { type: 'doc' }, version: 1, createdAt: 1, updatedAt: 1, shares: [share] }])
+    await vi.waitFor(() => expect(calls).toEqual([`DELETE /v1/shares/${share.slug}`]))
+    expect(stored.size).toBe(0)
   })
 })

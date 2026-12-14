@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'rea
 import { EditorContent, type Editor as TiptapEditor, type EditorOptions, type JSONContent } from '@tiptap/react'
 import { isHistoryTransaction, redoDepth, undoDepth } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node } from '@tiptap/pm/model'
-import type { EditorState, Transaction } from '@tiptap/pm/state'
+import { NodeSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 import { withoutDefaultAlignment } from '../lib/alignment'
 import type { Typed } from '../lib/typed'
@@ -30,7 +30,7 @@ import { FormatBar } from './FormatBar'
 import { fitted, nibEditor, textClass } from './extensions'
 import { arrive, arriveKey } from './arrive'
 import { linkPicker, linkPickerKey } from './linkPicker'
-import { NoteCard } from './NoteCard'
+import { FootnoteCard, NoteCard } from './NoteCard'
 import { restoreNote, type NotePiece } from './NoteToSelf'
 import { SelectionToolbar } from './SelectionToolbar'
 import { dim, dimKey } from './dim'
@@ -427,6 +427,14 @@ export function Editor({
         openLink.current?.(String(node.attrs.id), asBlock(node.attrs.block))
         return true
       },
+      // From the keyboard too: chosen with an arrow key, as a formula is (Math), Return opens it, where it took it out for a new line.
+      handleKeyDown: (view, event) => {
+        const { selection } = view.state
+        if (event.key !== 'Enter' || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return false
+        if (!(selection instanceof NodeSelection) || selection.node.type.name !== 'noteLink' || !openLink.current) return false
+        openLink.current(String(selection.node.attrs.id), asBlock(selection.node.attrs.block))
+        return true
+      },
     }),
     [page, screenplay],
   )
@@ -612,6 +620,7 @@ export function Editor({
           }}
         />
       )}
+      {editor && readOnly && <FootnoteCard editor={editor} />}
       {editor && page && !focus && look.outline && <OutlineRail editor={editor} />}
       {editor && <EditorStatus editor={editor} item={item} goal={goal} goals={goals} readOnly={readOnly} screenplay={screenplay} />}
       {editor && touchApp && <FormatBar editor={editor} page={page} screenplay={screenplay} />}

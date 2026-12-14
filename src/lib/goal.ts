@@ -44,6 +44,8 @@ export function streakAfter(written: number, goal: number, now: number, calendar
   const kept = streakRecord()
   // The run as kept, if it's one, is taken whole rather than a day at a time: it can be years long.
   const run = isDay(kept.last) && Number.isInteger(kept.count) && kept.count > 0 && kept.count <= 100_000
+  // A date behind the run's last day (a flight west, the clock set back) can't count it again: it stands as kept until the date catches up.
+  if (run && kept.last > today) return kept.count
   const met = (day: string) => goal > 0 && (day === today ? written : (calendar[day] ?? 0)) >= goal
   // A run survives until the end of the day after it was last met.
   const last = met(today) || (run && kept.last === today) ? today : localDay(startOfDay(now) - 1)

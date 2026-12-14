@@ -8,6 +8,7 @@ import type { Item } from '../db/db'
 import { toDocx } from './documentExport'
 import { DOC_BUDGET, MAX_BYTES } from './image'
 import { readDocx as readParts } from './docx'
+import { readImportFile } from './importApps'
 // Written from __fixtures__/manuscript.md by `pandoc manuscript.md -o manuscript-pandoc.docx`,
 // and that saved again by LibreOffice (soffice --convert-to docx): two real writers of Word files.
 import pandoc from './__fixtures__/manuscript-pandoc.docx?url'
@@ -266,6 +267,26 @@ describe('readDocx, on the harder parts of Word', () => {
   })
 
   it('takes a large picture made smaller, as a pasted one is', async () => {
+    const png = await largePng()
+    const { body, left } = await readDocx(docx(para(picture('rId1')), { 'word/_rels/document.xml.rels': rels(['rId1', 'media/big.png']), 'word/media/big.png': png }))
+    const image = body.content![0].content![0]
+    expect(image.type).toBe('image')
+    expect(Math.floor((image.attrs!.src.length * 3) / 4)).toBeLessThanOrEqual(MAX_BYTES * 1.01)
+    expect(left).toEqual({})
+  })
+
+  // The audit of 2026-12-12: the import's own unzip left a picture over 200 KB packed, so it never reached the shrinking above.
+  it('takes a large picture made smaller when the file is imported, as it is read', async () => {
+    const png = await largePng()
+    const word = docx(para(run('A photo:'), picture('rId1')), { 'word/_rels/document.xml.rels': rels(['rId1', 'media/big.png']), 'word/media/big.png': png })
+    const { documents, skipped } = await readImportFile(new File([word as BlobPart], 'photo.docx'), 'page')
+    expect(skipped).toEqual([])
+    const image = documents[0].body.content![0].content!.find((node) => node.type === 'image')!
+    expect(image.attrs!.src).toMatch(/^data:image\//)
+    expect(Math.floor((image.attrs!.src.length * 3) / 4)).toBeLessThanOrEqual(MAX_BYTES * 1.01)
+  })
+
+  async function largePng() {
     const canvas = document.createElement('canvas')
     canvas.width = 2400
     canvas.height = 1600
@@ -281,12 +302,8 @@ describe('readDocx, on the harder parts of Word', () => {
     }
     const png = new Uint8Array(await (await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), 'image/png'))).arrayBuffer())
     expect(png.length).toBeGreaterThan(MAX_BYTES)
-    const { body, left } = await readDocx(docx(para(picture('rId1')), { 'word/_rels/document.xml.rels': rels(['rId1', 'media/big.png']), 'word/media/big.png': png }))
-    const image = body.content![0].content![0]
-    expect(image.type).toBe('image')
-    expect(Math.floor((image.attrs!.src.length * 3) / 4)).toBeLessThanOrEqual(MAX_BYTES * 1.01)
-    expect(left).toEqual({})
-  })
+    return png
+  }
 
   it('links only to the web and mail, and keeps a cell across two columns', async () => {
     const links = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">

@@ -29,6 +29,7 @@ import { FoldersPanel } from './Places'
 import { GroupsPanel } from './GroupsPanel'
 import type { GroupSprint } from '../groups/api'
 import { TrashList } from './TrashList'
+import { useFeatures } from '../lib/features'
 
 /**
  * What the library shows in place of its cards, and the ways to each. More
@@ -72,6 +73,7 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   joinSprint: (group: string, sprint: GroupSprint) => void
 }) {
   const { kind, activeId, guarded } = session
+  const on = useFeatures()
   const { viewingTrash, setViewingTrash, place, setPlace, library } = view
   const [viewingHistory, setViewingHistory] = useState(false)
   // Readers' notes on a shared draft, or the writer's own and the TKs: in the library, like History.
@@ -139,7 +141,8 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
         run={(action) => void guarded(action)}
         unlimited={unlimited}
         onLimit={onLimit}
-        templates={documents.filter((item) => item.template === true && !isLocked(item))}
+        // Templates off (lib/features): a folder isn't given one.
+        templates={on.templates ? documents.filter((item) => item.template === true && !isLocked(item)) : []}
         onRenamed={(from, to) => {
           // A folder shown goes on showing under its new name, and one inside a folder renamed, under that one's.
           if (place && 'folder' in place && under(place.folder, from)) setPlace({ folder: moved(place.folder, from, to)! })
@@ -215,7 +218,8 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
             onOpenAt={features || nativeApp ? openAt : undefined}
             onRewrite={features || nativeApp ? session.rewrite : undefined}
             // With Plus, or where Plus can be had. Those the book already has stay to open without it.
-            onSubmissions={features || submissionsOf(submissions, { book: folder }).length > 0 ? () => setViewingSubmissions({ book: folder }) : nativeApp ? () => askPlus(SUBMISSIONS_PLUS) : undefined}
+            // Submissions off (lib/features): only those already there.
+            onSubmissions={submissionsOf(submissions, { book: folder }).length > 0 || (on.submissions && features) ? () => setViewingSubmissions({ book: folder }) : on.submissions && nativeApp ? () => askPlus(SUBMISSIONS_PLUS) : undefined}
           />
         )
       : null

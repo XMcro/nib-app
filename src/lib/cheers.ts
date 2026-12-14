@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useSyncExternalStore } from 'react'
 import type { Item } from '../db/db'
 import { keepDelivered, readFinishing } from './buddy'
+import { featureOn } from './features'
 import { calendarEverywhere } from './dayWords'
 import { readCalendar, type DailyGoal } from './goal'
 import { firstWords, goodMoment, threeWritten } from './review'
@@ -53,7 +54,8 @@ export function lineFor(moment: Moment, pick: () => number = Math.random): strin
     case 'sprint':
       return one([`${count(moment.written)} ${moment.written === 1 ? 'word' : 'words'} in ${moment.minutes} minutes. Good sprint.`, `Sprint done: ${count(moment.written)} ${moment.written === 1 ? 'word' : 'words'}. Have a stretch.`])
     case 'delivered':
-      return 'Delivered, at last. Nell would be glad: there’s a stamp for it with your keepsakes.'
+      // The stamp is kept either way (lib/buddy); with stamps off (lib/features) it isn't spoken of.
+      return featureOn('stamps') ? 'Delivered, at last. Nell would be glad: there’s a stamp for it with your keepsakes.' : 'Delivered, at last. Nell would be glad.'
   }
 }
 

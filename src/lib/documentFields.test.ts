@@ -204,3 +204,72 @@ describe('a locked document’s summary', () => {
     expect(readFields({ summary: 'Mara confesses to Joe.' }, 'sync').summary).toBe('Mara confesses to Joe.')
   })
 })
+
+// The audit of 12 December (S2): a locked note's share keys, owner tokens, passwords and blog links were in every
+// backup in the clear. In a file they're sealed with its text (Item `sealedLinks`); in the library and in sync, as ever.
+describe('a locked document’s shares and blog posts, as it travels', () => {
+  const vault = { salt: 'A'.repeat(22), sealed: 'B'.repeat(40) }
+  const links = { salt: 'A'.repeat(22), sealed: 'C'.repeat(40) }
+  const share = { slug: 'S'.repeat(22), key: 'K'.repeat(43), owner: 'O'.repeat(43), createdAt: 1, expiresAt: 2 }
+  const post = { site: 'https://blog.example', id: '42', url: 'https://blog.example/?p=42', edit: 'https://blog.example/wp-admin/post.php?post=42&action=edit', pictures: {} }
+
+  it('go into a backup only sealed, and only under the passcode its text is under', () => {
+    const held = forBackup(item({ vault, shares: [share], posted: [post], sealedLinks: links }))
+    expect(held).not.toHaveProperty('shares')
+    expect(held).not.toHaveProperty('posted')
+    expect(held.sealedLinks).toEqual(links)
+    // Under the passcode before one changed on another device, they'd open with nothing given with the text: left out till sealed again.
+    const behind = forBackup(item({ vault, shares: [share], sealedLinks: { ...links, salt: 'D'.repeat(22) } }))
+    expect(behind).not.toHaveProperty('sealedLinks')
+    // Nor left out: with no seal that's theirs, they go as they always did, till the vault next opens and seals them.
+    // Left out, a note locked before the seal lost them from every backup made till then (the check of this fix).
+    expect(behind.shares).toEqual([share])
+    const never = forBackup(item({ vault, shares: [share], posted: [post] }))
+    expect(never).toMatchObject({ shares: [share], posted: [post] })
+    expect(never).not.toHaveProperty('sealedLinks')
+    // Unlocked, they go as they always have, and a seal left over is nothing.
+    const open = forBackup(item({ vault: null, shares: [share], posted: [post], sealedLinks: links }))
+    expect(open).toMatchObject({ shares: [share], posted: [post] })
+    expect(open).not.toHaveProperty('sealedLinks')
+  })
+
+  it('go with sync in the clear, as ever, and the seal never does, nor is read from another device', () => {
+    const sent = forSync(item({ vault, shares: [share], posted: [post], sealedLinks: links }))
+    expect(sent).toMatchObject({ shares: [share], posted: [post] })
+    expect(sent).not.toHaveProperty('sealedLinks')
+    expect(readFields({ vault, sealedLinks: links }, 'sync')).not.toHaveProperty('sealedLinks')
+  })
+
+  it('read the seal back from a backup, a well-formed one of a locked document only', () => {
+    expect(readFields({ vault, sealedLinks: links }, 'backup').sealedLinks).toEqual(links)
+    for (const odd of [{ salt: 'x', sealed: 'y' }, null, 'sealed']) expect(readFields({ vault, sealedLinks: odd }, 'backup')).not.toHaveProperty('sealedLinks')
+    expect(readFields({ vault: null, sealedLinks: links }, 'backup')).not.toHaveProperty('sealedLinks')
+    expect(readFields({ sealedLinks: links }, 'backup')).not.toHaveProperty('sealedLinks')
+  })
+
+  it('keep this device’s seal when the document arrives, which is always without it, and lose it once it arrives unlocked', () => {
+    // From a Nib before it, or one that restored a backup it didn't know the seal in: without its shares either.
+    const arrived = item({ vault })
+    keepMissing(arrived, item({ vault, shares: [share], posted: [post], sealedLinks: links }))
+    expect(arrived).toMatchObject({ shares: [share], posted: [post], sealedLinks: links })
+    // After a restore, with the vault not opened since: only the seal here, and nothing said of them: it stays.
+    const restored = item({ vault })
+    keepMissing(restored, item({ vault, sealedLinks: links }))
+    expect(restored.sealedLinks).toEqual(links)
+    // Arriving with other shares or posts than this device's, the seal isn't of them any more, and can't be made
+    // again till the vault opens: it goes, and a backup holds what arrived (the check of this fix).
+    for (const said of [{ shares: [] }, { shares: [{ ...share, slug: 'T'.repeat(22) }] }, { posted: [] }]) {
+      const changed = item({ vault, ...said })
+      keepMissing(changed, item({ vault, shares: [share], posted: [post], sealedLinks: links }))
+      expect(changed).not.toHaveProperty('sealedLinks')
+      expect(forBackup(changed)).toMatchObject(said)
+    }
+    const same = item({ vault, shares: [share], posted: [post] })
+    keepMissing(same, item({ vault, shares: [share], posted: [post], sealedLinks: links }))
+    expect(same.sealedLinks).toEqual(links)
+    const unlocked = item({ vault: null })
+    keepMissing(unlocked, item({ vault, shares: [share], sealedLinks: links }))
+    expect(unlocked.shares).toEqual([share])
+    expect(unlocked).not.toHaveProperty('sealedLinks')
+  })
+})

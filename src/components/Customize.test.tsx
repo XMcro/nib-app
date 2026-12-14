@@ -105,6 +105,28 @@ describe('Customize with Nib Plus', () => {
     expect(on()).toEqual(['Bold', 'Italic', 'Strikethrough', 'Link', 'Heading (pages)', 'Quote', 'Code'])
   })
 
+  // Escape closed all of Settings from Toolbar buttons or Saved looks (the audit of 2026-12-12).
+  it('goes back from Toolbar buttons and Saved looks with Escape, and only that far', async () => {
+    const under = vi.fn()
+    setLookPlus({ active: true, known: true })
+    render(
+      <div onKeyDown={(event) => event.key === 'Escape' && under()}>
+        <Customize part="look" plus theme="light" onThemeChange={vi.fn()} onOpenBilling={vi.fn()} />
+      </div>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /Saved looks/ }))
+    expect(screen.getByRole('button', { name: '← Look' })).toBe(document.activeElement)
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: '← Look' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Saved looks/ })).toBeTruthy()
+    expect(under).not.toHaveBeenCalled()
+    cleanup()
+    show(true)
+    await userEvent.click(screen.getByRole('button', { name: /Toolbar buttons/ }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('radiogroup', { name: 'Size' })).toBeTruthy()
+  })
+
   it('saves a look, theme and all, uses it again, and deletes it', async () => {
     const onThemeChange = vi.fn()
     show(true, onThemeChange)
@@ -316,13 +338,21 @@ describe('Customize with Nib Plus', () => {
     })
   })
 
-  it('resets everything, and only once something has changed', async () => {
+  // One tap on Look put back Writing's text, both toolbars, the wallpaper and one's own theme's colours, unasked (the audit of 2026-12-12, U5).
+  it('resets everything, once asked and told what goes, and only once something has changed', async () => {
     show(true)
     const reset = screen.getByRole('button', { name: 'Reset to default' }) as HTMLButtonElement
     expect(reset.disabled).toBe(true)
     await userEvent.click(group('Pages in').getByRole('radio', { name: 'Serif' }))
     await userEvent.click(group('Motion').getByRole('radio', { name: 'None' }))
     expect(reset.disabled).toBe(false)
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await userEvent.click(reset)
+    expect(asked.mock.calls[0][0]).toMatch(/Look and Writing/)
+    expect(asked.mock.calls[0][0]).toMatch(/toolbars/)
+    expect(asked.mock.calls[0][0]).toMatch(/your own theme’s colours/)
+    expect(checked('Pages in')).toBe('Serif')
+    asked.mockReturnValue(true)
     await userEvent.click(reset)
     expect(checked('Pages in')).toBe('Sans')
     expect(checked('Motion')).toBe('Full')

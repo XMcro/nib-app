@@ -130,3 +130,63 @@ describe('the caret’s line, while it’s being written', () => {
     expect(element(0)).toBe('action')
   })
 })
+
+describe('a line made another element, by Tab or the keyboard bar', () => {
+  const text = (words: string) => ({ type: 'text', text: words })
+  const kept = (line: number, name: string) => editor.state.doc.child(line).content.content.filter((node) => node.type.name === name)
+  const end = (line: number) => {
+    let to = 0
+    editor.state.doc.forEach((node, offset, index) => void (index === line && (to = offset + 1 + node.content.size)))
+    return to
+  }
+
+  it('keeps a footnote or a link in it, and the caret after its words', () => {
+    editor = new Editor({
+      element: document.createElement('div'),
+      ...nibEditor(true, true),
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [text('Mara climbs'), { type: 'footnote', attrs: { text: 'Ninety-one of them.' } }, text(' the steps.')] },
+          { type: 'paragraph' },
+          { type: 'paragraph', content: [text('quietly '), { type: 'noteLink', attrs: { id: 'lamp', title: 'The lamp' } }] },
+        ],
+      },
+    })
+    editor.commands.setTextSelection(1)
+    editor.commands.cycleElement(1)
+    expect(editor.state.doc.child(0).textContent).toBe('MARA CLIMBS THE STEPS.')
+    expect(kept(0, 'footnote').map((node) => node.attrs.text)).toEqual(['Ninety-one of them.'])
+    expect(editor.state.selection.from).toBe(end(0))
+
+    editor.commands.setTextSelection(end(2) - 1)
+    editor.commands.setLineElement('parenthetical')
+    expect(editor.state.doc.child(2).textContent).toBe('(quietly)')
+    expect(kept(2, 'noteLink').map((node) => node.attrs.id)).toEqual(['lamp'])
+  })
+
+  it('keeps a formula in it as it is, and each part of its words as bold or italic as it was', () => {
+    const formula = { type: 'mathInline', content: [text('a^2')] }
+    const footnote = { type: 'footnote', attrs: { text: 'Short for Johanna.' } }
+    editor = new Editor({
+      element: document.createElement('div'),
+      ...nibEditor(true, true),
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'paragraph', content: [text('mara sees '), formula, text(' here')] },
+          { type: 'paragraph' },
+          { type: 'paragraph', content: [{ ...text('jo'), marks: [{ type: 'bold' }] }, footnote, { ...text('hn'), marks: [{ type: 'italic' }] }] },
+        ],
+      },
+    })
+    editor.commands.setTextSelection(1)
+    expect(editor.commands.setLineElement('character')).toBe(true)
+    expect(editor.state.doc.child(0).toJSON().content).toEqual([text('MARA SEES '), formula, text(' HERE')])
+    expect(editor.state.selection.from).toBe(end(0))
+
+    editor.commands.setTextSelection(end(2))
+    editor.commands.setLineElement('character')
+    expect(editor.state.doc.child(2).toJSON().content).toEqual([{ ...text('JO'), marks: [{ type: 'bold' }] }, footnote, { ...text('HN'), marks: [{ type: 'italic' }] }])
+  })
+})

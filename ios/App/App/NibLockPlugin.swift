@@ -49,6 +49,13 @@ final class NibLock {
     /// so it's asked once on coming back, and after that the cover's button
     /// asks. Leaving Nib clears it.
     private var askedHere = false
+    #if targetEnvironment(macCatalyst)
+    /// The window has come to the front since Nib opened. Till then Touch ID
+    /// waits: asked at once, its panel came up over the app in front and
+    /// Nib's window, with the cover on it, stayed behind until clicked in
+    /// the Dock (the owner's recording, 13 December 2026).
+    private var windowShown = false
+    #endif
     /// When Nib went away, in nanoseconds of a clock that keeps counting while
     /// the device sleeps and that setting the date and time can't move. With
     /// `Date()`, setting the clock back opened Nib without asking.
@@ -230,7 +237,7 @@ final class NibLock {
         }
         awayAt = nil
         onlyResigned = false
-        if locked { if !askedHere { ask() } }
+        if locked { if !askedHere { askOnceShown() } }
         else if leaveWhenBack {
             leaveWhenBack = false
             leave()
@@ -480,6 +487,34 @@ final class NibLock {
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
+    /// `ask`, on the Mac only once the window is in front (`windowShown`):
+    /// when AppKit makes it the main window, or after a moment and a half
+    /// at most, so a window that never does is still asked for.
+    private func askOnceShown() {
+        #if targetEnvironment(macCatalyst)
+        if !windowShown {
+            askedHere = true
+            var observer: NSObjectProtocol?
+            var done = false
+            let go = { [weak self] in
+                guard let self, !done else { return }
+                done = true
+                if let observer { NotificationCenter.default.removeObserver(observer) }
+                self.windowShown = true
+                // Left meanwhile: coming back asks.
+                guard self.locked, self.scene?.activationState == .foregroundActive else { return self.askedHere = false }
+                self.ask()
+            }
+            observer = NotificationCenter.default.addObserver(forName: NSNotification.Name("NSWindowDidBecomeMainNotification"), object: nil, queue: .main) { _ in
+                DispatchQueue.main.async { go() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { go() }
+            return
+        }
+        #endif
+        ask()
+    }
+
     /// Face ID or the passcode, to unlock: on coming back to Nib, or from the cover's button.
     private func ask() {
         askedHere = true
@@ -609,7 +644,9 @@ private final class CoverController: UIViewController {
     }
 
     private static func scaled(_ font: UIFont, _ style: UIFont.TextStyle) -> UIFont {
-        UIFontMetrics(forTextStyle: style).scaledFont(for: font)
+        // Grown with the system's text size, to a point: on an iPhone the words hang down from the middle towards
+        // a button pinned to the bottom, and at the largest sizes ran under it (the audit of 2026-12-12).
+        UIFontMetrics(forTextStyle: style).scaledFont(for: font, maximumPointSize: (font.pointSize * 1.4).rounded())
     }
 
     /// What opens Nib, in the words the device itself uses, and its symbol.
@@ -665,8 +702,7 @@ private final class CoverController: UIViewController {
         }
         wordsTop = words.topAnchor.constraint(equalTo: nib.centerYAnchor)
         NSLayoutConstraint.activate([
-            // As LaunchScreen.storyboard has it, so a launch goes from one to
-            // the other with nothing moving.
+            // As index.html's loading screen has it (#nib-opening .nib-mark).
             nib.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             nib.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             nib.widthAnchor.constraint(equalToConstant: 55),
@@ -762,8 +798,10 @@ private final class CoverController: UIViewController {
         }
     }
 
-    /// As it's put up: asleep, as it will stay, at once; or, on a launch, from
-    /// the launch screen's nib, growing into Inkwell as the rest comes in.
+    /// As it's put up: asleep, as it will stay, at once; or, on a launch, coming
+    /// in on the launch screen's paper and growing into Inkwell as the rest
+    /// comes in. The launch screen has no nib of its own: it can't know of
+    /// Lock Nib, Inkwell or Plus, and its white nib went blue (13 December).
     func settle(arriving: Bool) {
         loadViewIfNeeded()
         let inkwell = NibLock.shared.look.inkwell
@@ -771,13 +809,17 @@ private final class CoverController: UIViewController {
         let grown = inkwell ? InkwellView.grown : 1
         let rest: [UIView] = [sleep, words, unlock]
         for view in rest { view.layer.removeAllAnimations() }
+        nib.layer.removeAllAnimations()
         if arriving, m > 0 {
-            nib.sleep(from: 1, to: grown, over: 0.45 * m)
+            nib.alpha = 0
+            UIView.animate(withDuration: 0.25 * m, delay: 0, options: [.curveEaseOut]) { self.nib.alpha = 1 }
+            nib.sleep(from: grown * 0.8, to: grown, over: 0.45 * m)
             for view in rest { view.alpha = 0 }
             UIView.animate(withDuration: 0.3 * m, delay: 0.25 * m, options: [.curveEaseOut]) {
                 for view in rest { view.alpha = 1 }
             }
         } else {
+            nib.alpha = 1
             nib.sleep(from: grown, to: grown, over: 0)
             for view in rest { view.alpha = 1 }
         }

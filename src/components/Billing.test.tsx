@@ -60,6 +60,26 @@ describe('Billing in the app', () => {
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toBeTruthy()
   })
 
+  // The tile said "Until 14 Dec", the page "Free for 14 days, then the plan you pick", as if nothing were on (the audit of 2026-12-12, U14).
+  it('says above the plans until when days of Nib Plus run, and what they don’t open', async () => {
+    store.products.mockResolvedValue({ products: [{ ...MONTHLY, trialDays: 14 }, { ...YEARLY, trialDays: 14 }] })
+    const until = new Date(2026, 11, 14, 15, 0).getTime()
+    render(<Billing entitlement={{ active: false }} pointsUntil={until} onEntitlement={vi.fn()} onBack={vi.fn()} onOpenSync={vi.fn()} />)
+    const said = await screen.findByText(/^Nib Plus is open until/)
+    expect(said.textContent).toContain(new Date(until).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }))
+    expect(said.textContent).toMatch(/everything but sync/)
+    expect(said.textContent).toMatch(/shared drafts/)
+    // Above the plans, which are still there to subscribe with.
+    const plans = await screen.findByRole('radiogroup', { name: 'Plan' })
+    expect(said.compareDocumentPosition(plans) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing of days of Nib Plus with none running, or to a subscriber', async () => {
+    render(<Billing entitlement={{ active: false }} pointsUntil={null} onEntitlement={vi.fn()} onBack={vi.fn()} onOpenSync={vi.fn()} />)
+    await screen.findByRole('radiogroup', { name: 'Plan' })
+    expect(screen.queryByText(/^Nib Plus is open until/)).toBeNull()
+  })
+
   it('says what a failed purchase cost: nothing, unless the App Store charged, and then to try Restore', async () => {
     store.purchase.mockRejectedValue(new Error('network'))
     setup()
@@ -166,6 +186,22 @@ describe('Billing in the app', () => {
     // nibprivacy.com's list is FEATURES: each of its lines stands behind a tile once.
     const placed = GROUPS.flatMap(({ items }) => items.map(({ of }) => of)).sort((a, b) => a - b)
     expect(placed).toEqual(FEATURES.map((_, i) => i))
+    await screen.findByRole('radio', { name: /Yearly/ })
+  })
+
+  // Escape closed all of Settings from an open group (the audit of 2026-12-12).
+  it('closes an open group with Escape, and only the group', async () => {
+    const under = vi.fn()
+    render(
+      <div onKeyDown={(event) => event.key === 'Escape' && under()}>
+        <Billing entitlement={{ active: false }} onEntitlement={vi.fn()} onBack={vi.fn()} onOpenSync={vi.fn()} />
+      </div>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^Your book,/ }))
+    within(screen.getByRole('region', { name: 'Your book' })).getByRole('button', { name: 'Back' }).focus()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('region')).toBeNull())
+    expect(under).not.toHaveBeenCalled()
     await screen.findByRole('radio', { name: /Yearly/ })
   })
 

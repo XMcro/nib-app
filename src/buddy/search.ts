@@ -156,7 +156,8 @@ export function ask(knowledge: Knowledge, question: string): Answer[] {
   if (words.length === 0) return []
   const typing = question.match(/[a-z0-9]+$/i)?.[0]?.toLowerCase()
   const last = words.at(-1)!
-  const sought = words.map((word) => (word === last && typing && typing.length >= 3 && !knowledge.rarity.has(word) ? knowledge.vocabulary.filter((known) => known.startsWith(typing)).slice(0, 8) : [word]))
+  // Only the word being typed is a beginning: not one before a small word after it ("a synonim for").
+  const sought = words.map((word) => (word === last && typing && typing.length >= 3 && wordsOf(typing, true)[0] === last && !knowledge.rarity.has(word) ? knowledge.vocabulary.filter((known) => known.startsWith(typing)).slice(0, 8) : [word]))
   const weigh = (word: string, fields: Indexed['fields']) =>
     (knowledge.rarity.get(word) ?? 0) *
     fields.reduce((sum, { weight, counts }) => {

@@ -1,12 +1,14 @@
 import type { JSONContent } from '@tiptap/react'
 import { FREE_DAYS } from '../../worker/wire.mjs'
-import type { Item, ShareRef } from '../db/db'
+import type { Item, ShareRef, Vault } from '../db/db'
 import { withoutNotes } from '../editor/NoteToSelf'
 import { filterBodyImages, withoutAboutIn } from '../lib/image'
-import { linkTitle, withoutLines } from '../lib/links'
+import { linkWords, withoutLines } from '../lib/links'
 import { withoutWritersLines } from '../lib/fountain'
+import { readJson, writeJson } from '../lib/jsonStorage'
 import { SERVER, SHARE_HOST } from '../lib/server'
-import { newShare, open, PASSWORD_MARK, revealCheck, revealToken, seal, withPassword } from './crypto'
+import { asVault, onVaultChange, unsealLinks } from '../lib/vault'
+import { asShares, newShare, open, PASSWORD_MARK, revealCheck, revealToken, seal, withPassword } from './crypto'
 
 /**
  * Share a draft, from the app: the frozen copy that gets sealed, and the calls
@@ -57,7 +59,7 @@ function sealKey(share: Pick<ShareRef, 'slug' | 'key' | 'password'>): Promise<st
  */
 export function snapshot(item: Pick<Item, 'kind' | 'body'> & Partial<Pick<Item, 'screenplay'>>) {
   const strip = (node: JSONContent): JSONContent => {
-    if (node.type === 'noteLink') return { type: 'text', text: linkTitle(node) }
+    if (node.type === 'noteLink') return { type: 'text', text: linkWords(node) }
     if (node.type === 'image' && node.attrs?.drawing) {
       const { drawing: _drawing, ...attrs } = node.attrs
       return { ...node, attrs: { ...attrs, sketch: true } }
@@ -203,4 +205,48 @@ export function stopSharing(documents: Item[]) {
   for (const share of documents.flatMap((item) => item.shares ?? [])) {
     revokeShare(share).catch((error: unknown) => console.warn('Nib: could not stop sharing a draft', error))
   }
+  // A locked one restored from a backup, the vault not opened since: its shares are here only sealed (db Item
+  // `sealedLinks`), and the seal is going with it. Kept, to be stopped when the vault next opens (`stopLeft`).
+  const sealed = documents.flatMap((item) => (item.vault && item.sealedLinks && item.shares === undefined ? [{ id: item.id, sealedLinks: item.sealedLinks, at: Date.now() }] : []))
+  if (sealed.length) writeJson(LEFT_KEY, [...left(), ...sealed])
 }
+
+const LEFT_KEY = 'nib-shares-left'
+// As long as a share can be made to last, and a while: after it, there's nothing left to stop.
+const LEFT_FOR = 400 * 86_400_000
+type Left = { id: string; sealedLinks: Vault; at: number }
+function left(): Left[] {
+  const kept = readJson<unknown>(LEFT_KEY, [])
+  return Array.isArray(kept) ? (kept as Left[]).filter((one) => one && typeof one.id === 'string' && typeof one.at === 'number' && asVault(one.sealedLinks)) : []
+}
+
+/**
+ * Stops the shares `stopSharing` could only keep sealed, the vault now open to them. One it isn't open to waits for
+ * the passcode that is, till no share could still be up. Best effort, as there: offline, it's tried at the next opening.
+ */
+export function stopLeft(now = Date.now()): Promise<void> {
+  // One at a time: the vault can say it changed twice as it opens.
+  stopping = stopping.then(() => stopNow(now)).catch((error: unknown) => console.warn('Nib: could not stop sharing a draft', error))
+  return stopping
+}
+
+let stopping: Promise<void> = Promise.resolve()
+
+async function stopNow(now: number): Promise<void> {
+  const waiting = left()
+  if (!waiting.length) return
+  const still: Left[] = []
+  for (const one of waiting) {
+    const links = (await unsealLinks(one.id, one.sealedLinks)) as { shares?: unknown } | null
+    if (!links) {
+      if (now - one.at < LEFT_FOR) still.push(one)
+      continue
+    }
+    for (const share of asShares(links.shares) ?? []) {
+      await revokeShare(share).catch((error: unknown) => (console.warn('Nib: could not stop sharing a draft', error), still.includes(one) || still.push(one)))
+    }
+  }
+  writeJson(LEFT_KEY, still)
+}
+
+onVaultChange(() => void stopLeft())

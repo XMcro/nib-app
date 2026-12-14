@@ -51,6 +51,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-10T12:00:00') })
   state.code = 'A-CODE'
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-book', JSON.stringify([[localDay(Date.now()), 1]]))
   localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${localDay(Date.now())}`, day: localDay(Date.now()), sold: [], kind: 'login' }]))
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true }))

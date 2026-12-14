@@ -8,7 +8,7 @@ import { HistoryPanel } from './HistoryPanel'
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
 
-// Pinned to local midday. `relativeTime` says "yesterday" rather than "4h ago"
+// Pinned to local midday. A version says "Yesterday" rather than "Today"
 // once the offset crosses local midnight, so against a real clock these
 // assertions failed every night between 00:00 and roughly 05:00.
 const NOON = new Date(2026, 0, 15, 12, 0, 0).getTime()
@@ -44,13 +44,19 @@ describe('HistoryPanel', () => {
   it('labels the newest revision Current and dates the rest', () => {
     setup([revision('r1', 'now', 0), revision('r2', 'before', 2 * HOUR)])
     expect(screen.getByText('Current')).toBeTruthy()
-    expect(screen.getByText('2h ago')).toBeTruthy()
+    expect(screen.getByText('Today, 10:00 AM')).toBeTruthy()
+  })
+
+  // Twenty saves all read "last week" (the audit of 2026-12-12).
+  it('tells apart versions of the same week, each by its day and time', () => {
+    setup([revision('r1', 'now', 0), revision('r2', 'one', 8 * DAY), revision('r3', 'two', 8 * DAY + 3 * HOUR), revision('r4', 'three', 9 * DAY)])
+    expect(versions().slice(1).map((version) => version.querySelector('div')?.textContent)).toEqual(['Jan 7, 12:00 PM', 'Jan 7, 9:00 AM', 'Jan 6, 12:00 PM'])
   })
 
   it('lets a read-only document’s versions be read, and none of them brought back', async () => {
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
     render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)]} {...handlers} readOnly />)
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     expect(screen.getByText('late').tagName).toBe('DEL')
     expect(screen.queryByRole('button', { name: /Restore this whole version/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /^Bring back/ })).toBeNull()
@@ -60,7 +66,7 @@ describe('HistoryPanel', () => {
     setup([revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)])
     expect(screen.queryByText('late')).toBeNull()
 
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     expect(screen.getByRole('heading').textContent).toBe('Today, 10:00 AM → Current')
     expect(screen.getByText('late').tagName).toBe('DEL')
     expect(screen.getByText('early').tagName).toBe('INS')
@@ -74,7 +80,7 @@ describe('HistoryPanel', () => {
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: true }
     const now = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'The boats came in at dawn.' }] }] }
     render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), revision('r2', 'The boats came in late.', 2 * HOUR)]} now={now} {...handlers} />)
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     expect(screen.getByText('late').tagName).toBe('DEL')
     expect(screen.getByText('at dawn').tagName).toBe('INS')
   })
@@ -96,7 +102,7 @@ describe('HistoryPanel', () => {
   it('offers nothing to compare for the version already on screen', () => {
     setup([revision('r1', 'current text', 0), revision('r2', 'older text', 2 * HOUR)])
     expect(screen.getByText('Current').closest('button')).toBeNull()
-    expect(screen.getByText('2h ago').closest('button')).toBeTruthy()
+    expect(screen.getByText('Today, 10:00 AM').closest('button')).toBeTruthy()
   })
 
   // Moved to Plus 2026-11-20, for everyone: reading a version and restoring it whole stay free.
@@ -104,7 +110,7 @@ describe('HistoryPanel', () => {
     const handlers = { onBack: vi.fn(), onRestore: vi.fn(), onBringBack: vi.fn(), onPlus: vi.fn(), compares: false }
     const older = revision('r2', 'The boats came in late.', 2 * HOUR)
     render(<HistoryPanel revisions={[revision('r1', 'The boats came in early.', 0), older]} {...handlers} />)
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     expect(screen.getByRole('heading').textContent).toBe('Today, 10:00 AM')
     expect(screen.getByText('The boats came in late.')).toBeTruthy()
     expect(document.querySelector('del, ins')).toBeNull()
@@ -119,7 +125,7 @@ describe('HistoryPanel', () => {
   it('restores the version being compared', async () => {
     const older = revision('r2', 'older text', 2 * HOUR)
     const { onRestore } = setup([revision('r1', 'current text', 0), older])
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     await userEvent.click(screen.getByText('Restore this whole version'))
     expect(onRestore).toHaveBeenCalledWith(older)
   })
@@ -156,14 +162,14 @@ describe('HistoryPanel', () => {
     const older = revision('r2', 'The boats came in late.', 2 * HOUR)
     const newest = revision('r1', 'The boats came in early.', 0)
     const { onBringBack } = setup([newest, older])
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     await userEvent.click(screen.getByRole('button', { name: /^Bring back/ }))
     expect(onBringBack).toHaveBeenCalledWith(older, newest.body, older.body)
   })
 
   it('compares an empty version: everything since is added', async () => {
     setup([revision('r1', 'Written since.', 0), revision('r2', '', 2 * HOUR)])
-    await userEvent.click(screen.getByText('2h ago'))
+    await userEvent.click(screen.getByText('Today, 10:00 AM'))
     expect(screen.getByText('Written since.').tagName).toBe('INS')
   })
 })

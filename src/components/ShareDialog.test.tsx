@@ -85,6 +85,19 @@ describe('ShareDialog', () => {
     expect(onShares).toHaveBeenCalledWith([])
   })
 
+  // "7 days from today" on a link with 80 left cut it to 7 (the audit of 2026-12-12).
+  it('offers to extend a link only to a later day than it has, and not at all when none is', async () => {
+    const day = 86_400_000
+    mount(item({ shares: [{ ...NEW, slug: 'X'.repeat(22), expiresAt: Date.now() + 20 * day }] }))
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['to…', '30 days from today', '90 days from today'])
+    cleanup()
+    mount(item({ shares: [{ ...NEW, slug: 'Y'.repeat(22), expiresAt: Date.now() + 80 * day }] }))
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['to…', '90 days from today'])
+    cleanup()
+    mount(item({ shares: [{ ...NEW, slug: 'Z'.repeat(22), expiresAt: Date.now() + 90 * day }] }))
+    expect(screen.queryByRole('combobox', { name: 'Keep it shared for' })).toBeNull()
+  })
+
   it('says why, when the server says no', async () => {
     vi.mocked(shareModule.createShare).mockRejectedValueOnce(new shareModule.ShareError(429, 'You can have 50 drafts shared at once. Revoke one to share another.'))
     mount(item())

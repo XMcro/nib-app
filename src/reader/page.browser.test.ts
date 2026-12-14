@@ -106,6 +106,18 @@ describe('the reader page', () => {
     expect(JSON.stringify(sent)).not.toContain(secrets.key)
   })
 
+  // Errors went into a plain paragraph, unheard; and Send hid the form with the focus in it, "Sent" only a button's new name (the audit of 2026-12-12).
+  it('says what went wrong with a note where a screen reader hears it, and puts the focus on Add another note once it’s sent', async () => {
+    const { root } = await shared()
+    expect(root.querySelector('.noteform .hint')?.getAttribute('role')).toBe('status')
+    await userEvent.click(root.querySelector('.notebar button')!)
+    await userEvent.type(root.querySelector('textarea')!, 'Lovely image.')
+    await userEvent.click(root.querySelector<HTMLButtonElement>('.noteform button[type="submit"]')!)
+    const again = root.querySelector<HTMLButtonElement>('.notebar button')!
+    await expect.poll(() => again.textContent).toBe('Sent. Add another note')
+    expect(document.activeElement).toBe(again)
+  })
+
   it('offers no notes when the writer has turned them off', async () => {
     const { root } = await shared({ notesOn: false })
     expect(root.querySelector('.notebar')).toBeNull()

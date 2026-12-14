@@ -18,12 +18,20 @@ export const NIB_STAMPS: Answer[] = [
     a: 'Open the Market, from its button in the library’s bar or from the Stampbook, press A code for coins at its foot, and type the code. Press Redeem. Each code works once for you, and its coins buy packs and another go at today’s stamp, not Plus.',
   },
   {
+    id: 'nib-stamps-on',
+    topic: 'nib',
+    q: 'How do I turn stamps on?',
+    also: ['where are my stamps', 'stamps gone', 'stamps missing', 'no stampbook', 'no daily pack', 'coins gone', 'turn stamps off', 'hide stamps', 'stop the daily pack'],
+    a: 'In Settings → Features, turn on Stamps, under Keeping going. They’re off until you do: nothing comes up, and no Stampbook or Market in the library’s bar. Nib still collects your stamps and coins each day, and Features says what’s waiting.\n\nTurned on, all your stamps and coins are there, with what was kept meanwhile.',
+    see: ['nib-pack', 'nib-stampbook', 'nib-features'],
+  },
+  {
     id: 'nib-pack',
     topic: 'nib',
     q: 'What is today’s pack?',
     also: ['daily pack', 'open a pack', 'pack of stamps', 'daily stamp'],
-    a: 'The first time you open Nib each day, in the app, a pack of stamps waits for you, free. Tap it to open: a stamp, now and then a rare one, and something to write from if you’d like it, with Write from it to start a note there.\n\nLater puts it off, and it waits beside the way back to the library, as Today’s pack. Opened on another of your devices, it’s opened here too. Your stamps go in the Stampbook.',
-    see: ['nib-stampbook', 'nib-coins'],
+    a: 'The first time you open Nib each day, in the app, a pack of stamps waits for you, free. Tap it to open: a stamp, now and then a rare one, and something to write from if you’d like it, with Write from it to start a note there.\n\nLater puts it off, and it waits beside the way back to the library, as Today’s pack. Opened on another of your devices, it’s opened here too. Your stamps go in the Stampbook.\n\nRather it didn’t come up by itself? Turn off Today’s coins and pack as Nib opens in Settings → Goals, and it waits there for you.',
+    see: ['nib-stampbook', 'nib-coins', 'nib-stamps-on'],
   },
   {
     id: 'nib-stampbook',
@@ -31,7 +39,7 @@ export const NIB_STAMPS: Answer[] = [
     q: 'Where do I see my stamps?',
     also: ['stampbook', 'my stamp collection', 'keepsakes', 'stamp album', 'stamp binder'],
     a: 'In the Stampbook: press its button in the library’s bar, or choose Stampbook in Commands. It opens on how many you’ve found, then a tab for each part: Rarity, Series, Holidays, Keepsakes and Tales. Tap a rarity or a series for its stamps, in sleeves a page at a time: swipe, or use the arrows under them. Tap a stamp for its own page, and search at the top for one by its name or number.\n\nYour stamps are kept on this device, and through iCloud on your others.',
-    see: ['nib-stamp-search', 'nib-stamp-on-note'],
+    see: ['nib-stamp-search', 'nib-stamp-on-note', 'nib-stamps-on'],
   },
   {
     id: 'nib-stamp-odds',
@@ -61,7 +69,7 @@ export const NIB_STAMPS: Answer[] = [
     topic: 'nib',
     q: 'How do I get coins?',
     also: ['earn coins', 'daily coins', 'what are coins for'],
-    a: 'Come back each day, and the day’s coins come up to Collect. The first day brings 10, and each day after doubles it for a week, to 640; miss a day and the week starts over. After a whole week, a new week starts the next day. With a Nib Plus subscription, each day brings two and a half times as many.\n\nWriting brings them too: 200 when a day’s writing reaches 500 words, then more for days in a row and the week’s challenges. And repeat stamps sell for coins in the Market.',
+    a: 'Come back each day, and the day’s coins come up to Collect. The first day brings 10, and each day after doubles it for a week, to 640; miss a day and the week starts over. After a whole week, a new week starts the next day. With a Nib Plus subscription, each day brings two and a half times as many. With Today’s coins and pack as Nib opens turned off in Settings → Goals, the day’s coins wait beside the way back to the library instead, as Today’s coins.\n\nWriting brings them too: 200 when a day’s writing reaches 500 words, then more for days in a row and the week’s challenges. And repeat stamps sell for coins in the Market.',
     see: ['nib-writing-coins', 'nib-market', 'nib-sell-repeats'],
   },
   {

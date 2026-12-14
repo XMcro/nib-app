@@ -25,7 +25,8 @@ const WHAT: Record<Step, { title: string; how: string }> = {
  * and the list of them under it when it's tapped. It takes no focus and moves
  * no text.
  */
-export function FirstSteps({ done, fresh, onPutAway }: { done: Step[]; fresh: Step | null; onPutAway: () => void }) {
+/** `stamp`: stamps are on (lib/features), and the stamp for all four is spoken of. It's kept either way. */
+export function FirstSteps({ done, fresh, stamp, onPutAway }: { done: Step[]; fresh: Step | null; stamp: boolean; onPutAway: () => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
@@ -85,7 +86,7 @@ export function FirstSteps({ done, fresh, onPutAway }: { done: Step[]; fresh: St
         >
           <div className="text-[13px] font-medium">First steps</div>
           <p className="mt-0.5 text-[11px] text-muted">
-            {done.length} of {STEPS.length} done. All four, and there’s a stamp for it.
+            {done.length} of {STEPS.length} done.{stamp ? ' All four, and there’s a stamp for it.' : ''}
           </p>
           <ul className="mt-2.5 flex flex-col gap-2.5">
             {STEPS.map((step) => (
@@ -131,15 +132,17 @@ function Ring({ done }: { done: number }) {
   )
 }
 
-/** All four done: the first steps stamp, pressed on, to keep in the Stampbook. */
-export function FirstStepsDone({ day, onClose }: { day: string; onClose: () => void }) {
+/** All four done: the first steps stamp, pressed on, to keep in the Stampbook. With stamps off (lib/features), the words alone: the stamp is kept, for the day they're on. */
+export function FirstStepsDone({ day, stamp, onClose }: { day: string; stamp: boolean; onClose: () => void }) {
   return (
     <Sheet label="First steps, done" onClose={onClose} focusOnTouch className="nib-pop h-fit w-[min(320px,90vw)] rounded-lg border border-line bg-paper p-5 text-center">
-      <div className="nib-stamp mx-auto w-fit" data-fresh>
-        <StampArt stamp={firstStepsStamp(day)} width={96} />
-      </div>
-      <div className="mt-5 text-[14px] font-medium">First steps, done</div>
-      <p className="mt-1 text-[12px] leading-[1.5] text-muted">You’ve found your way round Nib. This stamp is yours, with the keepsakes in the Stampbook.</p>
+      {stamp && (
+        <div className="nib-stamp mx-auto mb-5 w-fit" data-fresh>
+          <StampArt stamp={firstStepsStamp(day)} width={96} />
+        </div>
+      )}
+      <div className="text-[14px] font-medium">First steps, done</div>
+      <p className="mt-1 text-[12px] leading-[1.5] text-muted">You’ve found your way round Nib.{stamp ? ' This stamp is yours, with the keepsakes in the Stampbook.' : ''}</p>
       <button onClick={onClose} className="nib-tap mt-4 cursor-pointer rounded-md bg-ink px-4 py-1.5 text-[12px] font-medium text-paper">
         Close
       </button>

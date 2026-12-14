@@ -7,12 +7,19 @@ import type { DailyReminder } from '../lib/dailyReminder'
 import { FORMAT_NAMES, RICH_FORMATS, type RichFormat } from '../lib/documentExport'
 import { sizeText } from '../lib/attachment'
 import { setBuddy, useBuddy } from '../lib/buddy'
+import { setDailyCards, useDailyCards } from '../lib/dailyCards'
+import { keptSaid, somethingKept, useKeptOff } from '../lib/keptOff'
+import { FEATURES_HERE, SWITCH_GROUPS, SWITCH_LINES, SWITCH_NAMES, SWITCHES, TYPE_NAMES } from '../lib/featureList'
+import { WriterTypes } from './WriterType'
+import { FEATURES, setFeature, typeOf, useFeatures } from '../lib/features'
+import { invitationsHere } from '../lib/invitationSwitch'
 import { countsAnswer, setCountsAnswer, useCounted } from '../lib/counts'
 import { listFiles } from '../lib/files'
 import { LOCK_AFTER, describeUnlock, lock, unavailableReason, type LockStatus } from '../lib/lock'
 import { STYLE_NAMES, useChosenLook, useLook } from '../lib/look'
 import { nibWindow, type LoginItem } from '../lib/keyboard'
 import { motion } from '../lib/motion'
+import type { Notice } from '../lib/notices'
 import { macApp, nativeApp, touchApp } from '../lib/platform'
 import { searchSettings, settingsIndex, type SettingsPage } from '../lib/settingsSearch'
 import { CONSENT, ON_DEVICE } from '../lib/voiceNotes'
@@ -30,7 +37,7 @@ import { blogPlugin } from '../lib/blog'
 import { Customize } from './Customize'
 import { Goals } from './Goals'
 import { Sheet } from './Sheet'
-import { ActionRow, FileRow, Group, LinkRow, PagePreview, PlaceIcon, PlaceIntro, Ring, SwitchRow, type Place } from './SettingsParts'
+import { ActionRow, FileRow, Group, LinkRow, PagePreview, PlaceIcon, PlaceIntro, Ring, Status, SwitchRow, type Place } from './SettingsParts'
 import { StyleTiles, WallpaperTiles } from './StyleTiles'
 import { SyncPanel } from './SyncPanel'
 import { VoicesPanel } from './VoicesPanel'
@@ -45,6 +52,7 @@ const PARENT: Partial<Record<View, View>> = { sync: 'backup', backupFolder: 'bac
 const PLACES: Partial<Record<View, { name: string; intro: string }>> = {
   look: { name: 'Look', intro: 'Colours, shape and the app icon. Nothing here changes your writing, only how Nib looks around it.' },
   writing: { name: 'Writing', intro: 'How the page reads while you write: the letters, the measure, and what shows around the words.' },
+  features: { name: 'Features', intro: 'Choose how you write, then turn features on or off. Turning one off only hides it: everything you made with it stays, and opens as usual.' },
   backup: { name: 'Sync & backup', intro: 'Your library on your other devices, and copies of it kept somewhere safe.' },
   data: { name: 'Import & export', intro: 'Bring writing in from other apps, and take it out in the format you need.' },
   privacy: { name: 'Privacy', intro: 'Who can open Nib on this device, and what leaves it.' },
@@ -64,6 +72,9 @@ const PANELS = new Set<View>(['sync', 'blog', 'backupFolder'])
 const SIZE: Record<string, string> = { small: 'Small', standard: 'Standard', large: 'Large', larger: 'Larger' }
 const TITLE = 'mb-2 ml-1 text-[13px] font-semibold text-muted'
 const FONT = { mono: 'var(--font-mono)', sans: 'var(--font-sans)', serif: 'var(--nib-serif)' } as const
+/** The rows whose work ends in a word from Nib (fileActions), and what each says while it works. */
+const WORKING = { exportAll: 'Exporting…', exportCurrent: 'Exporting…', exportAs: 'Exporting…', backup: 'Backing up…', restore: 'Restoring…', import: 'Importing…' } as const
+type Working = keyof typeof WORKING
 
 export function Settings({
   theme,
@@ -95,13 +106,16 @@ export function Settings({
   onRateNib,
   onGroups,
   voiceNotes = false,
+  notice = null,
+  onOpenChange,
 }: {
   theme: Theme
   onThemeChange: (theme: Theme) => void
   /** Every folder, by its whole name: for Writing's choice of where Nib opens. */
   folders?: string[]
-  onExport: () => void
-  onExportCurrent: () => void
+  /** These four as promises where they're async: each row is held, and says it's working, till its promise is done. */
+  onExport: () => Promise<void> | void
+  onExportCurrent: () => Promise<void> | void
   onExportCurrentAs: (format: RichFormat) => void
   goal: number
   /** Today's words so far (lib/goal), for Goals' tile. */
@@ -112,8 +126,8 @@ export function Settings({
   /** Winter is among the themes once Christmas Day's present has given it (lib/rewards). */
   winter?: boolean
   canExportCurrent: boolean
-  onImport: (files: File[]) => void
-  onBackup: () => void
+  onImport: (files: File[]) => Promise<void> | void
+  onBackup: () => Promise<void> | void
   /** Says whether it was restored: Settings then makes way for the library and its notice. */
   onRestore: (file: File) => Promise<boolean> | void
   /** The list of every attached file (components/AttachmentsPanel), in the library. */
@@ -122,7 +136,7 @@ export function Settings({
   subscription: Entitlement
   /** Plus's features: with the subscription, or days from the stamp market's points. */
   plus: boolean
-  /** Plus's features open until then by the stamp market's points (lib/market), without the subscription: not sync, not Billing. */
+  /** Plus's features open until then by the stamp market's points (lib/market), without the subscription: not sync. Billing says until when. */
   pointsPlus?: number | null
   /** The stamp market (lib/marketActions), in the app: a style kept for good with coins. */
   market?: StampMarket
@@ -134,7 +148,7 @@ export function Settings({
    * a code, or the palette's "Change sync code…" at Sync, asking. `at` makes
    * a repeat a new request.
    */
-  openTo?: { view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder'; at: number; changeCode?: boolean } | null
+  openTo?: { view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean } | null
   /** Send feedback, in the app (components/TellUs). */
   onFeedback?: () => void
   /** Report a bug, the same form for a bug (components/TellUs). */
@@ -147,8 +161,13 @@ export function Settings({
   onGroups?: () => void
   /** Voice notes can be made on this device (lib/useVoiceNote): the reminder before one, on Privacy. */
   voiceNotes?: boolean
+  /** What Nib last said (lib/notices): what came of an import, export, backup or restore is said again by its row, as the banner is under the sheet. */
+  notice?: Notice | null
+  /** Told as Settings opens and closes. */
+  onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => onOpenChange?.(open), [open, onOpenChange])
   // Billing gets the whole panel rather than a section of it: it is the one
   // place in Nib that takes money, and should read that way.
   const [view, setView] = useState<View>('home')
@@ -158,23 +177,43 @@ export function Settings({
   // "Turn on sync", which would start a second library instead of joining.
   const [joinFirst, setJoinFirst] = useState(false)
   const [changeFirst, setChangeFirst] = useState(false)
+  // The row working, and the last pressed with what Nib had said by then: what it says after is that row's (the audit of 2026-12-12, U7).
+  const [working, setWorking] = useState<Working | null>(null)
+  const [asked, setAsked] = useState<{ row: Working; view: View; since: Notice | null } | null>(null)
   useEffect(() => {
     if (!openTo) return
     setOpen(true)
     setView(openTo.view === 'main' ? 'home' : openTo.view)
     setJoinFirst(openTo.view === 'sync')
     setChangeFirst(openTo.changeCode === true)
+    setAsked(null)
   }, [openTo])
   // A theme of one's own: its tile is drawn in its colours (Customize).
   const own = useChosenLook().ownTheme
   const look = useLook()
   const buddy = useBuddy()
+  const features = useFeatures()
+  const keptOff = useKeptOff()
+  // Goals has something in it: the goal and the year, the pack's reminder, or invitations (iPhone and iPad). With none, it isn't a place.
+  const goalsShown = nativeApp && (features.dailyGoal || features.stamps || (daily !== undefined && invitationsHere))
+  // Your blog turned off (lib/features): its row stays only with a blog connected, to disconnect it.
+  const [blogConnected, setBlogConnected] = useState(false)
+  useEffect(() => {
+    if (!open || !nativeApp || features.blog) return
+    let live = true
+    void blogPlugin.blog().then(({ site }) => live && setBlogConnected(Boolean(site)), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [open, features.blog])
+  const blogShown = features.blog || blogConnected
   const lockStatus = useLockStatus(open && nativeApp && view === 'home')
   // What's typed in the home's search, and what a result points to once its page is open.
   const [query, setQuery] = useState('')
   const seek = useRef<string | null>(null)
   const syncOn = !!sync.code
-  const index = useMemo(() => settingsIndex({ app: nativeApp, mac: macApp, touch: touchApp, feedback: !!onFeedback, share: !!onShareNib, rate: !!onRateNib, winter, sync: syncOn, voice: voiceNotes }), [onFeedback, onShareNib, onRateNib, winter, syncOn, voiceNotes])
+  const index = useMemo(() => settingsIndex({ app: nativeApp, mac: macApp, touch: touchApp, feedback: !!onFeedback, share: !!onShareNib, rate: !!onRateNib, winter, sync: syncOn, voice: voiceNotes, stamps: features.stamps, // Off, but for what's kept all the same: a connected blog's row and a joined group's.
+    off: FEATURES.filter((feature) => !features[feature] && !(feature === 'blog' && blogConnected) && !(feature === 'groups' && onGroups)), goals: goalsShown }), [onFeedback, onShareNib, onRateNib, winter, syncOn, voiceNotes, features, goalsShown, blogConnected, onGroups])
   const found = searchSettings(index, query)
   useStyleSettings()
   useCounted(open, 'settings_opened')
@@ -203,6 +242,13 @@ export function Settings({
     if (view === 'home') from.current = next
     setView(next)
   }
+  // Each held while one works, so none is started twice or over another.
+  const work = (row: Working, action: () => unknown) => {
+    setAsked({ row, view, since: notice })
+    setWorking(row)
+    void Promise.resolve(action()).finally(() => setWorking(null))
+  }
+  const status = (row: Working) => (working === row ? WORKING[row] : asked?.row === row && asked.view === view && notice && notice !== asked.since ? notice.text : '')
   // A tile opens out into its page, from where the tile was; the page folds away back to the home.
   const opening = useRef<DOMRect | null>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -238,11 +284,24 @@ export function Settings({
   }
 
   const themeName = theme === 'custom' ? 'Your own' : (NAMED.find((named) => named.id === theme)?.label ?? THEME_LABEL[theme as Mode])
-  const tiles: { view: View; place: Place; name: string; state: string; note: string; wide?: boolean }[] = [
+  // The kind of writer its switches are the start of (lib/features), or the writer's own mix, with how many are on.
+  const writerType = typeOf(features, buddy, FEATURES_HERE)
+  const switchesOn = SWITCHES.filter((one) => (one === 'inkwell' ? buddy : features[one])).length
+  // Features is wide, beside Look's second row where there are four to a row (after Writing, it left Writing's row a cell short),
+  // and so are two more there, so that no cell is left empty: in the app, Privacy and Help; in a browser, which has neither Goals
+  // nor Privacy, Sync & backup and Import & export.
+  const tiles: { view: View; place: Place; name: string; state: string; note: string; wide?: boolean; wideInFour?: boolean }[] = [
     { view: 'look', place: 'look', name: 'Look', state: `${themeName}, ${STYLE_NAMES[look.style]}`, note: 'Themes, styles, accent and highlight', wide: true },
+    { view: 'features', place: 'features', name: 'Features', state: writerType ? TYPE_NAMES[writerType] : switchesOn ? `Custom, ${switchesOn} on` : 'None on', note: 'Pick what Nib has', wide: true },
     // In the browser, without Goals and Privacy, Writing and Help are two wide: six tiles left two cells empty (the audit of 2026-11-29).
-    { view: 'writing', place: 'writing', name: 'Writing', state: `${SIZE[look.size] ?? 'Standard'} text`, note: 'Text, motion, what shows, toolbars', wide: !nativeApp },
-    ...(nativeApp ? [{ view: 'goals' as View, place: 'goals' as Place, name: 'Goals', state: goal > 0 ? `${goal.toLocaleString()} a day` : 'No daily goal', note: 'Words each day, reminders, your year' }] : []),
+    { view: 'writing', place: 'writing', name: 'Writing', state: `${SIZE[look.size] ?? 'Standard'} text`, note: 'Text, motion, what shows, toolbars', wide: !goalsShown },
+    ...(goalsShown
+      ? [
+          features.dailyGoal
+            ? { view: 'goals' as View, place: 'goals' as Place, name: 'Goals', state: goal > 0 ? `${goal.toLocaleString()} a day` : 'No daily goal', note: 'Words each day, reminders, your year' }
+            : { view: 'goals' as View, place: 'goals' as Place, name: 'Goals', state: 'Daily goal off', note: 'Reminders to write' },
+        ]
+      : []),
     {
       view: 'billing',
       place: 'plus',
@@ -251,11 +310,11 @@ export function Settings({
       note: 'More themes and styles, sync and more',
       wide: true,
     },
-    { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : 'Sync off', note: 'Sync, backups, restoring' },
-    { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog, writing groups' : 'Export and import' },
+    { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : 'Sync off', note: 'Sync, backups, restoring', wideInFour: !nativeApp },
+    { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog, writing groups' : 'Export and import', wideInFour: !nativeApp },
     // Lock Nib by its name: "Locked" is what a locked note says, the vault's (the audit of 2026-11-29).
-    ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Lock Nib on' : 'Lock Nib off', note: 'Lock Nib, privacy mode, usage counts' }] : []),
-    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}`, wide: !nativeApp },
+    ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Lock Nib on' : 'Lock Nib off', note: 'Lock Nib, privacy mode, usage counts', wideInFour: true }] : []),
+    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}`, wide: !nativeApp, wideInFour: true },
   ]
 
   const place = PLACES[view]
@@ -285,6 +344,10 @@ export function Settings({
             className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted pointer-coarse:text-[16px]"
           />
         </label>
+        {/* What's found, said: there before anything's typed, so a screen reader hears it change (the audit of 2026-12-12). */}
+        <p role="status" className="sr-only">
+          {query.trim() ? (found.length ? `${found.length} ${found.length === 1 ? 'setting' : 'settings'} found` : 'No settings found') : ''}
+        </p>
         {query.trim() ? (
           found.length ? (
             <div role="group" aria-label="Found in Settings" className="overflow-hidden rounded-xl border border-line [&>*+*]:border-t [&>*+*]:border-line">
@@ -328,7 +391,7 @@ export function Settings({
                   opening.current = event.currentTarget.getBoundingClientRect()
                   go(tile.view)
                 }}
-                className={`nib-tap flex min-h-[124px] cursor-pointer flex-col items-start gap-1 rounded-2xl border border-line p-4 text-left wrap-anywhere transition-colors hover:bg-item-hover ${tile.wide ? 'col-span-2' : ''} ${tile.place === 'look' ? '@2xl:row-span-2' : ''} ${tile.place === 'plus' ? 'bg-plus-wash' : 'bg-paper'}`}
+                className={`nib-tap flex min-h-[124px] cursor-pointer flex-col items-start gap-1 rounded-2xl border border-line p-4 text-left wrap-anywhere transition-colors hover:bg-item-hover ${tile.wide ? 'col-span-2' : tile.wideInFour ? '@2xl:col-span-2' : ''} ${tile.place === 'look' ? '@2xl:row-span-2' : ''} ${tile.place === 'plus' ? 'bg-plus-wash' : 'bg-paper'}`}
               >
                 <span className="flex items-center gap-2 text-[13.5px] font-semibold text-muted">
                   {tile.place === 'plus' ? (
@@ -353,7 +416,7 @@ export function Settings({
                     </span>
                     <span className="mt-auto pt-2 text-[12.5px] leading-[1.45] text-muted">{tile.note}</span>
                   </>
-                ) : tile.place === 'goals' && goal > 0 ? (
+                ) : tile.place === 'goals' && features.dailyGoal && goal > 0 ? (
                   <span className="mt-auto flex w-full items-end justify-between gap-2 pt-2">
                     <span className="text-[12.5px] leading-[1.45] text-muted">{written.toLocaleString()} written today</span>
                     <Ring part={written / goal} />
@@ -447,9 +510,31 @@ export function Settings({
           </button>
         </div>
 
-        <StyleTiles plus={plus} market={market} onPlus={() => go('billing')} />
+        <StyleTiles plus={plus} market={market} buying={features.stamps} onPlus={() => go('billing')} />
         <WallpaperTiles plus={plus} onPlus={() => go('billing')} />
         <Customize part="look" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => go('billing')} />
+      </>
+    ),
+
+    features: (
+      <>
+        <div className="mb-5">
+          <WriterTypes />
+        </div>
+        {SWITCH_GROUPS.map((group, index) => (
+          <Group key={group.title} title={group.title} foot={index === SWITCH_GROUPS.length - 1 ? 'On this device.' : undefined}>
+            {group.switches.map((one) => (
+              <SwitchRow
+                key={one}
+                label={SWITCH_NAMES[one]}
+                // Off, what Nib has kept for them quietly meanwhile (lib/keptOff).
+                sub={one === 'stamps' && !features.stamps && somethingKept(keptOff) ? `Waiting for you: ${keptSaid(keptOff)}. Turn on Stamps to see them.` : SWITCH_LINES[one]}
+                on={one === 'inkwell' ? buddy : features[one]}
+                onChange={(on) => (one === 'inkwell' ? setBuddy(on) : setFeature(one, on))}
+              />
+            ))}
+          </Group>
+        ))}
       </>
     ),
 
@@ -467,7 +552,7 @@ export function Settings({
         )}
         {/* Only in the app. Which documents are checked is chosen in the
             palette; which rules run is chosen here. Without Plus it counts. */}
-        {nativeApp && (
+        {nativeApp && features.styleCheck && (
           <Group title="Style check" foot={`Checked on this device. Turn it on for a document with Check style in Commands.${plus ? '' : ' It counts what it finds; Nib Plus underlines each one.'}`}>
             {RULES.map((rule) => (
               <label key={rule.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-[14.5px]">
@@ -499,13 +584,19 @@ export function Settings({
         >
           {/* Nib Plus, and only in the app, which writes there (lib/backupFolder). */}
           {nativeApp && <LinkRow label="Backup to a folder" sub="A copy of everything, kept up to date in a folder you choose" locked={!plus} value={plus ? undefined : ''} onClick={() => go(plus ? 'backupFolder' : 'billing')} />}
-          <ActionRow label="Download a full backup" onClick={onBackup} />
+          <ActionRow label="Download a full backup" disabled={working !== null} status={status('backup')} onClick={() => work('backup', onBackup)} />
           <FileRow
             label="Restore from a backup…"
             accept=".json,application/json"
+            disabled={working !== null}
+            status={status('restore')}
             onFiles={([file]) => {
-              if (!confirm('This replaces every note, page, and version stored on this device. This cannot be undone.')) return
-              void Promise.resolve(onRestore(file)).then((restored) => restored && setOpen(false))
+              // With sync on, the next sync merges it with the server's copy, the newer kept (db/items `replaceAll`): nothing seemed to change (the audit of 2026-12-12, U3).
+              const question = syncOn
+                ? 'Sync is on, so the backup is merged with your library rather than put in its place: wherever a note or page is newer on Nib’s server, that stays and the backup’s goes into its History, and what you’ve written since the backup comes back. To have only the backup on this device, cancel and turn off sync first. Restore and merge?'
+                : 'This replaces every note, page, and version stored on this device. This cannot be undone.'
+              if (!confirm(question)) return
+              work('restore', () => Promise.resolve(onRestore(file)).then((restored) => restored && setOpen(false)))
             }}
           />
         </Group>
@@ -525,8 +616,8 @@ export function Settings({
     data: (
       <>
         <Group title="Export">
-          <ActionRow label="Export everything as Markdown" onClick={onExport} />
-          <ActionRow label="Export this one as Markdown" disabled={!canExportCurrent} onClick={onExportCurrent} />
+          <ActionRow label="Export everything as Markdown" disabled={working !== null} status={status('exportAll')} onClick={() => work('exportAll', onExport)} />
+          <ActionRow label="Export this one as Markdown" disabled={!canExportCurrent || working !== null} status={status('exportCurrent')} onClick={() => work('exportCurrent', onExportCurrent)} />
           {/* Nib Plus, and only in the app, where Plus is sold. Without it
               the formats are still shown, and lead to Billing. */}
           {nativeApp && (
@@ -539,14 +630,15 @@ export function Settings({
                 {RICH_FORMATS.map((format) => (
                   <button
                     key={format}
-                    onClick={() => (plus ? onExportCurrentAs(format) : go('billing'))}
-                    disabled={!canExportCurrent}
+                    onClick={() => (plus ? work('exportAs', () => onExportCurrentAs(format)) : go('billing'))}
+                    disabled={!canExportCurrent || working !== null}
                     className="nib-tap cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[13.5px] hover:bg-item-hover disabled:cursor-default disabled:hover:bg-transparent pointer-coarse:min-h-11"
                   >
                     {FORMAT_NAMES[format]}
                   </button>
                 ))}
               </div>
+              <Status text={status('exportAs')} />
             </div>
           )}
         </Group>
@@ -556,20 +648,22 @@ export function Settings({
             sub="Markdown, a Word document, a Fountain or Final Draft screenplay, or an export from Simplenote, Bear, Evernote, Notesnook, Obsidian, Apple Notes, Google Keep, Joplin, UpNote, Zoho Notebook, FuseBase or ColorNote"
             accept={IMPORT_ACCEPT}
             multiple
-            onFiles={onImport}
+            disabled={working !== null}
+            status={status('import')}
+            onFiles={(files) => work('import', () => onImport(files))}
           />
         </Group>
         {/* Nib Plus, and only in the app, which sends to it (lib/blog). */}
-        {nativeApp && (
+        {nativeApp && (blogShown || onGroups) && (
           <Group title="Publish">
-            <LinkRow
+            {blogShown && <LinkRow
               label="Your blog"
               sub="WordPress, Ghost or Micro.blog"
               locked={!plus}
               value={plus ? undefined : ''}
               // Without Plus, still the way to disconnect a blog connected with it; with none connected, to Nib Plus.
               onClick={() => (plus ? go('blog') : void blogPlugin.blog().then(({ site }) => go(site ? 'blog' : 'billing'), () => go('billing')))}
-            />
+            />}
             {/* Beside the blog, the other way writing goes to readers: they were reached only from Commands, which an iPhone's library doesn't have (the audit of 2026-11-29). */}
             {onGroups && (
               <LinkRow
@@ -626,6 +720,7 @@ export function Settings({
     billing: (
       <Billing
         entitlement={subscription}
+        pointsUntil={pointsPlus}
         onEntitlement={(next) => {
           // Plus turned on: Settings makes way for its welcome, whose
           // badge lands in the library or on the gear (PlusWelcome).
@@ -640,7 +735,12 @@ export function Settings({
     blog: <BlogPanel plus={plus} onBack={back} />,
     backupFolder: <BackupFolderPanel folders={folders} onBack={back} />,
     voices: <VoicesPanel />,
-    goals: <Goals goal={goal} onGoalChange={onGoalChange} daily={daily} plus={plus} onOpenBilling={() => go('billing')} onBack={back} />,
+    goals: (
+      <>
+        <Goals goal={goal} onGoalChange={onGoalChange} daily={daily} stamps={features.stamps} counted={features.dailyGoal} plus={plus} onOpenBilling={() => go('billing')} onBack={back} />
+        {features.stamps && <DailyCardsRow />}
+      </>
+    ),
   }
 
   if (!open) return null
@@ -780,6 +880,19 @@ function SpellingRow() {
 function BuddyRow() {
   const on = useBuddy()
   return <SwitchRow label="Inkwell" sub="A nib in the corner to ask about Nib and about writing. On this device." on={on} onChange={setBuddy} />
+}
+
+/**
+ * Today's coins and pack coming up by themselves (lib/dailyCards), on or off, on this device: in Goals, beside the
+ * daily reminder that rings while the pack waits, as the coins and the pack are the app's too (the audit of 12 December).
+ */
+function DailyCardsRow() {
+  const on = useDailyCards()
+  return (
+    <Group>
+      <SwitchRow label="Today’s coins and pack as Nib opens" sub="Off, they wait beside the way back to the library till you open them, and a day you don’t collect still starts the week over. On this device." on={on} onChange={setDailyCards} />
+    </Group>
+  )
 }
 
 function CountsRow() {
@@ -955,6 +1068,8 @@ function Screen({ page, onClose, onBack, backTo = 'Settings', children }: { page
     <Sheet
       label="Settings"
       onClose={onClose}
+      // A page back where there is one: it closed all of Settings from any depth (the audit of 2026-12-12).
+      onEscape={onBack}
       overlay="z-50 flex items-center justify-center bg-black/30 phone:items-stretch"
       focusOnTouch
       className="nib-pop flex h-[min(720px,calc(100dvh-4rem))] max-h-[min(780px,calc(100dvh-4rem))] w-[min(760px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-[0_30px_80px_rgba(10,20,40,0.25)] phone:h-auto phone:max-h-none phone:w-full phone:rounded-none phone:border-0 phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)]"

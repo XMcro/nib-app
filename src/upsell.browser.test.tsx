@@ -73,6 +73,7 @@ beforeEach(async () => {
   // Noon, whatever hour the tests run at: across midnight a pack or the day's coins would come up over the test. Only the date; timers run as ever.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T12:00:00') })
   localStorage.clear()
+  localStorage.setItem('nib-writer-type-asked', 'true') // what kind of writer, asked already (components/WriterTypeSheet): a library with writing is asked
   localStorage.setItem('nib-book', JSON.stringify([[localDay(Date.now()), 1]])) // today's pack, opened already (rewards.browser.test)
   localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${localDay(Date.now())}`, day: localDay(Date.now()), sold: [], kind: 'login' }])) // today's coins, collected already (rewards.browser.test)
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true })) // first steps, put away: a library already here is given them (firsts.browser.test)
@@ -172,23 +173,16 @@ describe('the upgrade popup in the app', () => {
 describe('a new device without Plus', () => {
   beforeEach(() => db.items.clear())
 
-  it('asks for Plus from "Sync from another device", then goes on to the code once it’s bought', async () => {
+  // Once Plus was asked for first, and the code came only after buying: but one subscription covers a writer's devices
+  // (the owner's choice, 12 December), so the code is taken as a browser takes it, and Plus is a Cancel away.
+  it('goes to the code from "Sync from another device" with nothing to buy first, and offers Plus if there’s no code', async () => {
     await act(async () => void render(<App />))
     await userEvent.click(await screen.findByRole('button', { name: 'Sync from another device' }))
-    expect(await screen.findByText('Keeping your writing in step with your other devices is part of Nib Plus.')).toBeTruthy()
-    expect(screen.queryByRole('textbox', { name: 'Sync code' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Get Nib Plus' }))
-    await userEvent.click(await screen.findByText('Welcome to Nib Plus'))
     expect(await screen.findByRole('textbox', { name: 'Sync code' })).toBeTruthy()
-  })
-
-  it('goes nowhere further when the sheet is closed without buying', async () => {
-    await act(async () => void render(<App />))
-    await userEvent.click(await screen.findByRole('button', { name: 'Sync from another device' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
-    await settle()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.queryByRole('textbox', { name: 'Sync code' })).toBeNull()
+    expect(screen.queryByText('Keeping your writing in step with your other devices is part of Nib Plus.')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('button', { name: 'See Nib Plus' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Turn on sync' })).toBeNull()
   })
 })
 

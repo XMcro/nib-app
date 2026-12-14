@@ -345,7 +345,7 @@ export const NIB_DEVICES: Answer[] = [
     topic: 'nib',
     q: 'How do I make the text bigger?',
     also: ['font size', 'bigger text', 'smaller text', 'text too small'],
-    a: 'In Settings → Writing, under Text, choose a Size: Small, Standard, Large or Larger. It’s free.\n\nOn an iPhone, Nib’s own buttons and menus follow iOS’s Larger Text as well.',
+    a: 'In Settings → Writing, under Text, choose a Size: Small, Standard, Large or Larger. It’s free.\n\nOn an iPhone, Nib’s own buttons and menus follow iOS’s Larger Text as well. On an iPad the whole of Nib grows with it, the writing too.',
   },
   {
     id: 'nib-width',

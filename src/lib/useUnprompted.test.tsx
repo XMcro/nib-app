@@ -27,6 +27,7 @@ const { cardCame } = await import('./quiet')
 const { firstUse, goodMoment } = await import('./review')
 const { ROW_MS } = await import('./quiet')
 const { cheer, hush, SAY_MS, spoke } = await import('./cheers')
+const { setDailyCards } = await import('./dailyCards')
 
 type Props = Parameters<typeof useUnprompted>[0]
 const firsts = { begun: true, earned: false, celebrating: false, celebrate: () => {}, grant: () => {} } as unknown as Props['firsts']
@@ -120,6 +121,96 @@ describe('the day’s coins and its pack, coming up unasked', () => {
     act(() => (cardCame(), cardCame()))
     pass(1400)
     expect(result.current.packOpen).toBe(false)
+  })
+
+  // The audit of 12 December (U21): after Collect, a tap outside the coins card closed it, the pack came 0.8 s later, and
+  // the next tap closed that. A tap outside, or Escape, is "not now" for the pack too.
+  it('closed once collected by a tap outside or Escape: the pack put off, as its Later does, and offered again at the next launch', () => {
+    const { result, rerender, unmount } = renderHook((props: Props) => useUnprompted(props), { initialProps: day() })
+    pass(700)
+    expect(result.current.coinsOpen).toBe(true)
+    act(() => result.current.closeCoins(true))
+    rerender(day({ coinsDue: false }))
+    pass(2000)
+    expect(result.current.packOpen).toBe(false)
+    unmount()
+    const next = renderHook((props: Props) => useUnprompted(props), { initialProps: day({ coinsDue: false }) })
+    pass(700)
+    expect(next.result.current.packOpen).toBe('offered')
+  })
+  // Found by the check of that fix: left up over midnight, the card closed by a tap outside put off the new day's pack.
+  it('closed by a tap outside after midnight: only the pack of the day the card was for is put off', () => {
+    const { result, rerender } = renderHook((props: Props) => useUnprompted(props), { initialProps: day() })
+    pass(700)
+    expect(result.current.coinsOpen).toBe(true)
+    // Collected, and the day turns with the card still up.
+    rerender(day({ coinsDue: false }))
+    rerender(day({ today: '2026-11-18' }))
+    act(() => result.current.closeCoins(true))
+    pass(2100)
+    // The new day's coins, then its pack once they're collected and Done closes the card.
+    expect(result.current.coinsOpen).toBe(true)
+    rerender(day({ today: '2026-11-18', coinsDue: false }))
+    act(() => result.current.closeCoins())
+    pass(2100)
+    expect(result.current.packOpen).toBe('offered')
+  })
+})
+
+// The audit of 12 December (U13): the two came up every day, and couldn't be turned off.
+describe('the day’s coins and its pack, turned off in Settings', () => {
+  beforeEach(() => setDailyCards(false))
+  afterEach(() => setDailyCards(true))
+
+  it('don’t come up as Nib opens, nor on a new day', () => {
+    const { result, rerender } = renderHook((props: Props) => useUnprompted(props), { initialProps: day() })
+    pass(2100)
+    expect(result.current.coinsOpen).toBe(false)
+    expect(result.current.packOpen).toBe(false)
+    rerender(day({ today: '2026-11-18' }))
+    pass(2100)
+    expect(result.current.coinsOpen).toBe(false)
+    expect(result.current.packOpen).toBe(false)
+  })
+
+  it('leave the caret, and the keyboard, where they are on coming back on a new day', () => {
+    const writing = caretInWriting()
+    const { result, rerender } = renderHook((props: Props) => useUnprompted(props), { initialProps: day({ coinsDue: false, packWaiting: false }) })
+    pass(700)
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      rerender(day({ today: '2026-11-18' }))
+    })
+    expect(document.activeElement).toBe(writing)
+    pass(1400)
+    expect(result.current.coinsOpen).toBe(false)
+  })
+
+  // Uncollected, they held back all that comes after them, for good.
+  it('don’t hold back what comes after them', async () => {
+    asked.due = 'card'
+    const { result } = renderHook((props: Props) => useUnprompted(props), { initialProps: day() })
+    await act(async () => void vi.advanceTimersByTime(5 * 700))
+    expect(result.current.asking).toBe('card')
+  })
+
+  it('leave the coins to be asked for, once the App Store has said whether Plus is on, and open them when they are', () => {
+    const { result, rerender } = renderHook((props: Props) => useUnprompted(props), { initialProps: day({ plusKnown: false }) })
+    expect(result.current.coinsWaiting).toBe(false)
+    rerender(day())
+    expect(result.current.coinsWaiting).toBe(true)
+    act(() => result.current.openCoins())
+    expect(result.current.coinsOpen).toBe(true)
+    expect(result.current.coinsWaiting).toBe(false)
+    act(() => result.current.closeCoins())
+    rerender(day({ coinsDue: false }))
+    expect(result.current.coinsWaiting).toBe(false)
+    // Turned on again, they come up as ever, and aren't waiting to be asked for.
+    act(() => setDailyCards(true))
+    rerender(day({ today: '2026-11-18' }))
+    expect(result.current.coinsWaiting).toBe(false)
+    pass(700)
+    expect(result.current.coinsOpen).toBe(true)
   })
 })
 

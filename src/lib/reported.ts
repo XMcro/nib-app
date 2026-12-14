@@ -80,7 +80,7 @@ export type BugDetails = { os: string; sync: boolean }
  * sent counts: the server takes counts from the one to a few past the other (worker/counts), and from no version
  * anyone cares to make up.
  */
-export const LATEST = '1.10.17'
+export const LATEST = '1.10.18'
 export const FIRST_COUNTED = '1.10.10'
 
 /** A version as Nib writes it, 1.10.09 for one. */

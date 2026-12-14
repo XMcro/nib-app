@@ -10,6 +10,13 @@ import { describeSync } from '../sync/status'
 import { parseCode } from '../sync/crypto'
 import { liveGroups, loadGroups, readGroups } from '../groups/store'
 
+/**
+ * What turning sync off and deleting the server's library ask, saying what follows: asked by the button's label
+ * changing, a double-click ran them, and WebKit never put the label back (the audit of 2026-12-12, U4).
+ */
+const TURN_OFF = 'Turn off sync on this device? The writing here stays, but this device forgets the sync code: to sync it again you’ll need the code from another device, or a copy you kept. If you have neither, cancel, and the code is shown here to copy.'
+const WIPE = 'Delete your library from Nib’s server? Sync turns off here, and the writing on this device stays. Your other devices stop syncing and say “This sync library no longer exists.”; their writing stays on them. This can’t be undone.'
+
 /** The writing groups this device is in (groups/store): joining a code's library sends them too, their keys with them. */
 async function groupsHere() {
   await loadGroups()
@@ -43,7 +50,7 @@ export function SyncPanel({
   const [showCode, setShowCode] = useState(false)
   const [entry, setEntry] = useState('')
   const [joining, setJoining] = useState(startJoining)
-  const [confirm, setConfirm] = useState<'off' | 'wipe' | 'change' | 'fetch' | 'join' | null>(startChanging ? 'change' : null)
+  const [confirm, setConfirm] = useState<'change' | 'fetch' | 'join' | null>(startChanging ? 'change' : null)
   // What joining would send, as last counted for the question.
   const [here, setHere] = useState(0)
   const [groups, setGroups] = useState(0)
@@ -283,27 +290,20 @@ export function SyncPanel({
                     This device reads the whole library from the server again and merges it with what’s here. Where the two differ, the newer stays and the other goes into that note’s history. Nothing is deleted.
                   </p>
                 )}
+                {/* The window's own question: `confirm` here is the panel's. Not turned off, the code is shown, to keep a copy of first. */}
                 <button
-                  onClick={() =>
-                    confirm === 'off' ? void run(() => sync.turnOff(), 'Couldn’t turn off sync.') : setConfirm('off')
-                  }
-                  onBlur={() => setConfirm(null)}
+                  onClick={() => (window.confirm(TURN_OFF) ? void run(() => sync.turnOff(), 'Couldn’t turn off sync.') : setShowCode(true))}
                   disabled={busy}
-                  className={`${quiet} ${confirm === 'off' ? 'font-medium text-ink' : ''}`}
+                  className={quiet}
                 >
-                  {confirm === 'off' ? 'Turn off on this device?' : 'Turn off sync on this device'}
+                  Turn off sync on this device
                 </button>
                 <button
-                  onClick={() =>
-                    confirm === 'wipe'
-                      ? void run(() => sync.wipe(), 'Couldn’t reach the sync server to delete it.')
-                      : setConfirm('wipe')
-                  }
-                  onBlur={() => setConfirm(null)}
+                  onClick={() => window.confirm(WIPE) && void run(() => sync.wipe(), 'Couldn’t reach the sync server to delete it.')}
                   disabled={busy}
-                  className={`${quiet} ${confirm === 'wipe' ? 'font-medium text-ink' : ''}`}
+                  className={quiet}
                 >
-                  {confirm === 'wipe' ? 'Delete it all from the server?' : 'Delete everything on the server'}
+                  Delete everything on the server
                 </button>
                 <p className="text-[12.5px] leading-[1.5] text-muted">
                   Either way, the writing on this device stays.
@@ -312,14 +312,18 @@ export function SyncPanel({
             </>
           )}
         </>
-      ) : nativeApp && !subscribed ? (
+      ) : nativeApp && !subscribed && !joining ? (
         <>
           <p className="mt-3 text-[13px] leading-[1.5] text-muted">
             Keep your writing on your iPhone, iPad and Mac, encrypted before it leaves each
-            device. Sync is part of Nib Plus.
+            device. Sync is part of Nib Plus. One subscription covers all your devices: if another of yours syncs already, use its code here.
           </p>
           <button onClick={onOpenBilling} className={`${secondary} mt-2.5`}>
             See Nib Plus
+          </button>
+          {/* A library another device's subscription pays for takes any device with its code, as a browser joins it (the audit of 2026-12-12, U15). Making one still takes this device's own. */}
+          <button onClick={() => setJoining(true)} className={`${secondary} mt-1.5`}>
+            Use a code from another device
           </button>
         </>
       ) : nativeApp && !joining ? (
@@ -426,7 +430,7 @@ function SignedSync({ sync }: { sync: Sync }) {
  */
 function Inbox({ sync }: { sync: Sync }) {
   const [inbox, setInbox] = useState<InboxAt | null | undefined>(undefined)
-  const [confirm, setConfirm] = useState<'on' | 'new' | 'off' | null>(null)
+  const [confirm, setConfirm] = useState<'on' | null>(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   /** Which was just copied: the address, or the code for the browser extension. */
@@ -510,19 +514,13 @@ function Inbox({ sync }: { sync: Sync }) {
               {copied === 'clipper' ? 'Copied' : 'Copy the code for Nib’s browser extension'}
             </button>
           )}
-          <button onClick={() => (confirm === 'new' ? void run(() => sync.newInboxAddress()) : setConfirm('new'))} onBlur={() => setConfirm(null)} disabled={busy} className={asked('new')}>
-            {confirm === 'new' ? 'Replace the address?' : 'New address'}
+          {/* Asked as Turn off sync is, with what goes said (the audit of 2026-12-12, U4). */}
+          <button onClick={() => window.confirm('Replace the inbox’s address? The address in use now stops working at once.') && void run(() => sync.newInboxAddress())} disabled={busy} className={quiet}>
+            New address
           </button>
-          {confirm === 'new' && <p className={note}>The address in use now stops working at once.</p>}
-          <button
-            onClick={() => (confirm === 'off' ? void run(async () => (await sync.endInbox(), null)) : setConfirm('off'))}
-            onBlur={() => setConfirm(null)}
-            disabled={busy}
-            className={asked('off')}
-          >
-            {confirm === 'off' ? 'Turn off the inbox?' : 'Turn off the inbox'}
+          <button onClick={() => window.confirm('Turn off the inbox? Its address stops working, and notes waiting on the server are deleted.') && void run(async () => (await sync.endInbox(), null))} disabled={busy} className={quiet}>
+            Turn off the inbox
           </button>
-          {confirm === 'off' && <p className={note}>Its address stops working, and notes waiting on the server are deleted.</p>}
         </>
       )}
       {message && (

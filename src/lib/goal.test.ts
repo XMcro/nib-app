@@ -184,6 +184,13 @@ describe('streakAfter', () => {
     expect(streakAfter(500, 500, MONDAY + 2 * DAY, { [localDay(MONDAY)]: 300, [localDay(MONDAY + DAY)]: 300 })).toBe(3)
   })
 
+  it('keeps the run whole while the device’s date is behind its last day: a flight west, or the clock set back', () => {
+    localStorage.setItem('nib-goal-streak', JSON.stringify({ last: localDay(MONDAY), count: 60 }))
+    const week = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [localDay(MONDAY - (i + 2) * DAY), 1000]))
+    expect(streakAfter(0, 1000, MONDAY - DAY, week)).toBe(60)
+    expect(streakRecord()).toEqual({ last: localDay(MONDAY), count: 60 })
+  })
+
   it('uses the writer’s own calendar day', () => {
     expect(localDay(new Date(2026, 8, 21, 23, 59).getTime())).toBe('2026-09-21')
     expect(localDay(new Date(2026, 8, 22, 0, 1).getTime())).toBe('2026-09-22')

@@ -300,7 +300,8 @@ export function Summary({ item, lines, onSummary }: { item: Item; lines: 1 | 3; 
       rows={lines}
       aria-label={`Summary of ${title}`}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
+        // Not the Return that takes the words an input method offers: that one is the input method's.
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
           event.preventDefault()
           done(true)
         } else if (event.key === 'Escape') {

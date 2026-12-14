@@ -32,10 +32,12 @@ describe('parseImport', () => {
     )
     const incoming = parseImport(md, 'note')
 
+    // Each made on 5 August, which its date line says: noon that day, in UTC as it was written.
+    const made = Date.UTC(2026, 7, 5, 12)
     expect(incoming).toEqual([
-      { kind: 'note', markdown: 'first note' },
-      { kind: 'note', markdown: 'second note' },
-      { kind: 'page', markdown: 'a page' },
+      { kind: 'note', markdown: 'first note', createdAt: made },
+      { kind: 'note', markdown: 'second note', createdAt: made },
+      { kind: 'page', markdown: 'a page', createdAt: made },
     ])
   })
 
@@ -54,7 +56,7 @@ describe('parseImport', () => {
 
   it('round-trips a notes-only export', () => {
     const md = buildExport([item('note', 'only one')], [], Date.parse('2026-08-07'))
-    expect(parseImport(md, 'page')).toEqual([{ kind: 'note', markdown: 'only one' }])
+    expect(parseImport(md, 'page')).toEqual([{ kind: 'note', markdown: 'only one', createdAt: Date.UTC(2026, 7, 5, 12) }])
   })
 
   it('keeps body content that merely looks like a header line', () => {

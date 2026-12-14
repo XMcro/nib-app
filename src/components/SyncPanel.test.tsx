@@ -29,13 +29,14 @@ function setup({
   active = true,
   native = true,
   signing = null,
+  startJoining = false,
   startChanging = false,
   manual = false,
   status = undefined,
   inbox = undefined,
   here = 0,
   groups = 0,
-}: { code?: string | null; active?: boolean; native?: boolean; signing?: { device: boolean; required: boolean } | null; startChanging?: boolean; manual?: boolean; status?: Sync['status']; inbox?: string | null; here?: number; groups?: number } = {}) {
+}: { code?: string | null; active?: boolean; native?: boolean; signing?: { device: boolean; required: boolean } | null; startJoining?: boolean; startChanging?: boolean; manual?: boolean; status?: Sync['status']; inbox?: string | null; here?: number; groups?: number } = {}) {
   platform.native = native
   const sync: Sync = {
     status: code ? { state: 'synced', at: Date.now() } : { state: 'off' },
@@ -58,15 +59,38 @@ function setup({
     ...(status ? { status } : {}),
   }
   const onOpenBilling = vi.fn()
-  render(<SyncPanel sync={sync} subscribed={active} startChanging={startChanging} onBack={vi.fn()} onOpenBilling={onOpenBilling} countHere={async () => here} countGroups={async () => groups} />)
+  render(<SyncPanel sync={sync} subscribed={active} startJoining={startJoining} startChanging={startChanging} onBack={vi.fn()} onOpenBilling={onOpenBilling} countHere={async () => here} countGroups={async () => groups} />)
   return { sync, onOpenBilling }
 }
 
 describe('SyncPanel', () => {
-  it('sends someone without Plus to Billing', async () => {
+  it('sends someone without Plus to Billing to start a library: only a subscription makes one', async () => {
     const { onOpenBilling } = setup({ active: false })
+    expect(screen.queryByRole('button', { name: 'Turn on sync' })).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'See Nib Plus' }))
     expect(onOpenBilling).toHaveBeenCalledOnce()
+  })
+
+  // The audit of 2026-12-12 (U15): a library another device's subscription pays for, joined with its code as a browser
+  // joins it. The server asks a joining device for nothing but the code (useSync `join`).
+  it('in the app without its own subscription, joins with a code from another device, as a browser does', async () => {
+    const { sync, onOpenBilling } = setup({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    expect(screen.getByText('Enter the sync code from your other device.')).toBeTruthy()
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(sync.join).toHaveBeenCalledWith(CODE)
+    expect(sync.create).not.toHaveBeenCalled()
+    expect(onOpenBilling).not.toHaveBeenCalled()
+  })
+
+  // The welcome's "Sync from another device", or a device whose App Store hasn't answered yet.
+  it('opens at the code form when asked to, without its own subscription too, and Cancel offers Nib Plus again', async () => {
+    setup({ active: false, startJoining: true })
+    expect(screen.getByLabelText('Sync code')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'See Nib Plus' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Use a code from another device' })).toBeTruthy()
+    expect(screen.getByText(/Sync is part of Nib Plus\. One subscription covers all your devices: if another of yours syncs already, use its code here\./)).toBeTruthy()
   })
 
   it('creates a library and shows its code once', async () => {
@@ -187,18 +211,35 @@ describe('SyncPanel', () => {
     expect(screen.queryByRole('button', { name: 'Turn on sync' })).toBeNull()
     expect(screen.getByLabelText('Sync code')).toBeTruthy()
     expect(screen.getByText(/sold in the Nib app/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'See Nib Plus' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   })
 
-  it('asks twice before turning off or deleting the server copy', async () => {
+  // Asked only by the button's label changing, a double-click deleted the library, and WebKit never put the label back (the audit of 2026-12-12, U4).
+  it('asks before deleting the server copy, saying what follows on the other devices, and a double-click doesn’t answer', async () => {
     const { sync } = setup({ code: CODE })
-    await userEvent.click(screen.getByRole('button', { name: 'Delete everything on the server' }))
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Delete everything on the server' }))
     expect(sync.wipe).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Delete it all from the server?' }))
+    expect(asked.mock.calls[0][0]).toMatch(/This sync library no longer exists\./)
+    asked.mockReturnValue(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Delete everything on the server' }))
     expect(sync.wipe).toHaveBeenCalledOnce()
+    asked.mockRestore()
+  })
 
+  it('asks before turning off, saying the code is forgotten here, and shows it to copy if the answer is no', async () => {
+    const { sync } = setup({ code: CODE })
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Turn off sync on this device' }))
+    expect(sync.turnOff).not.toHaveBeenCalled()
+    expect(asked.mock.calls[0][0]).toMatch(/forgets the sync code/)
+    expect(screen.getByText(CODE)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeTruthy()
+    asked.mockReturnValue(true)
     await userEvent.click(screen.getByRole('button', { name: 'Turn off sync on this device' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off on this device?' }))
     expect(sync.turnOff).toHaveBeenCalledOnce()
+    asked.mockRestore()
   })
 
   // A code that has got out: everything moves to a new one, and the old
@@ -233,6 +274,11 @@ describe('SyncPanel', () => {
   it('offers to change the code only in the app, with Plus: a new library needs it', () => {
     setup({ code: CODE, native: false, active: false })
     expect(screen.queryByRole('button', { name: 'Change the sync code' })).toBeNull()
+    cleanup()
+    // Joined with another device's code: still the device's own subscription.
+    setup({ code: CODE, active: false })
+    expect(screen.queryByRole('button', { name: 'Change the sync code' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sync now' })).toBeTruthy()
   })
 
   it('shows the code when asked', async () => {
@@ -406,22 +452,28 @@ describe('SyncPanel and the inbox', () => {
     expect(screen.queryByRole('button', { name: 'Copy the code for Nib’s browser extension' })).toBeNull()
   })
 
-  it('asks twice before replacing the address, saying the old one stops, then shows the new one', async () => {
+  it('asks before replacing the address, saying the old one stops, then shows the new one', async () => {
     const { sync } = setup({ code: CODE, inbox: ADDRESS })
-    await userEvent.click(await screen.findByRole('button', { name: 'New address' }))
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await userEvent.dblClick(await screen.findByRole('button', { name: 'New address' }))
     expect(sync.newInboxAddress).not.toHaveBeenCalled()
-    expect(screen.getByText('The address in use now stops working at once.')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'Replace the address?' }))
+    expect(asked.mock.calls[0][0]).toMatch(/The address in use now stops working at once\./)
+    asked.mockReturnValue(true)
+    await userEvent.click(screen.getByRole('button', { name: 'New address' }))
     expect(sync.newInboxAddress).toHaveBeenCalledOnce()
     await vi.waitFor(() => expect(screen.getByLabelText('Inbox address').textContent).toBe(NEW_ADDRESS))
+    asked.mockRestore()
   })
 
-  it('asks twice before turning it off, saying what goes, then offers to turn it on again', async () => {
+  it('asks before turning it off, saying what goes, then offers to turn it on again', async () => {
     const { sync } = setup({ code: CODE, inbox: ADDRESS })
-    await userEvent.click(await screen.findByRole('button', { name: 'Turn off the inbox' }))
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await userEvent.dblClick(await screen.findByRole('button', { name: 'Turn off the inbox' }))
     expect(sync.endInbox).not.toHaveBeenCalled()
-    expect(screen.getByText('Its address stops working, and notes waiting on the server are deleted.')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off the inbox?' }))
+    expect(asked.mock.calls[0][0]).toMatch(/Its address stops working, and notes waiting on the server are deleted\./)
+    asked.mockReturnValue(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off the inbox' }))
+    asked.mockRestore()
     expect(sync.endInbox).toHaveBeenCalledOnce()
     expect(await screen.findByRole('button', { name: 'Turn on the inbox' })).toBeTruthy()
     expect(screen.queryByLabelText('Inbox address')).toBeNull()
@@ -438,8 +490,8 @@ describe('SyncPanel and the inbox', () => {
 
     const on = setup({ code: CODE, inbox: ADDRESS })
     vi.mocked(on.sync.endInbox).mockRejectedValueOnce(new TypeError('Load failed'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
     await userEvent.click(await screen.findByRole('button', { name: 'Turn off the inbox' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Turn off the inbox?' }))
     expect(await screen.findByText('Couldn’t reach the sync server. Nothing has changed.')).toBeTruthy()
     expect(screen.getByLabelText('Inbox address').textContent).toBe(ADDRESS)
     expect(screen.queryByText('Load failed')).toBeNull()

@@ -136,6 +136,29 @@ describe('the vault', () => {
     expect(await vault.unseal('doc-1', locked[0].vault)).toBeNull()
   })
 
+  // A locked note's shares and blog posts (db Item `sealedLinks`), for a backup to hold in their place.
+  it('seals a locked note’s shares apart from its text, bound to it, and under a new passcode before it’s adopted', async () => {
+    const links = { shares: [{ slug: 'S'.repeat(22), key: 'K'.repeat(43), owner: 'O'.repeat(43), createdAt: 1, expiresAt: 2 }] }
+    const locked = await lockedOne()
+    await expect(vault.sealLinks('doc-1', links, locked[0].vault.salt)).rejects.toThrow('The vault is locked.')
+    await vault.openVault('harbour lights', locked)
+    const sealed = await vault.sealLinks('doc-1', links, locked[0].vault.salt)
+    expect(JSON.stringify(sealed)).not.toContain('K'.repeat(43))
+    expect(await vault.unsealLinks('doc-1', sealed)).toEqual(links)
+    // Neither another note's, nor its text.
+    expect(await vault.unsealLinks('doc-2', sealed)).toBeNull()
+    expect(await vault.unseal('doc-1', sealed).catch(() => null)).toBeNull()
+
+    // Sealed under the new passcode with the text (db/items `reseal`), and opened by it once it's taken up.
+    const { sealed: next, adopt } = await vault.changePasscode('new tide', locked)
+    const moved = await vault.sealLinks('doc-1', links, next.get('doc-1')!.salt)
+    expect(await vault.unsealLinks('doc-1', moved)).toBeNull()
+    adopt()
+    expect(await vault.unsealLinks('doc-1', moved)).toEqual(links)
+    vault.closeVault()
+    expect(await vault.unsealLinks('doc-1', moved)).toBeNull()
+  })
+
   it('won’t change the passcode while anything locked can’t be opened', async () => {
     const locked = await lockedOne()
     await expect(vault.changePasscode('new tide', locked)).rejects.toThrow('Open the vault first.')

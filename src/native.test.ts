@@ -385,6 +385,15 @@ describe('what the app tells the page', () => {
     expect(html).toContain('window.nibLaunchedLocked === true')
   })
 
+  // On the Mac, asked at once at a launch, Touch ID's panel came up over the app in front and the window stayed behind it.
+  it('asks for Touch ID on the Mac only once the window is in front, or after a moment and a half', () => {
+    expect(lockPlugin).toContain('if locked { if !askedHere { askOnceShown() } }')
+    const waiting = lockPlugin.slice(lockPlugin.indexOf('private func askOnceShown()'), lockPlugin.indexOf('private func ask()'))
+    expect(waiting).toContain('#if targetEnvironment(macCatalyst)')
+    expect(waiting).toContain('NSNotification.Name("NSWindowDidBecomeMainNotification")')
+    expect(waiting).toContain('.now() + 1.5')
+  })
+
   it('offers the delays Settings offers', () => {
     expect(firsts(lockPlugin, /static let delays = \[([^\]]+)\]/g)[0].split(', ').map(Number)).toEqual(LOCK_AFTER.map(([seconds]) => seconds))
   })
@@ -430,7 +439,7 @@ describe('what the app tells the page', () => {
   it('asks on coming back to Nib, not on coming back from its own Face ID sheet, and again once Nib has been left', () => {
     const body = (name: string) => found(lockPlugin, new RegExp(`func ${name}\\(\\) \\{([\\s\\S]*?)\\n    \\}\\n`, 'g'))[0][1]
     // Asked once on coming back; Cancel leaves the cover and its button.
-    expect(body('sceneDidBecomeActive')).toMatch(/if locked \{ if !askedHere \{ ask\(\) \} \}/)
+    expect(body('sceneDidBecomeActive')).toMatch(/if locked \{ if !askedHere \{ askOnceShown\(\) \} \}/)
     expect(body('ask')).toMatch(/^\s+askedHere = true\n[\s\S]*authenticate\(reason: "unlock your notes"\)/)
     // The button asks whenever it's pressed.
     expect(lockPlugin).toMatch(/CoverController \{ \[weak self\] in\n\s+self\?\.ask\(\)/)
@@ -794,7 +803,8 @@ describe('what the app tells the page', () => {
     expect(read_).toMatch(/^\s+guard let path = call\.getString\("path"\), path == "([^"]+)",[^\n]* else \{ return call\.reject\(/)
     expect(firsts(read_, /path == "([^"]+)"/g)).toEqual([LIST])
     // The one file the page reads there.
-    expect(firsts(page, /folderPlugin\.read\(\{ path: (\w+) \}\)/g)).toEqual(['LIST'])
+    // Read twice: for the day's backup, and to take a note just locked out of the folder (lib/backupFolder `lockedOut`).
+    expect([...new Set(firsts(page, /folderPlugin\.read\(\{ path: (\w+) \}\)/g))]).toEqual(['LIST'])
   })
 
   it('goes on with a paused voice note when asked only with Nib in front, its cover down; after a call, by itself', () => {
@@ -891,12 +901,18 @@ describe('the launch frame', () => {
     expect(vite).toContain(`theme_color: '${light.shell}'`)
   })
 
-  it('has the nib the same size wherever it lies over another', () => {
-    const [, width, height] = found(read('ios/App/App/Base.lproj/LaunchScreen.storyboard'), /image="LaunchMark"[^>]*>\s*<rect key="frame" x="\d+" y="\d+" width="(\d+)" height="(\d+)"/g)[0]
-    for (const swift of [main, lockPlugin]) {
-      expect(swift).toContain(`nib.widthAnchor.constraint(equalToConstant: ${width})`)
-      expect(swift).toContain(`nib.heightAnchor.constraint(equalToConstant: ${height})`)
-    }
+  // The system's launch screen can't know of Lock Nib, Inkwell or Plus: its white nib went to a blue Inkwell on a locked
+  // launch, between a blue app icon and the cover (the owner's recording, 13 December 2026). Only paper now, and what
+  // comes next comes in: the loading screen's nib, or the cover's.
+  it('has no nib on the launch screen nor on the frame laid over the web view, and what follows them comes in', () => {
+    expect(read('ios/App/App/Base.lproj/LaunchScreen.storyboard')).not.toContain('LaunchMark')
+    expect(main).not.toContain('LaunchMark')
+    expect(html).toMatch(/#nib-opening:not\(\.locked\) \.nib-mark \{\s*animation: nib-in /)
+    expect(lockPlugin).toMatch(/if arriving, m > 0 \{\s*nib\.alpha = 0/)
+  })
+
+  it('has the nib the same size on the lock cover as on the loading screen', () => {
+    const [, width, height] = found(lockPlugin, /nib\.widthAnchor\.constraint\(equalToConstant: (\d+)\),\s*nib\.heightAnchor\.constraint\(equalToConstant: (\d+)\)/g)[0]
     expect(html).toMatch(new RegExp(`\\.nib-mark \\{\\s*width: ${width}px;\\s*height: ${height}px;`))
   })
 })

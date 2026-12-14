@@ -41,7 +41,11 @@ export function goToBlock(editor: Editor, block: string) {
     if (at < 0 && node.attrs.blockId === block) at = pos
     return at < 0
   })
-  if (at < 0) return
+  if (at >= 0) arriveAt(editor, at)
+}
+
+/** Goes to the line that starts at `at`, and shows it for a moment. */
+function arriveAt(editor: Editor, at: number) {
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at + 1)).setMeta(arriveKey, at))
   // Once it's drawn, and anything folded over it has opened.
   requestAnimationFrame(() => {

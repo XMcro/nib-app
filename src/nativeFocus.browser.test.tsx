@@ -56,6 +56,8 @@ beforeEach(() => {
   // Noon, whatever hour the tests run at: across midnight a pack or the day's coins would come up over the test. Only the date; timers run as ever.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T12:00:00') })
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): the day's coins and pack are among what comes up
   localStorage.setItem('nib-book', JSON.stringify([[localDay(Date.now()), 1]])) // today's pack, opened already (rewards.browser.test)
   localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${localDay(Date.now())}`, day: localDay(Date.now()), sold: [], kind: 'login' }])) // today's coins, collected already (rewards.browser.test)
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true })) // first steps, put away: a library already here is given them (firsts.browser.test)
@@ -98,6 +100,8 @@ describe('in the iOS app', () => {
     await db.items.clear()
     await page.viewport(375, 812)
     await act(async () => void render(<App />))
+    // Its first page's button leads to what they write (components/Welcome), and starts writing from there.
+    await userEvent.click(await screen.findByRole('button', { name: 'Next' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Start writing' }))
     await expect.poll(() => document.querySelector<HTMLElement>('.nib-library')!.dataset.open).toBe('false')
     await expect.poll(editorFocused).toBe(true)

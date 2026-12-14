@@ -74,6 +74,11 @@ export async function sendCounts(now = Date.now()) {
     // Taken, or refused for good (a day too old): either way it's done with.
     const all = kept()
     delete all[day]
-    localStorage.setItem(COUNTS_KEY, JSON.stringify(all))
+    // Storage full, it's sent again another day: a write is let go, as `count`'s is.
+    try {
+      localStorage.setItem(COUNTS_KEY, JSON.stringify(all))
+    } catch {
+      return
+    }
   }
 }

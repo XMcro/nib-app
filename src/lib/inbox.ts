@@ -191,10 +191,17 @@ async function drain(addToOpen: (id: string, content: JSONContent[]) => boolean,
     const kind: Kind = target?.kind ?? (part && part !== 'selection' && kept ? 'page' : 'note')
     if (part) body.content = kept ? withWebPage(body.content!, capture.page!, kind) : [...body.content!, said('The page’s text wasn’t kept: saving more than what’s selected is part of Nib Plus.')]
     body.content!.push(...(await sharedBlocks(capture.files, DOC_BUDGET - (target ? pictureBytes(target.body) : 0))))
-    if (target) {
-      if (!addToOpen(target.id, body.content!)) {
-        await items.update(target.id, { ...target.body, content: [...(target.body.content ?? []), ...body.content!] }, { expectedVersion: target.version })
-      }
+    let into = target !== undefined && addToOpen(target.id, body.content!)
+    if (target && !into) {
+      // After the note as it is when it's written, not as it was read before the pictures: an edit sync brought in
+      // between was written over (the audit of 2026-12-12, B6). Not if it's been locked, made read-only or put in
+      // the trash since: then it's a note of its own.
+      await items.amend(target.id, (stored) => {
+        into = true
+        return { ...stored, content: [...(stored.content ?? []), ...body.content!] }
+      })
+    }
+    if (target && into) {
       // Written somewhere else, as a capture is: not today's words (lib/writtenHere).
       notWrittenHere(target.id, countWords(plainText(body)))
       await inbox.ack({ ids: [capture.id] })

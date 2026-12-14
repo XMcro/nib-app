@@ -4,7 +4,7 @@ import * as items from '../db/items'
 import { describeExpiry } from '../lib/expiry'
 import { ExpiryDialog } from './ExpiryDialog'
 
-type Row = { id: string; label: string; run: () => void }
+type Row = { id: string; label: string; kept?: boolean; run: () => void }
 
 const EXPIRY_PLUS = 'A date for a note or page to move itself to the trash is part of Nib Plus.'
 
@@ -33,6 +33,6 @@ export function useDocumentExpiry(activeItem: Item | undefined, focusMode: boole
      * date off; with none, as Plus's rows are (`plusRow`, App).
      */
     commands: (plusRow: (row: Row, reason: string) => Row[]): Row[] =>
-      !activeItem ? [] : current ? [{ id: 'expiry', label: 'Change expiry date…', run: () => setSetting(true) }] : plusRow({ id: 'expiry', label: 'Set an expiry date…', run: () => setSetting(true) }, EXPIRY_PLUS),
+      !activeItem ? [] : current ? [{ id: 'expiry', label: 'Change expiry date…', kept: true, run: () => setSetting(true) }] : plusRow({ id: 'expiry', label: 'Set an expiry date…', run: () => setSetting(true) }, EXPIRY_PLUS),
   }
 }

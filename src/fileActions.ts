@@ -46,6 +46,9 @@ export const RICH_EXPORT_PLUS = 'Word, PDF and HTML export are part of Nib Plus.
 /** A locked document asked for with the vault shut. */
 const LOCKED_EXPORT = 'This is locked. Open the vault to export it.'
 
+/** A post on its way to the blog: one at a time, as a second press while it went made a second draft. Here, as fileActions is made anew each render. */
+let sending = false
+
 /** What to say when a file didn't leave Nib: on the Mac, a folder that wouldn't take it (lib/download), else `otherwise`. */
 const notHanded = (error: unknown, otherwise: string) => (error instanceof SaveRefused ? 'That folder wouldn’t take the file. Try another, such as Downloads.' : otherwise)
 
@@ -345,6 +348,16 @@ export function fileActions({
    */
   async function sendToBlog() {
     if (!features) return askPlus(BLOG_PLUS)
+    if (sending) return
+    sending = true
+    try {
+      await sendingToBlog()
+    } finally {
+      sending = false
+    }
+  }
+
+  async function sendingToBlog() {
     const { site } = await blogPlugin.blog().catch(() => ({ site: undefined }))
     if (!site) return openBlog?.()
     const host = new URL(site).host
@@ -422,7 +435,7 @@ export function fileActions({
         skipped.push(...result.skipped)
       }
       // [[Title]] becomes a link where a note has that title: one already
-      // here, or, first, one from this same import.
+      // here, or, first, one from this same import. Not in a screenplay or a Word document, where it's words.
       const ids = imported.map(() => crypto.randomUUID())
       const byTitle = new Map<string, string>()
       for (const item of everything) byTitle.set(titleOf(item.body).toLowerCase(), item.id)
@@ -440,7 +453,7 @@ export function fileActions({
         return { name, color: colors.get(key)! }
       }
       const bodies = linkWikiLinks(
-        imported.map((document, i) => ({ id: ids[i], body: document.body, vault: document.vault })),
+        imported.map((document, i) => ({ id: ids[i], body: document.body, vault: document.vault, links: document.links })),
         (title) => byTitle.get(title.toLowerCase()),
       )
       await items.createMany(

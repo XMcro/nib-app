@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { DEFAULT_TIME } from '../lib/dailyReminder'
+import { macApp } from '../lib/platform'
 import { ReminderError } from '../lib/reminders'
+import { MacTime } from './MacTime'
 import { Sheet } from './Sheet'
 
 /**
@@ -34,13 +36,18 @@ export function DailyReminderOffer({ onSet, onDecline }: { onSet: (time: string)
       </p>
       <label className="mt-3 flex items-center justify-between gap-3 rounded-md border border-line px-2 py-1.5">
         <span className="text-[12px] font-medium">Each day at</span>
-        <input
-          type="time"
-          value={time}
-          onChange={(event) => setTime(event.target.value)}
-          aria-label="Remind me at"
-          className="bg-transparent text-right text-[12px] text-ink outline-none pointer-coarse:text-[16px]"
-        />
+        {/* The Mac's wheel isn't allowed there and ended Nib (components/MacTime). */}
+        {macApp ? (
+          <MacTime defaultValue={time} onChange={setTime} label="Remind me at" className="bg-transparent text-right text-[12px] text-ink outline-none" />
+        ) : (
+          <input
+            type="time"
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+            aria-label="Remind me at"
+            className="bg-transparent text-right text-[12px] text-ink outline-none pointer-coarse:text-[16px]"
+          />
+        )}
       </label>
       {message && (
         <p role="alert" className="mt-2 text-[12px] text-ink">

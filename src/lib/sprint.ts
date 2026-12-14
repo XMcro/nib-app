@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef } from 'react'
+import { flushSync } from 'react-dom'
 import type { Item } from '../db/db'
 import * as items from '../db/items'
 import { count } from './counts'
@@ -76,7 +77,9 @@ export function useSprint(documents: Item[], flush: () => Promise<void>) {
     const minutes = Math.max(1, Math.round((Math.min(Date.now(), ending.endsAt) - ending.startedAt) / 60_000))
     writeJson(SPRINT_DONE_KEY, { minutes, written: tally(documents, ending.base).total })
     forget(SPRINT_KEY)
-    rerender()
+    // Drawn, and its effects run, before this returns: a sprint started straight after (App `joinGroupSprint`) forgets
+    // the summary, and its group's last count and Inkwell's word on it are sent from what's drawn (the audit of 12 December).
+    flushSync(rerender)
   }
 
   function dismiss() {

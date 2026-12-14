@@ -5,7 +5,7 @@ import type { JSONContent } from '@tiptap/react'
 import type { Item, Kind } from '../db/db'
 import { buildExport } from './export'
 import { DOC_BUDGET, MAX_BYTES } from './image'
-import { htmlToBody } from './import'
+import { htmlToBody, markdownToBody } from './import'
 import { IMPORT_ACCEPT, importedWords, readImportFile, type Imported } from './importApps'
 import { md5 } from './md5'
 import { colornoteOf } from './colornoteOf'
@@ -136,6 +136,13 @@ describe('Word documents', () => {
     const { documents, skipped } = await read(file(other, 'small.docx'))
     expect(documents.map(lines)).toEqual([['Small']])
     expect(skipped).toEqual([])
+    // A picture is unpacked larger than any other zip's, to be made smaller (lib/docx), but not past its own limit: that one is too large, and said.
+    const drawn = `<w:r><w:drawing><wp:inline><a:graphic><a:graphicData><a:blip r:embed="rId1"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+    const rels = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/huge.png"/></Relationships>`
+    const pictured = huge(word(`<w:p><w:r><w:t>Big</w:t></w:r>${drawn}</w:p>`, { 'word/_rels/document.xml.rels': rels, 'word/media/huge.png': bytesOf(GREY) }), ['word/media/huge.png'])
+    const big = await read(file(pictured, 'big.docx'))
+    expect(big.documents.map(lines)).toEqual([['Big[picture not imported: too large]']])
+    expect(big.skipped).toEqual(['1 picture from Word, too large or in a format Nib doesn’t read'])
   })
 })
 
@@ -405,8 +412,8 @@ describe('Markdown that marked is slow on', () => {
     expect(text).toContain('quoted_one')
     expect(text).toContain('item_1199')
     expect(text).not.toContain('\\')
-    // Nib keeps no rules; one escaped would have come through as `***`.
-    expect(text).not.toContain('*')
+    // The rule is Nib's scene break, a line of its own; one escaped would have run on into the last item.
+    expect(text.split('\n').filter((line) => line.includes('*'))).toEqual(['***'])
   })
 })
 
@@ -508,7 +515,8 @@ describe('Evernote', () => {
     ].join('')
     const resources = resource(GREY, 'image/png', 'grey.png') + resource(RED, 'image/png', 'red.png') + resource(PDF, 'application/pdf', 'plan.pdf')
     const { documents, skipped } = await read(file(enex(note('Road trip', content, resources)), 'trip.enex'), 'page')
-    expect(skipped).toEqual([])
+    // What stays behind in the note as words is said, as other apps' files are (the audit of 2026-12-12).
+    expect(skipped).toEqual(['1 passage encrypted in Evernote', '1 file attached in Evernote'])
     expect(documents).toHaveLength(1)
     const [doc] = documents
 
@@ -898,7 +906,8 @@ describe('an Obsidian vault', () => {
     )
     expect(skipped).toEqual([])
     expect(documents.map((doc) => [doc.kind, lines(doc)])).toEqual([
-      ['note', ['Harbour log', 'Left the quay at seven.']],
+      // Its properties Nib has no field for are kept as written, under its title.
+      ['note', ['Harbour log', 'aliases:', '  - The log', 'Left the quay at seven.']],
       ['page', ['Tide tables', 'Spring tides', 'High at 07:40.']],
       ['page', ['Ideas.v2', 'A heading of its own', 'Words.']],
     ])
@@ -967,11 +976,12 @@ describe('an Obsidian vault', () => {
     expect(nodes(documents[0].body, 'blockquote').map((node) => plainText({ type: 'doc', content: [node] }))).toEqual(['As she said.', '[!nonsense] Left alone.'])
   })
 
-  it('says which folder each note was in, the innermost, and none for one at the top or outside a vault', async () => {
+  it('says which folder each note was in, and the one that’s in, and none for one at the top or outside a vault', async () => {
     const { documents } = await read(vault({ 'Log.md': 'At the top.', 'Projects/Plan.md': 'One deep.', 'Projects/Novel/Chapter 1.md': 'Two deep.' }))
-    expect(documents.map((doc) => [lines(doc)[0], doc.folder])).toEqual([['Log', undefined], ['Plan', 'Projects'], ['Chapter 1', 'Novel']])
+    expect(documents.map((doc) => [lines(doc)[0], doc.folder])).toEqual([['Log', undefined], ['Plan', 'Projects'], ['Chapter 1', 'Projects/Novel']])
+    // Outside a vault its front matter's tags are read, as any file's are, and not its words'.
     const loose = await read(zip({ 'Projects/Plan.md': '---\ntags: [work]\n---\nNo vault here. #work' }))
-    expect(loose.documents.map((doc) => [doc.folder, doc.tags])).toEqual([[undefined, undefined]])
+    expect(loose.documents.map((doc) => [doc.folder, doc.tags])).toEqual([[undefined, ['work']]])
   })
 
   it('reads a note’s tags from its properties, however Obsidian wrote them, and from among its words', async () => {
@@ -1392,9 +1402,9 @@ describe('Joplin', () => {
     expect(tides.updatedAt).toBe(Date.parse('2024-09-29T11:39:00.000Z'))
   })
 
-  it('says which notebook each note is in, the one it’s directly in, and its tags, for whoever keeps them', async () => {
+  it('says which notebook each note is in, and the one that’s in, and its tags, for whoever keeps them', async () => {
     const { documents } = await read(jex([notebook(BOOK, 'My Notebook'), notebook(NESTED, 'Nested Notebook', BOOK), tag, tagged(50, 1), note(1, 'Tides', 'High.', { parent_id: NESTED }), note(2, 'Ferry', 'At seven.'), note(3, 'Loose', 'In no notebook.', { parent_id: '' })]))
-    expect(called(documents, 'Tides')).toMatchObject({ folder: 'Nested Notebook', tags: ['harbour'] })
+    expect(called(documents, 'Tides')).toMatchObject({ folder: 'My Notebook/Nested Notebook', tags: ['harbour'] })
     expect(called(documents, 'Ferry')).toMatchObject({ folder: 'My Notebook', tags: [] })
     expect(called(documents, 'Loose').folder).toBeUndefined()
   })
@@ -1442,7 +1452,7 @@ describe('Joplin', () => {
 
   it('takes a note’s words as they are: fields that look like Joplin’s, written in the note, are the note’s', async () => {
     const { documents } = await read(jex([note(1, 'Recipe', 'Flour.\n\ntype_: 2\nparent_id: none')]))
-    expect(lines(documents[0])).toEqual(['Recipe', 'Flour.', 'type_: 2 parent_id: none'])
+    expect(lines(documents[0])).toEqual(['Recipe', 'Flour.', 'type_: 2', 'parent_id: none'])
   })
 
   it('loses only the note it can’t read, and counts it', async () => {
@@ -1486,7 +1496,7 @@ describe('Joplin', () => {
     expect(images(tides)).toEqual([`data:image/png;base64,${RED}`])
     expect(tides.vault).toBeUndefined()
     const ferry = called(documents, 'Ferry')
-    expect(ferry).toMatchObject({ folder: 'Boats', tags: [] })
+    expect(ferry).toMatchObject({ folder: 'Harbour/Boats', tags: [] })
     expect(lines(ferry)).toEqual(['Ferry', 'Weekdays at seven. See [[Tides of the north harbour: a long title that is cut|the tides]], manual.pdf, attached.md, gone and the web.'])
     // Only the web's link is left a link: no path into the export, to a file or to a note that isn't there, is kept as one.
     expect(nodes(ferry.body, 'text').flatMap((node) => (node.marks ?? []).filter((mark) => mark.type === 'link').map((mark) => [node.text, mark.attrs?.href]))).toEqual([['the web', 'https://example.com/']])
@@ -1563,8 +1573,8 @@ describe('UpNote', () => {
     const welcome = called(documents, 'Welcome to UpNote!')
     expect(welcome).toMatchObject({ kind: 'page', folder: 'Get Started', tags: [] })
     expect(headings(welcome)).toEqual(['Welcome to UpNote!', 'Get started'])
-    // The notebook a note is directly in; and of two it is in, the first the export lists.
-    expect(called(documents, 'Plan')).toMatchObject({ kind: 'note', folder: 'Plans' })
+    // The notebook a note is directly in, in the one that's in; and of two it is in, the first the export lists.
+    expect(called(documents, 'Plan')).toMatchObject({ kind: 'note', folder: 'Work/Plans' })
     expect(lines(called(documents, 'Plan'))).toEqual(['Plan', '', 'Line one', 'Line two'])
     expect(called(documents, 'Loose').folder).toBeUndefined()
   })
@@ -2091,5 +2101,236 @@ describe('files Nib does not import', () => {
   it('names any other file', async () => {
     expect(await read(file('…', 'photo.heic'))).toEqual({ documents: [], skipped: ['photo.heic: not a format Nib reads'] })
     expect(await read(file('{"a":1}', 'data.json'))).toEqual({ documents: [], skipped: ['data.json: not a format Nib reads'] })
+  })
+})
+
+// The audit of 2026-12-12: what came in short, and the import said nothing was wrong.
+describe('what an import used to lose', () => {
+  const enex = (note: string) => `<?xml version="1.0" encoding="UTF-8"?><en-export>${note}</en-export>`
+  const enote = (content: string, more = '') => `<note><title>Trip</title><content><![CDATA[<en-note>${content}</en-note>]]></content>${more}</note>`
+  const vault = (entries: Record<string, string | Uint8Array>) => zip(Object.fromEntries([['V/.obsidian/app.json', '{}'], ...Object.entries(entries).map(([path, value]) => [`V/${path}`, value])]), 'V.zip')
+
+  it('keeps a scene break or a rule as Nib’s own, a line of three stars, from Markdown, HTML and Evernote', async () => {
+    for (const rule of ['* * *', '***', '---', '___']) {
+      const [doc] = (await read(file(`She left.\n\n${rule}\n\nMorning.`, 'scene.md'), 'page')).documents
+      expect(doc.body.content, rule).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'She left.' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: '***' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Morning.' }] },
+      ])
+    }
+    expect(lines((await read(file('<body><p>She left.</p><hr><p>Morning.</p></body>', 'scene.html'))).documents[0])).toEqual(['She left.', '***', 'Morning.'])
+    expect(lines((await read(file(enex(enote('<div>She left.</div><hr/><div>Morning.</div>')), 'scene.enex'))).documents[0])).toEqual(['Trip', 'She left.', '***', 'Morning.'])
+  })
+
+  it('reads a .txt as the plain text it is: each line its own, and nothing taken for Markdown or HTML', async () => {
+    const [list] = (await read(file('Milk\nEggs\nBread', 'list.txt'))).documents
+    expect(lines(list)).toEqual(['Milk', 'Eggs', 'Bread'])
+    // One paragraph, its lines kept by line breaks, as Shift-Return keeps them.
+    expect(list.body.content).toHaveLength(1)
+    expect(nodes(list.body, 'hardBreak')).toHaveLength(2)
+    const [marks] = (await read(file('He said <grin> and *x* or _y_.\nMilk', 'marks.txt'), 'page')).documents
+    expect(lines(marks)).toEqual(['He said <grin> and *x* or _y_.', 'Milk'])
+    expect(await read(file(' \n', 'empty.txt'))).toEqual({ documents: [], skipped: ['empty.txt: nothing to import'] })
+    const [zipped] = (await read(zip({ 'Notes/list.txt': 'Milk\nEggs' }))).documents
+    expect(lines(zipped)).toEqual(['Milk', 'Eggs'])
+  })
+
+  // The audit's break attempt: a .txt read a line a paragraph broke wrapped prose, lost its Markdown, and refused files it had taken.
+  it('reads a .txt’s paragraphs whole: a poem keeps its lines, and prose wrapped to fit a window comes back as the paragraphs it was', async () => {
+    const poem = 'The rain fell.\nThe boats came in.\n\nAnd then the night.'
+    expect(lines((await read(file(poem, 'poem.txt'))).documents[0])).toEqual(['The rain fell.', 'The boats came in.', 'And then the night.'])
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const prose = `${wrapped(words, 70).join('\n')}\n\n${wrapped('Second paragraph, short.', 70).join('\n')}`
+    expect(lines((await read(file(prose, 'novel.txt'))).documents[0])).toEqual([words, 'Second paragraph, short.'])
+    // Indented as it was typed, and Windows' line ends.
+    expect(lines((await read(file('  Indented first\r\n\tTabbed\r\n\r\nlast', 'w.txt'))).documents[0])).toEqual(['  Indented first', '\tTabbed', 'last'])
+  })
+
+  // The longest line always ends where the next word wouldn't fit: one long line in a poem or a list isn't a wrap.
+  it('keeps the lines of a .txt with a long line or two in it, which no editor wrapped', async () => {
+    const poem = 'Rain.\nThe boats came in under a sky the colour of old pewter, slowly.\nNight.\nAnd then the lamps along the harbour wall, one by one,\nwent out.'
+    const [read_] = (await read(file(poem, 'poem.txt'))).documents
+    expect(read_.body.content).toHaveLength(1)
+    expect(read_.body.content![0].content!.filter((part) => part.type === 'text').map((part) => part.text)).toEqual(poem.split('\n'))
+  })
+
+  it('reads a .txt that is plainly Markdown as Markdown, as it always has', async () => {
+    const [marked] = (await read(file('# Heading\n\n**bold** and [link](http://x.com)\n\n- item', 'm.txt'))).documents
+    expect(lines(marked)).toEqual(['Heading', 'bold and link', 'item'])
+    expect((await read(file('---\ntitle: Groceries\n---\nEggs', 'g.txt'))).documents.map(lines)).toEqual([['Groceries', 'Eggs']])
+    expect((await read(zip({ 'Notes/n.txt': 'Plain words with a [link](https://example.com) in.' }))).documents.map(lines)).toEqual([['Plain words with a link in.']])
+  })
+
+  it('takes a long .txt it took before: four MB of wrapped prose, and a hundred thousand short lines', async () => {
+    const paragraph = 'It was a dark and stormy night; the rain fell in torrents, except at\noccasional intervals, when it was checked by a violent gust of wind\nwhich swept up the streets.'
+    const big = Array.from({ length: 26_000 }, () => paragraph).join('\n\n')
+    expect(big.length).toBeGreaterThan(4 * 1024 * 1024)
+    const prose = await read(file(big, 'big.txt'))
+    expect([prose.documents.length, prose.skipped]).toEqual([1, []])
+    expect(prose.documents[0].body.content).toHaveLength(26_000)
+    const short = Array.from({ length: 100_000 }, (_, i) => `line ${i}`).join('\n')
+    const many = await read(file(short, 'short.txt'))
+    expect([many.documents.length, many.skipped]).toEqual([1, []])
+  })
+
+  it('keeps a line’s end in a note of Obsidian’s, Joplin’s and Simplenote’s, which show it as one', async () => {
+    const obsidian = (await read(vault({ 'List.md': 'Milk\nEggs' }))).documents[0]
+    expect(lines(obsidian)).toEqual(['List', 'Milk', 'Eggs'])
+    const joplin = (await read(zip({ 'E/_resources/x.txt': 'x', 'E/Book/List.md': 'Milk\nEggs' }))).documents[0]
+    expect(lines(joplin)).toEqual(['List', 'Milk', 'Eggs'])
+    const id = (n: number) => n.toString(16).padStart(32, '0')
+    const jex = file(tarOf([{ name: `${id(1)}.md`, data: `List\n\nMilk\nEggs\n\nid: ${id(1)}\nparent_id: \nmarkup_language: 1\ntype_: 1` }]), 'e.jex')
+    expect(lines((await read(jex)).documents[0])).toEqual(['List', 'Milk', 'Eggs'])
+    const simplenote = { activeNotes: [{ id: '1', content: 'List\n\nMilk\nEggs', creationDate: '2021-05-05T00:00:00.000Z', lastModified: '2021-05-05T00:00:00.000Z', markdown: true }] }
+    expect(lines((await read(file(JSON.stringify(simplenote), 'notes.json'))).documents[0])).toEqual(['List', 'Milk', 'Eggs'])
+    // Any other Markdown is read as Markdown is: a line's end is a space.
+    expect(lines((await read(file('Milk\nEggs', 'list.md'))).documents[0])).toEqual(['Milk Eggs'])
+  })
+
+  it('reads the tags of a note of Evernote’s, and of front matter outside a vault, for whoever keeps the note', async () => {
+    const [trip] = (await read(file(enex(enote('<div>Pack.</div>', '<tag>travel</tag><tag> summer </tag>')), 't.enex'))).documents
+    expect(trip.tags).toEqual(['travel', 'summer'])
+    const notesnook = '---\ntitle: Trip\ntags: travel, summer\n---\n\nPack light.'
+    expect((await read(file(notesnook, 'trip.md'))).documents[0].tags).toEqual(['travel', 'summer'])
+    expect((await read(zip({ 'Notes/Plan.md': '---\ntags:\n  - work\n---\nWords.' }))).documents[0].tags).toEqual(['work'])
+  })
+
+  it('counts what an Evernote note held that Nib can’t bring in: files, pictures it doesn’t read, and encrypted text', async () => {
+    const pdf = btoa('%PDF-1.4')
+    const heic = btoa('not really a heic')
+    const resource = (base64: string, mime: string, name: string) => `<resource><data encoding="base64">${base64}</data><mime>${mime}</mime><resource-attributes><file-name>${name}</file-name></resource-attributes></resource>`
+    const content = `<div>Pack.</div><en-media hash="${md5(bytesOf(pdf))}" type="application/pdf"/><en-media hash="${md5(bytesOf(heic))}" type="image/heic"/><en-crypt cipher="AES">c2VjcmV0</en-crypt><en-crypt cipher="AES">bW9yZQ==</en-crypt>`
+    const { documents, skipped } = await read(file(enex(enote(content, resource(pdf, 'application/pdf', 'plan.pdf') + resource(heic, 'image/heic', 'photo.heic'))), 't.enex'))
+    expect(plainText(documents[0].body)).toContain('[attachment: photo.heic]')
+    expect([...skipped].sort()).toEqual(['2 files attached in Evernote', '2 passages encrypted in Evernote'])
+  })
+
+  it('files a note in the folder it was in and the one that’s in, as Nib’s folders go one inside another', async () => {
+    const obsidian = await read(vault({ 'Book A/Drafts/One.md': 'a', 'Book B/Drafts/Two.md': 'b', 'Top.md': 'c', 'Projects/Book/Four.md': 'd', 'Projects/Book/Drafts/Three.md': 'd', [`${'P'.repeat(40)}/${'C'.repeat(30)}/Long.md`]: 'e' }))
+    // Deeper than Nib's two, a note goes in the first two: a book's drafts stay in its folder.
+    expect(Object.fromEntries(obsidian.documents.map((doc) => [lines(doc)[0], doc.folder]))).toEqual({ One: 'Book A/Drafts', Two: 'Book B/Drafts', Top: undefined, Four: 'Projects/Book', Three: 'Projects/Book', Long: 'C'.repeat(30) })
+    const joplin = await read(zip({ 'E/_resources/x.txt': 'x', 'E/Book A/Drafts/One.md': 'a', 'E/Book B/Drafts/Old/Two.md': 'b' }))
+    expect(joplin.documents.map((doc) => doc.folder)).toEqual(['Book A/Drafts', 'Book B/Drafts'])
+    const id = (n: number) => n.toString(16).padStart(32, '0')
+    const item = (own: number, lead: string, fields: string) => ({ name: `${id(own)}.md`, data: `${lead}\n\nid: ${id(own)}\n${fields}` })
+    const notebooks = [item(1, 'Book A', 'parent_id: \ntype_: 2'), item(2, 'Drafts', `parent_id: ${id(1)}\ntype_: 2`), item(4, 'Old', `parent_id: ${id(2)}\ntype_: 2`)]
+    const jex = file(tarOf([...notebooks, item(3, 'One\n\na', `parent_id: ${id(2)}\nmarkup_language: 1\ntype_: 1`), item(5, 'Two\n\nb', `parent_id: ${id(4)}\nmarkup_language: 1\ntype_: 1`)]), 'e.jex')
+    expect((await read(jex)).documents.map((doc) => doc.folder)).toEqual(['Book A/Drafts', 'Book A/Drafts'])
+    // Notebooks each in the other, as no Joplin writes, are only as deep as they go before they meet.
+    const looped = file(tarOf([item(1, 'A', `parent_id: ${id(2)}\ntype_: 2`), item(2, 'B', `parent_id: ${id(1)}\ntype_: 2`), item(3, 'One\n\na', `parent_id: ${id(2)}\nmarkup_language: 1\ntype_: 1`)]), 'l.jex')
+    expect((await read(looped)).documents.map((doc) => doc.folder)).toEqual(['A/B'])
+    const page = (inner: string) => `<body><div class="shine-editor">${inner}</div></body>`
+    const upnote = await read(zip({ 'S/Plan.html': page('Plan<br>Words'), 'S/notebooks/Work/Plans/Q1/Plan.html': '../../../../Plan.html' }))
+    expect(upnote.documents[0].folder).toBe('Work/Plans')
+  })
+
+  it('keeps the tables of a Markdown file brought in as a note, a cell a line', async () => {
+    const [doc] = (await read(file('| Day | High |\n|---|---|\n| Mon | 7 |', 't.md'), 'note')).documents
+    expect(doc.kind).toBe('note')
+    expect(lines(doc)).toEqual(['Day', 'High', 'Mon', '7'])
+  })
+
+  it('keeps front matter it doesn’t read as lines under the title, and takes only what reads as front matter for it', async () => {
+    const obsidian = (await read(vault({ 'Log.md': '---\nstatus: draft\naliases:\n  - The log\ntags: [boats]\ncreated: 2026-03-02\n---\nLeft at seven.' }))).documents[0]
+    expect(lines(obsidian)).toEqual(['Log', 'status: draft', 'aliases:', '  - The log', 'Left at seven.'])
+    expect(obsidian.tags).toEqual(['boats'])
+    const meeting = (await read(file('---\nAttendees: Ann, Bo\n---\nThe roof.', 'm.md'))).documents[0]
+    expect(lines(meeting)).toEqual(['The roof.', 'Attendees: Ann, Bo'])
+    const list = (await read(file('---\n- milk\n- eggs\n---\nAfter.', 'l.md'))).documents[0]
+    expect(lines(list)).toEqual(['milk', 'eggs', '***', 'After.'])
+    const indented = (await read(file('---\n  indented words\n---\nAfter.', 'i.md'))).documents[0]
+    expect(lines(indented)).toContain('indented words')
+    // A field's name is a word, as front matter's are: a line of prose with a colon in it is prose, where it was.
+    const chapter = (await read(file('---\nChapter one: the beginning\n---\nIt was dark.', 'c.md'))).documents[0]
+    expect(lines(chapter)).toEqual(['Chapter one: the beginning', 'It was dark.'])
+  })
+
+  it('keeps no place a note was written, and none of Joplin’s own fields, in a note’s words', async () => {
+    const fields = 'title: Tides\ncreated: 2024-04-13 16:23:00Z\nupdated: 2024-09-29 11:39:00Z\nlatitude: 50.00000000\nlongitude: 30.00000000\naltitude: 0.0000\nauthor: Someone\nsource: https://example.com\ncompleted?: no\ndue: 2024-04-20 09:00:00Z\ntags:\n  - harbour'
+    const joplin = await read(zip({ 'Export/_resources/x.txt': 'x', 'Export/Harbour/Tides.md': `---\n${fields}\n---\n\nHigh at 07:40.` }))
+    expect(joplin.documents.map(lines)).toEqual([['Tides', 'High at 07:40.']])
+    expect(joplin.documents[0].tags).toEqual(['harbour'])
+    const obsidian = (await read(vault({ 'Log.md': '---\nlatitude: 51.5\nlongitude: -0.12\naltitude: 11\nstatus: draft\n---\nLeft at seven.' }))).documents[0]
+    expect(lines(obsidian)).toEqual(['Log', 'status: draft', 'Left at seven.'])
+  })
+
+  it('reads tags written as one quoted line of hashes', async () => {
+    expect((await read(file('---\ntags: "#a #b"\n---\nBody', 't.md'))).documents[0].tags).toEqual(['a', 'b'])
+  })
+
+  it('keeps no rule a document opens or ends with: one marks a break between scenes, and there’s none there', async () => {
+    expect((await read(file('---\n\nMy story begins.\n\nMore.\n\n***', 's.md'))).documents.map(lines)).toEqual([['My story begins.', 'More.']])
+    expect(plainText(markdownToBody('---\ntags: x\n---\n\nBody text', 'note')).split('\n')[0]).not.toBe('***')
+    expect(lines((await read(file('<body><hr><p>She left.</p><hr><p>Morning.</p><hr></body>', 'scene.html'))).documents[0])).toEqual(['She left.', '***', 'Morning.'])
+  })
+
+  it('reads a zip’s file names as the UTF-8 they are, where it doesn’t say so', async () => {
+    const bytes = zipSync({ 'V/.obsidian/app.json': strToU8('{}'), 'V/Café.md': strToU8('![](Été.png)'), 'V/Été.png': bytesOf(RED) })
+    const view = new DataView(bytes.buffer)
+    // Finder's and Windows' own zips leave the flag that says names are UTF-8 off: in each file's header, and in the directory.
+    for (const [, at] of directory(bytes)) {
+      view.setUint16(at + 8, view.getUint16(at + 8, true) & ~0x800, true)
+      const local = view.getUint32(at + 42, true)
+      view.setUint16(local + 6, view.getUint16(local + 6, true) & ~0x800, true)
+    }
+    const { documents, skipped } = await read(file(bytes, 'V.zip'))
+    expect(skipped).toEqual([])
+    expect(lines(documents[0])[0]).toBe('Café')
+    expect(images(documents[0])).toEqual([`data:image/png;base64,${RED}`])
+  })
+
+  it('reads a text file in the encoding it was saved in', async () => {
+    const latin = new Uint8Array([0x63, 0x61, 0x66, 0xe9])
+    expect(lines((await read(file(latin, 'note.txt'))).documents[0])).toEqual(['café'])
+    expect(lines((await read(file(latin, 'note.md'))).documents[0])).toEqual(['café'])
+    const utf16 = (big: boolean) => new Uint8Array([...(big ? [0xfe, 0xff] : [0xff, 0xfe]), ...[...'café'].flatMap((char) => (big ? [0, char.charCodeAt(0)] : [char.charCodeAt(0), 0]))])
+    expect(lines((await read(file(utf16(false), 'note.txt'))).documents[0])).toEqual(['café'])
+    expect(lines((await read(file(utf16(true), 'note.txt'))).documents[0])).toEqual(['café'])
+    // A page says what it was saved in; one in Central European, its ł.
+    const page = new Uint8Array([...strToU8('<head><meta charset="iso-8859-2"></head><body><p>Mi'), 0xb3, ...strToU8('o</p></body>')])
+    expect(lines((await read(file(page, 'page.html'))).documents[0])).toEqual(['Miło'])
+    expect(lines((await read(file(strToU8('café, as UTF-8'), 'note.txt'))).documents[0])).toEqual(['café, as UTF-8'])
+    // UTF-16 with no mark to say so: no NUL is kept in the words.
+    const bare = new Uint8Array([...'Café'].flatMap((char) => [char.charCodeAt(0), 0]))
+    expect(lines((await read(file(bare, 'note.txt'))).documents[0])).toEqual(['Café'])
+  })
+
+  // The audit's break attempt: one stray byte made a whole UTF-8 file, or a whole export, read as Windows' Western.
+  it('keeps UTF-8 that has a byte or two wrong as UTF-8, and JSON and XML as UTF-8 always', async () => {
+    const words = 'Café — “quoted” it’s 😀'
+    const withBytes = (text: string, ...wrong: number[]) => {
+      const [before, after] = text.split('@@')
+      return new Uint8Array([...strToU8(before), ...wrong, ...strToU8(after ?? '')])
+    }
+    for (const wrong of [[0xff], [0x96], [...strToU8('😀').subarray(0, 2)]]) {
+      for (const name of ['n.md', 'n.txt']) expect(lines((await read(file(withBytes(`${words}@@`, ...wrong), name))).documents[0]), name).toEqual([`${words}\uFFFD`])
+    }
+    // A page that says UTF-16 is read as UTF-8, as a browser reads it.
+    expect(lines((await read(file(withBytes('<meta charset="utf-16"><p>Café @@</p>', 0xff), 'p.html'))).documents[0])).toEqual(['Café \uFFFD'])
+    // One note's two wrong bytes in an export of many costs only them: every other note keeps its accents.
+    const exported = await read(file(withBytes(enex(enote('<div>Crème brûlée</div>') + enote('<div>Bad @@ bytes</div>')), 0xe9, 0xe8), 'e.enex'))
+    expect(exported.documents.map(lines)).toEqual([['Trip', 'Crème brûlée'], ['Trip', 'Bad \uFFFD\uFFFD bytes']])
+    const simplenote = JSON.stringify({ activeNotes: [{ id: '1', content: 'Crème brûlée @@', creationDate: '2021-05-05T00:00:00.000Z', lastModified: '2021-05-05T00:00:00.000Z' }] })
+    expect((await read(file(withBytes(simplenote, 0xe9, 0xe8), 'notes.json'))).documents.map(lines)).toEqual([['Crème brûlée \uFFFD\uFFFD']])
+  })
+
+  it('reads a Nib export back with each document’s date as its own', async () => {
+    const made = Date.parse('2024-03-05T21:00:00Z')
+    const item = (kind: Kind, text: string): Item => ({ id: text, kind, body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] }, version: 1, createdAt: made, updatedAt: made })
+    const md = buildExport([item('note', 'first')], [item('page', 'a page')], Date.parse('2026-08-07'))
+    const { documents } = await read(file(md, 'nib-export.md'))
+    expect(documents.map((doc) => doc.createdAt)).toEqual([Date.UTC(2024, 2, 5, 12), Date.UTC(2024, 2, 5, 12)])
+    const zipped = (await read(zip({ 'nib-export.md': md }))).documents
+    expect(zipped.map((doc) => doc.createdAt)).toEqual([Date.UTC(2024, 2, 5, 12), Date.UTC(2024, 2, 5, 12)])
+  })
+
+  it('marks a screenplay’s and a Word document’s [[…]] as their own words, not links to make', async () => {
+    const [script] = (await read(file('INT. HOUSE - DAY\n\n[[Ferry]]', 'house.fountain'))).documents
+    expect(script.links).toBe(false)
+    const word = zipSync({ 'word/document.xml': strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>[[Ferry]]</w:t></w:r></w:p></w:body></w:document>') })
+    expect((await read(file(word, 'w.docx'))).documents[0].links).toBe(false)
+    expect((await read(file('[[Ferry]]', 'n.md'))).documents[0].links).toBeUndefined()
   })
 })

@@ -9,7 +9,7 @@ import { asPlaced } from './placed'
 import { asPosted } from './posted'
 import { asReminder } from './reminders'
 import { isTime } from './time'
-import { asVault } from './vault'
+import { asVault, isLocked } from './vault'
 
 /**
  * What a document carries, and how each field travels: through sync
@@ -60,6 +60,9 @@ const FIELDS: { [K in keyof Item]-?: Field<Item[K]> } = {
   shares: kept(asShares),
   posted: kept(asPosted),
   vault: kept(asVault),
+  // This device's seal of a locked document's shares and blog posts, for its backups (db Item `sealedLinks`): never
+  // sent, so a document always arrives without it, and it stays.
+  sealedLinks: { ...BACKUP_ONLY, read: (raw) => asVault(raw) ?? undefined, kept: true },
   folder: kept(asFolder),
   categories: kept(asCategories),
   position: kept(asPosition),
@@ -98,13 +101,22 @@ export function readFields(raw: object, by: 'sync' | 'backup'): Partial<Item> {
  */
 function unsaid(item: Partial<Item>) {
   if (item.vault && typeof item.summary === 'string') item.summary = null
+  // Sealed with a locked document's text, it means nothing once that isn't.
+  if (!item.vault) delete item.sealedLinks
 }
+
+/** A document's shares and blog posts, as read, to tell one's from another's whatever order they were stored in. */
+const linked = (item: Item) => JSON.stringify([asShares(item.shares) ?? null, asPosted(item.posted) ?? null])
 
 /** Onto a document from another device: this device's own, of what it says nothing about. */
 export function keepMissing(arrived: Item, local: Item | undefined) {
   for (const name of NAMES) {
     if (FIELDS[name].kept && arrived[name] === undefined && local?.[name] !== undefined) Object.assign(arrived, { [name]: local[name] })
   }
+  // This device's seal is of its own shares and blog posts: arriving with others, it isn't of them, and can't be made
+  // again here till the vault opens. Kept, a backup held it in their place, and a restore brought back a share since
+  // stopped, or lost one made since (the check of 12 December's fix).
+  if (arrived.sealedLinks && local && linked(arrived) !== linked(local)) delete arrived.sealedLinks
   unsaid(arrived)
 }
 
@@ -118,10 +130,21 @@ export function forSync(item: Item): Partial<Item> {
   return sent
 }
 
-/** A document as a backup holds it. */
+/**
+ * A document as a backup holds it. A locked one's shares and blog posts only sealed (db Item `sealedLinks`): in the
+ * clear, its reader had the key to its shared draft, and the token to keep it online (the audit of 12 December, S2).
+ * Not sealed yet, or under another passcode than its text, as after a change on another device, they go in the clear
+ * as they always did, till the vault next opens here and seals them (db/items `sealLinksOf`): left out, a note locked
+ * before the seal lost them from every backup made till then. A seal is only ever of what's here (`keepMissing`,
+ * db/items `setShares`), so one is never held in place of shares it isn't of.
+ */
 export function forBackup(item: Item): Item {
   const held: Record<string, unknown> = {}
   for (const name of NAMES) if (FIELDS[name].backup && item[name] !== undefined) held[name] = item[name]
+  if (isLocked(item) && item.sealedLinks?.salt === item.vault?.salt) {
+    delete held.shares
+    delete held.posted
+  } else delete held.sealedLinks
   return held as unknown as Item
 }
 

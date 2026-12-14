@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { frontDoor, type Routes } from './door'
-import { COMMENTS_FOR, Group, GROUP_IDLE_MS, LIST_PIECES, groupRequests, Invite, inviteRequests, OWED_RETRY_MS, retireGroup, type GroupEffects, type InviteRequests } from './group'
+import { COMMENTS_FOR, COUNT_COMMENTS, Group, GROUP_IDLE_MS, LIST_PIECES, groupRequests, Invite, inviteRequests, OWED_RETRY_MS, retireGroup, type GroupEffects, type InviteRequests } from './group'
 import { handleGroups, INVITE_HEADERS, INVITE_LOOKUPS_PER_DAY, type GroupDeps } from './groups'
 import type { Claims } from './jws'
 import { FreeQuota, quotaRequests } from './quota'
@@ -33,8 +33,12 @@ function server() {
   // the invite and subscription objects a group asks of, unreachable for now, as a Durable Object can be.
   // `held`: their answers held back until it settles, so that requests meet as they can in a Durable Object.
   // `making`: a group's own object, as it's made, unreachable, or making it and its answer lost on the way back.
-  // `sharing`: a group's own object unreachable as a piece is shared.
-  const switches = { off: false, blocked: [] as string[], down: false, held: null as Promise<void> | null, making: null as null | 'unreachable' | 'lost', sharing: false }
+  // `sharing`: a group's own object unreachable as a piece is shared. `setting`: an invite's object asked to set one,
+  // its answer held until this settles, and none if it rejects. `limit`: each member's requests of a group a minute,
+  // as Cloudflare's rate limit counts them (`limited`, worker/index); null for none.
+  const switches = { off: false, blocked: [] as string[], down: false, held: null as Promise<void> | null, making: null as null | 'unreachable' | 'lost', sharing: false, setting: null as Promise<void> | null, limit: null as number | null }
+  const limited = new Map<string, number>()
+  const counting = { member: null as string | null, held: Promise.resolve() }
   const unreachable = new Proxy({}, { get: (_, name) => (name === 'then' ? undefined : async () => Promise.reject(new Error('The object couldn’t be reached.'))) })
   const groups = new Map<string, Group>()
   const invites = new Map<string, Invite>()
@@ -53,7 +57,19 @@ function server() {
     inviteRequests(invites.get(id) ?? invites.set(id, new Invite(db(`invite ${id}`))).get(id)!, () => clock.now, { alarm: async (at) => void alarms.set(`invite ${id}`, at) })
   const effects = (id: string): GroupEffects => ({
     alarm: async (at) => void alarms.set(id, at),
-    invite: (key) => (switches.down ? (unreachable as InviteRequests) : invite(key)),
+    invite: (key) => {
+      if (switches.down) return unreachable as InviteRequests
+      const [asked, held] = [invite(key), switches.setting]
+      return held ? { ...asked, set: async (...args: Parameters<InviteRequests['set']>) => (await held, asked.set(...args)) } : asked
+    },
+    limited: async (member) => {
+      // The count taking its time for one member, as the call to Cloudflare's does: the object answers others meanwhile.
+      if (counting.member === member) await counting.held
+      if (switches.limit === null) return false
+      const n = (limited.get(`${id} ${member}`) ?? 0) + 1
+      limited.set(`${id} ${member}`, n)
+      return n > switches.limit
+    },
     subscriber: (key) => {
       if (switches.down) return unreachable as SubscriberRequests
       const asked = subscriber(key)
@@ -116,7 +132,7 @@ function server() {
   }
   // An idle group's alarm, gone off: as GroupObject's does.
   const ring = (id: string) => retireGroup(groupOf(id), clock.now, effects(id))
-  return { clock, send, alarms, ring, groups, invites, subscribers, switches, pushed, tables }
+  return { clock, send, alarms, ring, groups, invites, subscribers, switches, pushed, tables, limited, counting }
 }
 
 type Member = { key: string; member: string; sign: CryptoKey }
@@ -947,8 +963,9 @@ describe('after the audit of 29 November', () => {
     new Group(sql).pieces()
     expect(sql.all("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'comments'").map((row) => row.name)).toContain('comments_piece')
     const plan = (query: string, ...args: string[]) => sql.all(`EXPLAIN QUERY PLAN ${query}`, ...args).map((row) => String(row.detail)).join(' | ')
-    // The three that ask for one piece's comments: the list's count of each, a piece read whole, and the count before a comment is taken.
-    for (const query of [LIST_PIECES, 'SELECT id, piece, author, body, at FROM comments WHERE piece = ? ORDER BY id', 'SELECT COUNT(*) AS n FROM comments WHERE piece = ?']) {
+    // The three that ask for one piece's comments: each piece's count made right (the list reads none since the audit
+    // of 2026-12-12), a piece read whole, and the count before a comment is taken.
+    for (const query of [COUNT_COMMENTS, 'SELECT id, piece, author, body, at FROM comments WHERE piece = ? ORDER BY id', 'SELECT COUNT(*) AS n FROM comments WHERE piece = ?']) {
       const steps = plan(query, ...(query.includes('?') ? ['p'] : []))
       expect(steps).toContain('comments_piece')
       expect(steps).not.toMatch(/SCAN (c|comments)\b(?! USING)/)
@@ -1150,5 +1167,213 @@ describe('a group’s page, in one request', () => {
     expect(gone.status).toBe(401)
     expect(gone.body.code).toBe(GROUP_REFUSED.member)
     expect((await get(owner, '/page?week=2026-12-28')).status).toBe(200)
+  })
+})
+
+// The audit of 12 December 2026: what it found in the groups' server, each shown to fail first.
+describe('after the audit of 12 December', () => {
+  it('answers a member asking too much of it in a minute in words the app shows, counting only what that member signed', async () => {
+    const { owner, ben, get, send, share, comment, clock, switches, limited } = await three()
+    expect((await share(owner)).status).toBe(200)
+    switches.limit = 3
+    // Requests in Ada's name that Ada didn't sign use up none of hers: no one can keep her out of her group.
+    const stranger = await newMember()
+    for (let i = 0; i < 5; i++) expect((await send(await signed({ ...stranger, member: owner.member }, 'GET', `/v1/groups/${GROUP}/pieces`, undefined, { time: clock.now + i }))).status).toBe(401)
+    for (let i = 0; i < 3; i++) expect((await get(owner, '/pieces')).status).toBe(200)
+    const refused = await get(owner, '/page?week=2026-12-28')
+    expect(refused).toEqual({ status: 429, body: { error: 'Too many requests to this group just now. Try again in a minute.' } })
+    // Anyone else's are their own. A change refused is not made, and a minute on, it's taken.
+    for (let i = 0; i < 3; i++) expect((await get(ben, '/pieces')).status).toBe(200)
+    expect((await comment(ben, 'nice')).status).toBe(429)
+    limited.clear()
+    expect(((await get(ben, '/pieces')).body.pieces as { comments: number }[])[0].comments).toBe(0)
+    expect((await comment(ben, 'nice')).status).toBe(200)
+  })
+
+  // The count is a call out of the object, which answers others while it waits: a member removed in that wait was
+  // still answered as one, their piece shared and their device told of the group after (the check of the 12 December fixes).
+  it('refuses a member removed while their request was being counted', async () => {
+    const { owner, ben, share, pushOn, del, get, counting, pushed } = await three()
+    let counted = () => {}
+    counting.member = ben.member
+    counting.held = new Promise((resolve) => (counted = resolve))
+    const [sharing, telling] = [share(ben), pushOn(ben, 'b'.repeat(64))]
+    expect((await del(owner, `/members/${ben.member}`)).status).toBe(200)
+    counted()
+    for (const answer of [await sharing, await telling]) expect(answer).toMatchObject({ status: 401, body: { code: 'not a member' } })
+    expect((await get(owner, '/pieces')).body.pieces).toEqual([])
+    expect((await share(owner)).status).toBe(200)
+    expect(pushed.flatMap((one) => one.devices).filter((device) => device.token === 'b'.repeat(64))).toEqual([])
+  })
+
+  it('tells of a member’s sprint started within half an hour of their last no more, and of another member’s at once', async () => {
+    const { owner, ben, cy, pushOn, sprint, pushed, clock } = await three()
+    await pushOn(owner, 'a'.repeat(64))
+    const told = () => pushed.filter((one) => one.what === 'sprint').length
+    // The shortest, one after another as each ends: told of the first.
+    expect((await sprint(ben, 5)).status).toBe(200)
+    for (let i = 0; i < 2; i++) {
+      clock.now += 5 * 60_000 + 1
+      expect((await sprint(ben, 5)).status).toBe(200)
+    }
+    expect(told()).toBe(1)
+    clock.now += 5 * 60_000 + 1
+    expect((await sprint(cy, 5)).status).toBe(200)
+    expect(told()).toBe(2)
+    clock.now += 5 * 60_000 + 1
+    expect((await sprint(ben, 5)).status).toBe(200)
+    expect(told()).toBe(3)
+    // Half an hour, not the ten minutes a share's or a comment's has: the owner's choice, 12 December.
+    clock.now += 10 * 60_000
+    expect((await sprint(ben, 5)).status).toBe(200)
+    expect(told()).toBe(3)
+    clock.now += 30 * 60_000
+    expect((await sprint(ben, 5)).status).toBe(200)
+    expect(told()).toBe(4)
+  })
+
+  /** An invite sent by the owner, whose object's answer is held until `fail` rejects it: and one sent while it waits. */
+  async function meeting(second: string) {
+    const s = await made()
+    const put = async (id: string, time: number) => s.send(await signed(s.owner, 'PUT', `/v1/groups/${GROUP}/invite`, { id, proof: await sha(PROOF), envelope: ENVELOPE }, { time }))
+    const joinBy = async (who: Member, id: string) => s.send(await signed(who, 'POST', `/v1/groups/${GROUP}/members`, { key: who.key, name: NAME, invite: id, proof: PROOF }, { time: s.clock.now }))
+    const lookup = (id: string) => s.send(new Request(`https://sync.nibprivacy.com/v1/invites/${id}`, { headers: { 'CF-Connecting-IP': '198.51.100.4' } }))
+    let fail!: (error: Error) => void
+    s.switches.setting = new Promise<void>((_, reject) => (fail = reject))
+    const first = put('c'.repeat(32), s.clock.now + 1)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    s.switches.setting = null
+    // The app sends a PUT again after 12 seconds with no answer (src/groups/api `twice`).
+    s.clock.now += 12_000
+    expect((await put(second, s.clock.now + 2)).status).toBe(200)
+    fail(new Error('The object couldn’t be reached.'))
+    expect((await first).status).toBe(503)
+    return { ...s, joinBy, lookup }
+  }
+
+  it('keeps a new invite given while the one before it was still being made, when that one fails after', async () => {
+    const second = 'd'.repeat(32)
+    const { owner, read, joinBy, lookup, clock, ring } = await meeting(second)
+    expect((await read(owner)).body.invite).toBe(clock.now + INVITE_DAYS * DAY)
+    clock.now += OWED_RETRY_MS
+    await ring(GROUP)
+    expect((await lookup(second)).status).toBe(200)
+    expect((await joinBy(await newMember(), second)).status).toBe(200)
+  })
+
+  it('keeps an invite sent again while it was still being made, when the first sending fails after', async () => {
+    const again = 'c'.repeat(32)
+    const { owner, read, joinBy, lookup, clock, ring } = await meeting(again)
+    expect((await read(owner)).body.invite).toBe(clock.now + INVITE_DAYS * DAY)
+    clock.now += OWED_RETRY_MS
+    await ring(GROUP)
+    expect((await lookup(again)).status).toBe(200)
+    expect((await joinBy(await newMember(), again)).status).toBe(200)
+  })
+})
+
+// A group's list of pieces counted each one's comments, every comment read at every look: about 48,500 rows a look in
+// a full group, every five seconds from each open page (the audit of 2026-12-12, S3). Each piece keeps its count.
+describe('the comments each piece keeps count of', () => {
+  const [A, B] = ['A'.repeat(22), 'B'.repeat(22)]
+
+  /** A group of three, made in its object's own database: Ada's piece A and Ben's piece B, Ben and Cy commenting. */
+  function commented(sql = sqlite()) {
+    const group = new Group(sql)
+    group.create(GROUP, 'ada', 'key a', NAME, TITLE, 'subscription', 0)
+    group.setInvite('ada', INVITE, 'proof', 0)
+    group.join('ben', 'key b', NAME, INVITE, 'proof', 1)
+    group.join('cy', 'key c', NAME, INVITE, 'proof', 2)
+    group.share('ada', A, TITLE, 'a draft', 3)
+    group.share('ben', B, TITLE, 'a draft', 4)
+    for (const [who, piece] of [['ben', A], ['cy', A], ['cy', A], ['ada', B], ['cy', B]]) group.comment(who, piece, 'a comment', 5)
+    return { sql, group }
+  }
+  /** Each piece's count, as listed, as kept, and as its comments are: the three the same. */
+  const counts = (sql: Sql, group: Group) => {
+    // Asked first, as every request asks it before anything else (`keyOf`).
+    const listed = Object.fromEntries(group.pieces().map((one) => [one.id, one.comments]))
+    const kept = sql.all('SELECT p.id, p.comments AS kept, (SELECT COUNT(*) FROM comments c WHERE c.piece = p.id) AS really FROM pieces p ORDER BY p.id')
+    for (const row of kept) expect(row.kept).toBe(row.really)
+    expect(listed).toEqual(Object.fromEntries(kept.map((row) => [row.id, row.kept])))
+    return listed
+  }
+
+  it('lists the pieces without reading a comment, and counts them all again through the index', () => {
+    const sql = sqlite()
+    new Group(sql).pieces()
+    const plan = (query: string) => sql.all(`EXPLAIN QUERY PLAN ${query}`).map((row) => String(row.detail)).join(' | ')
+    expect(plan(LIST_PIECES)).not.toMatch(/comments|\bc\b/)
+    expect(plan(COUNT_COMMENTS)).toContain('comments_piece')
+    expect(plan(COUNT_COMMENTS)).not.toMatch(/SCAN (c|comments)\b(?! USING)/)
+  })
+
+  it('goes up with each comment', () => {
+    const { sql, group } = commented()
+    expect(counts(sql, group)).toEqual({ [A]: 3, [B]: 2 })
+  })
+
+  it('goes down with a comment taken back, or taken down by the owner', () => {
+    const { sql, group } = commented()
+    const [first, second] = group.piece(A).comments
+    group.uncomment('ben', A, first.id, 6)
+    group.uncomment('ada', A, second.id, 6)
+    expect(counts(sql, group)).toEqual({ [A]: 1, [B]: 2 })
+  })
+
+  it('starts again at none for a piece no longer shared, then shared again', () => {
+    const { sql, group } = commented()
+    group.unshare('ben', B, 6)
+    expect(counts(sql, group)).toEqual({ [A]: 3 })
+    group.share('ben', B, TITLE, 'a draft', 7)
+    expect(counts(sql, group)).toEqual({ [A]: 3, [B]: 0 })
+  })
+
+  it('loses a member’s comments as the owner removes them', () => {
+    const { sql, group } = commented()
+    group.leave('ada', 'cy', 6)
+    expect(counts(sql, group)).toEqual({ [A]: 1, [B]: 1 })
+  })
+
+  it('loses a member’s comments, and their pieces, as they leave', () => {
+    const { sql, group } = commented()
+    group.leave('ben', 'ben', 6)
+    expect(counts(sql, group)).toEqual({ [A]: 2 })
+  })
+
+  it('goes with a group deleted, and starts at none in one made again in the same object', () => {
+    const { sql, group } = commented()
+    group.delete('ada', 6)
+    group.create(GROUP, 'ada', 'key a', NAME, TITLE, 'subscription', 7)
+    group.share('ada', A, TITLE, 'a draft', 8)
+    expect(counts(sql, group)).toEqual({ [A]: 0 })
+    group.comment('ada', A, 'a comment', 9)
+    expect(counts(sql, group)).toEqual({ [A]: 1 })
+  })
+
+  it('is counted for a group made before counts were kept, as its object starts, and the Worker from before reads and writes it as it did', () => {
+    const sql = sqlite()
+    // The tables as the Worker from before made them, and what it kept in them.
+    sql.run('CREATE TABLE pieces (id TEXT PRIMARY KEY, author TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL)')
+    sql.run('CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT, piece TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)')
+    for (const piece of [A, B]) sql.run("INSERT INTO pieces (id, author, title, body, updated) VALUES (?, 'ada', 't', 'b', 1)", piece)
+    for (const piece of [A, A, A, B]) sql.run("INSERT INTO comments (piece, author, body, at) VALUES (?, 'ben', 'c', 2)", piece)
+    const group = new Group(sql)
+    expect(counts(sql, group)).toEqual({ [A]: 3, [B]: 1 })
+    // Rolled back to: the Worker from before lists, shares and comments as it did, its own way.
+    const before = 'SELECT p.id, p.author, p.title, LENGTH(p.body) AS size, p.updated, (SELECT COUNT(*) FROM comments c WHERE c.piece = p.id) AS comments FROM pieces p ORDER BY p.updated DESC, p.id'
+    sql.run("INSERT INTO pieces (id, author, title, body, updated) VALUES (?, 'ben', 't', 'b', 3) ON CONFLICT (id) DO UPDATE SET title = excluded.title, body = excluded.body, updated = excluded.updated", 'C'.repeat(22))
+    sql.run("INSERT INTO comments (piece, author, body, at) VALUES (?, 'ben', 'c', 4)", 'C'.repeat(22))
+    expect(sql.all(before).map((row) => [row.id, row.comments])).toEqual([['C'.repeat(22), 1], [A, 3], [B, 1]])
+  })
+
+  it('is counted again as its object starts, so comments a Worker rolled back to left or took back leave no count wrong', () => {
+    const { sql } = commented()
+    // The Worker from before, rolled back to, counts nothing as it adds and deletes comments.
+    sql.run("INSERT INTO comments (piece, author, body, at) VALUES (?, 'ada', 'c', 6)", A)
+    sql.run("DELETE FROM comments WHERE piece = ? AND author = 'cy'", B)
+    // Rolled forward: the group's object starts again.
+    const again = new Group(sql)
+    expect(counts(sql, again)).toEqual({ [A]: 4, [B]: 1 })
   })
 })

@@ -21,6 +21,8 @@ import { reasonAt, styleChecking, styleUnderlined, suggestions } from './styleCh
  */
 export type GoalControls = {
   plus: boolean
+  /** Sprints and goals turned off (lib/features): none is begun here. A goal there is still changed and taken off, a sprint running still ended. */
+  off?: boolean
   /** A writing group's sprint joined (groups/useGroupSprint): its time and words shown without Plus too. */
   inGroupSprint?: boolean
   sprint: Sprint | null
@@ -58,6 +60,28 @@ export function EditorStatus({
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<'goal' | 'sprint' | null>(null)
   const look = useLook()
+  const here = useRef<HTMLDivElement>(null)
+
+  // Put away by a press anywhere else, or Escape, as the library's view picker is (components/Library). Only its own button shut it.
+  useEffect(() => {
+    if (!open) return
+    const away = (event: Event) => {
+      if (!here.current?.contains(event.target as globalThis.Node)) setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setOpen(false)
+      // From a field in it, back on its button; from the text, left there.
+      if (here.current?.contains(document.activeElement)) here.current.querySelector<HTMLButtonElement>(':scope > button')?.focus()
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [open])
 
   const watched = useEditorState({
     editor,
@@ -140,6 +164,7 @@ export function EditorStatus({
     // text has focus, which is when words are chosen: their count comes up
     // above the two (editor/FormatBar's --nib-above-bar).
     <div
+      ref={here}
       style={touchApp && chosen !== null && editor.isFocused ? { bottom: 'calc(var(--nib-above-bar, 0px) + 0.5rem)' } : undefined}
       className="fixed right-[calc(1rem+env(safe-area-inset-right)+var(--nib-beside,0px))] bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-10 flex max-w-[calc(100vw-2rem-var(--nib-beside,0px))] flex-col items-end"
     >
@@ -176,11 +201,11 @@ export function EditorStatus({
               <span className="text-muted">Plus ›</span>
             </button>
           )}
-          {goals && (
+          {goals && (goals.off ? goals.plus && (item?.goal || sprint !== null) : true) && (
             <div className="mt-2 border-t border-line pt-2">
               {goals.plus ? (
                 <>
-                  {item && (
+                  {item && (!goals.off || item.goal) && (
                     <GoalForm
                       goal={item.goal ?? null}
                       editing={form === 'goal'}
@@ -191,7 +216,7 @@ export function EditorStatus({
                       }}
                     />
                   )}
-                  <SprintControls
+                  {(!goals.off || sprint !== null) && <SprintControls
                     running={sprint !== null}
                     choosing={form === 'sprint'}
                     onChoose={(choosing) => setForm(choosing ? 'sprint' : null)}
@@ -200,7 +225,7 @@ export function EditorStatus({
                       setForm(null)
                     }}
                     onStop={goals.onStopSprint}
-                  />
+                  />}
                 </>
               ) : (
                 <button

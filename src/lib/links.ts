@@ -67,6 +67,21 @@ export function linkTitle(node: JSONContent): string {
 }
 
 /**
+ * The words a link was written with in the file it came in from, where they
+ * weren't its note's title (`[[Trips|the bus]]`): shown in its title's place.
+ * None for a note in the vault, of which a link shows nothing.
+ */
+function ownWords(attrs: { id?: unknown; shown?: unknown }): string {
+  return typeof attrs.shown === 'string' && attrs.shown.trim() && !isInVault(String(attrs.id ?? '')) ? attrs.shown : ''
+}
+
+/** A link's own words (`ownWords`), for Markdown to write after its title, as Obsidian does: `[[Trips|the bus]]`. */
+export const linkShown = (node: JSONContent): string => ownWords(node.attrs ?? {})
+
+/** What a link reads as outside Nib, in a Word file or a shared draft: its own words, or its note's title. */
+export const linkWords = (node: JSONContent): string => linkShown(node) || linkTitle(node)
+
+/**
  * One line of a document that a link can go to: a heading or a paragraph with
  * words, wherever it is (in a list, a callout, a table). `index` counts them
  * from the top. `block` is the marker it carries once something links to it
@@ -119,12 +134,15 @@ const PART_SHOWN = 40
 const shortened = (text: string) => (text.length > PART_SHOWN ? `${text.slice(0, PART_SHOWN).trimEnd()}…` : text)
 
 /**
- * What a link shows: its note's title, and for a link to one line of it, that
+ * What a link shows: its own words, where it came in with some (`ownWords`);
+ * else its note's title, and for a link to one line of it, that
  * line's words as they are now, else `part`, as they were when linked: its
  * marker is written a moment after the link is, and a line since deleted is
  * still what the link was to (it opens the note, at its top).
  */
-export function shownLink(attrs: { id?: unknown; title?: unknown; block?: unknown; part?: unknown }): string {
+export function shownLink(attrs: { id?: unknown; title?: unknown; block?: unknown; part?: unknown; shown?: unknown }): string {
+  const own = ownWords(attrs)
+  if (own) return own
   const id = String(attrs.id ?? '')
   const title = shownTitle(id, attrs.title)
   const block = asBlock(attrs.block)
@@ -245,9 +263,11 @@ type ToLine = (id: string, section: string | undefined) => { block?: string; par
  * takes a marker, when it's in one of these `documents`. One already in the
  * library isn't written to by an import, and is linked to as a whole. An
  * `^id` is Obsidian's and not the writer's words: it comes off a line a link
- * goes to and, in a note from a `vault`, off every line.
+ * goes to and, in a note from a `vault`, off every line. One with `links`
+ * false keeps its `[[…]]` as the words they are (a screenplay's, a Word
+ * document's), and can still be linked to.
  */
-export function linkWikiLinks(documents: { id: string; body: JSONContent; vault?: boolean }[], find: FindTitle): JSONContent[] {
+export function linkWikiLinks(documents: { id: string; body: JSONContent; vault?: boolean; links?: false }[], find: FindTitle): JSONContent[] {
   // Its nodes to change, and what they hold (a picture's data, say) left where it is.
   const copied = (node: JSONContent): JSONContent => ({ ...node, ...(node.content && { content: node.content.map(copied) }) })
   const bodies = documents.map(({ body }) => copied(body))
@@ -261,7 +281,7 @@ export function linkWikiLinks(documents: { id: string; body: JSONContent; vault?
     line.attrs = { ...line.attrs, blockId: block }
     return { block, part: wordsOf(line).slice(0, WORDS_KEPT) }
   }
-  bodies.forEach((body) => relink(body, find, toLine))
+  bodies.forEach((body, i) => documents[i].links !== false && relink(body, find, toLine))
   documents.forEach(({ vault }, i) => vault && partsIn(bodies[i]).forEach((part) => dropAnchor(nodeOf(bodies[i], part)!)))
   return bodies
 }
@@ -276,14 +296,17 @@ function relink(node: JSONContent, find: FindTitle, toLine: ToLine): JSONContent
     let last = 0
     for (const match of text.matchAll(WIKI)) {
       // Obsidian writes a heading under a heading as `#One#Two`: the last is the line.
-      const [name, ...sections] = match[1].split('|')[0].split('#')
+      const [target, ...alias] = match[1].split('|')
+      const [name, ...sections] = target.split('#')
       const whole = name.trim()
       // A title with a slash of its own is looked for first.
       const title = whole && find(whole) ? whole : whole.slice(whole.lastIndexOf('/') + 1).trim()
       const id = title ? find(title) : undefined
       if (!id) continue
       if (match.index > last) parts.push({ ...node, text: text.slice(last, match.index) })
-      parts.push({ type: 'noteLink', attrs: { id, title, ...toLine(id, sections.at(-1)) } })
+      // Words of its own, `[[Trips|the bus]]`, are what it shows, where they aren't its title.
+      const shown = alias.join('|').trim()
+      parts.push({ type: 'noteLink', attrs: { id, title, ...toLine(id, sections.at(-1)), ...(shown && shown.toLowerCase() !== title.toLowerCase() && { shown }) } })
       last = match.index + match[0].length
     }
     if (!parts.length) return [node]

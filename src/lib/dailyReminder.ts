@@ -8,6 +8,7 @@ import { readCalendar, readGoal, streakRecord } from './goal'
 import { readHours } from './writingStats'
 import { lock } from './lock'
 import { nativeApp } from './platform'
+import { featureOn } from './features'
 
 /**
  * The daily reminder, free, in the app: a notification at a time the writer
@@ -87,7 +88,7 @@ async function invitationsNow(now: number) {
   if (!invitationsOn()) return []
   // Not known is as on: a line that names a book is only for a device known to show it to its writer alone.
   const locked = nativeApp ? await lock.status().then((status) => status.enabled, () => true) : false
-  return ahead({ now, calendar: calendarEverywhere(readCalendar()), streak: streakRecord(), goal: readGoal(), locked })
+  return ahead({ now, calendar: calendarEverywhere(readCalendar()), streak: streakRecord(), goal: featureOn('dailyGoal') ? readGoal() : 0, locked })
 }
 
 /** Today's slot while it holds an invitation: its id and when it rings (`reschedule`). */
@@ -150,7 +151,8 @@ export type DailyReminder = {
   declineInvitations: () => void
 }
 
-export function useDailyReminder(openedToday: boolean): DailyReminder {
+/** `packs`: stamps are on (lib/features). Off, the pack's line never rings, at whatever time is kept, and an invitation comes at its own. */
+export function useDailyReminder(openedToday: boolean, packs = true): DailyReminder {
   const [time, setTime] = useState(() => readJson<string | null>(TIME_KEY, null))
   const [asked, setAsked] = useState(dailyAsked)
   const [invitations, setInvitations] = useState(invitationsOn)
@@ -158,7 +160,8 @@ export function useDailyReminder(openedToday: boolean): DailyReminder {
   useEffect(() => {
     if (!remindersAvailable || (time === null && !invitations)) return
     // Coming to the front, and going from it, when the day ahead is best known; and the day's first words, which take its invitation off.
-    const refresh = () => void reschedule(time, openedToday).catch((error) => console.warn('Nib: could not set the daily reminder', error))
+    // With stamps off, as with no time: the pack's lines still waiting from before are taken off.
+    const refresh = () => void reschedule(packs ? time : null, openedToday).catch((error) => console.warn('Nib: could not set the daily reminder', error))
     refresh()
     document.addEventListener('visibilitychange', refresh)
     const stop = onInvitationChange(refresh)
@@ -166,13 +169,13 @@ export function useDailyReminder(openedToday: boolean): DailyReminder {
       document.removeEventListener('visibilitychange', refresh)
       stop()
     }
-  }, [time, openedToday, invitations])
+  }, [time, openedToday, invitations, packs])
 
   return {
     time,
     asked,
     change: async (next) => {
-      await reschedule(next, openedToday)
+      await reschedule(packs ? next : null, openedToday)
       writeJson(TIME_KEY, next)
       setTime(next)
       writeJson(ASKED_KEY, true)
@@ -186,12 +189,12 @@ export function useDailyReminder(openedToday: boolean): DailyReminder {
     changeInvitations: async (on) => {
       setInvitationsOn(on)
       try {
-        await reschedule(time, openedToday)
+        await reschedule(packs ? time : null, openedToday)
       } catch (error) {
         // Notifications off for Nib: off again, and said why.
         if (on) {
           setInvitationsOn(false)
-          await reschedule(time, openedToday).catch(() => {})
+          await reschedule(packs ? time : null, openedToday).catch(() => {})
         }
         throw error
       }

@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { db } from '../db/db'
 import * as items from '../db/items'
 
@@ -31,7 +31,7 @@ vi.mock('@capacitor/core', async (actual) => ({
 const stored = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value), removeItem: (key: string) => void stored.delete(key) })
 
-const { backUp, backUpIfDue, backupsStopped, dueBackupFailed, lastBackup, setWhichFolders, BACKUP, LIST } = await import('./backupFolder')
+const { backUp, backUpIfDue, backupsStopped, dueBackupFailed, lastBackup, lockedOut, setWhichFolders, BACKUP, LIST } = await import('./backupFolder')
 
 const DAY = Date.UTC(2026, 10, 21, 12)
 const page = (title: string, ...lines: string[]) => ({
@@ -221,5 +221,150 @@ describe('when it can’t be done', () => {
     await expect(backupsStopped()).resolves.toBe(false)
     await backUpIfDue(DAY)
     await expect(backupsStopped()).resolves.toBe(true)
+  })
+})
+
+// The audit of 12 December (S1): a note just locked was still in the folder, its words and its every past version
+// in the backup, until the next day's backup; and for good, if Plus ended first.
+describe('a note locked into the vault', () => {
+  /** As db/items `lock` leaves it: sealed, its words gone from the record, and its past versions with them. */
+  async function lock(id: string) {
+    await db.items.update(id, { vault: { salt: 's', sealed: 'x' } as never, body: { type: 'doc', content: [] } })
+    await db.revisions.where('itemId').equals(id).delete()
+  }
+
+  it('is taken out of the folder at once, its file and its words in the backup', async () => {
+    const diary = await items.create('note', page('Diary', 'Secret.'))
+    await items.create('note', page('Ideas', 'A lighthouse.'))
+    await backUp(DAY)
+    expect(names()).toContain('Notes/Diary.md')
+    await lock(diary)
+    await expect(lockedOut(diary, DAY + 1000)).resolves.toBe(false)
+    expect(names()).toEqual([BACKUP, LIST, 'Notes/Ideas.md'])
+    expect(folder.files.get(BACKUP)).not.toContain('Secret.')
+    expect(JSON.parse(folder.files.get(LIST)!).documents[diary]).toBeUndefined()
+  })
+
+  // With Plus ended, the backup there kept its words and past versions until Plus was back. Written again, once, with it
+  // sealed: what it held of the rest as it was, and nothing written since put in, as that would be a backup without Plus.
+  it('has its file taken away when backups have stopped as Plus ended, and the backup there written once with it sealed, nothing since going in', async () => {
+    const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    const OTHER = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+    const pictured = (title: string, line: string, ...srcs: string[]) => ({ ...page(title, line), content: [...page(title, line).content, ...srcs.map((src) => ({ type: 'image', attrs: { src } }))] })
+    const diary = await items.create('note', pictured('Diary', 'Secret.', PNG, OTHER))
+    await items.update(diary, pictured('Diary', 'Secret, again.', PNG, OTHER))
+    const ideas = await items.create('note', pictured('Ideas', 'A lighthouse.', OTHER))
+    await backUp(DAY)
+    const before = JSON.parse(folder.files.get(BACKUP)!)
+    expect(before.revisions.some((revision: { itemId: string }) => revision.itemId === diary)).toBe(true)
+    await expect(backupsStopped()).resolves.toBe(true)
+    // Written since the backup: none of it goes in.
+    await items.update(ideas, pictured('Ideas', 'A lighthouse, changed.', OTHER))
+    await items.update(diary, pictured('Diary', 'Secret, written since.', PNG, OTHER))
+    const later = await items.create('note', page('Later', 'A new note.'))
+    await lock(diary)
+    await expect(lockedOut(diary, DAY + 86_400_000)).resolves.toBe(false)
+    expect(names()).toEqual([BACKUP, LIST, 'Notes/Ideas.md'])
+    expect(folder.files.get('Notes/Ideas.md')).not.toContain('changed')
+    const after = JSON.parse(folder.files.get(BACKUP)!)
+    const text = folder.files.get(BACKUP)!
+    for (const gone of ['Secret', 'changed', 'A new note.', PNG]) expect(text).not.toContain(gone)
+    expect(after.items.map((item: { id: string }) => item.id)).toEqual(before.items.map((item: { id: string }) => item.id))
+    expect(after.items.map((item: { id: string }) => item.id)).not.toContain(later)
+    expect(after.items.find((item: { id: string }) => item.id === diary)).toMatchObject({ vault: { salt: 's', sealed: 'x' } })
+    expect(after.items.find((item: { id: string }) => item.id === ideas)).toEqual(before.items.find((item: { id: string }) => item.id === ideas))
+    expect(after.revisions).toEqual(before.revisions.filter((revision: { itemId: string }) => revision.itemId !== diary))
+    // The picture only it had goes with it; the one another note has stays.
+    expect(Object.values(after.images)).toEqual([OTHER])
+    expect(after.exportedAt).toBe(before.exportedAt)
+    const list = JSON.parse(folder.files.get(LIST)!)
+    expect(Object.keys(list.documents)).toEqual([ideas])
+    // Not a backup: the last is still the one before, and backups are still stopped, not to be said again.
+    expect(lastBackup()?.at).toBe(DAY)
+    await expect(backupsStopped()).resolves.toBe(false)
+
+    // Another locked after it: written again, the first still sealed.
+    await lock(ideas)
+    await expect(lockedOut(ideas, DAY + 86_400_000 + 1000)).resolves.toBe(false)
+    expect(names()).toEqual([BACKUP, LIST])
+    const again = JSON.parse(folder.files.get(BACKUP)!)
+    for (const gone of ['Secret', 'A lighthouse', OTHER]) expect(folder.files.get(BACKUP)).not.toContain(gone)
+    expect(again.items.map((item: { id: string }) => item.id)).toEqual(before.items.map((item: { id: string }) => item.id))
+    expect(again.items.find((item: { id: string }) => item.id === diary)).toEqual(after.items.find((item: { id: string }) => item.id === diary))
+    expect(again.revisions).toEqual([])
+    expect(again.images).toEqual({})
+    expect(again.exportedAt).toBe(before.exportedAt)
+  })
+
+  // Found by the check of this fix: each read the backup, took its own note out and wrote it, so the second to write
+  // put the first's words back, for good, and said nothing. One at a time.
+  it('takes two locked one after the other out of the backup there, with backups stopped, each waiting for the one before', async () => {
+    const diary = await items.create('note', page('Diary', 'SecretAlpha.'))
+    const letters = await items.create('note', page('Letters', 'SecretBeta.'))
+    await backUp(DAY)
+    await expect(backupsStopped()).resolves.toBe(true)
+    await lock(diary)
+    await lock(letters)
+    // A large backup in iCloud, slow to read: the second lock's begins before the first's has written.
+    const read = folder.plugin.read
+    folder.plugin.read = async (asked) => {
+      const got = await read(asked)
+      if (asked.path === BACKUP) await new Promise((resolve) => setTimeout(resolve, 30))
+      return got
+    }
+    onTestFinished(() => void (folder.plugin.read = read))
+    await expect(Promise.all([lockedOut(diary, DAY + 1000), lockedOut(letters, DAY + 1000)])).resolves.toEqual([false, false])
+    for (const gone of ['SecretAlpha', 'SecretBeta']) expect(folder.files.get(BACKUP)).not.toContain(gone)
+    // And the one after a failure isn't held up by it.
+    folder.plugin.read = async () => {
+      throw new Error('The folder can’t be read.')
+    }
+    await expect(lockedOut(diary, DAY + 2000)).resolves.toBe(true)
+    folder.plugin.read = read
+    await expect(lockedOut(diary, DAY + 3000)).resolves.toBe(false)
+  })
+
+  it('takes a note out of the backup there with backups stopped though it has no file of its own, and leaves one the backup never had', async () => {
+    const binned = await items.create('note', page('Binned', 'Secret.'))
+    await db.items.update(binned, { deletedAt: 1 })
+    await backUp(DAY)
+    const before = folder.files.get(BACKUP)
+    await backupsStopped()
+    await lock(binned)
+    await expect(lockedOut(binned, DAY + 1000)).resolves.toBe(false)
+    expect(folder.files.get(BACKUP)).not.toContain('Secret.')
+    const since = await items.create('note', page('Since', 'Never backed up.'))
+    await lock(since)
+    const sealed = folder.files.get(BACKUP)
+    await expect(lockedOut(since, DAY + 2000)).resolves.toBe(false)
+    expect(folder.files.get(BACKUP)).toBe(sealed)
+    expect(sealed).not.toBe(before)
+  })
+
+  it('says so when the backup there can’t be read as one, with backups stopped, the lock standing', async () => {
+    const diary = await items.create('note', page('Diary', 'Secret.'))
+    await backUp(DAY)
+    await backupsStopped()
+    folder.files.set(BACKUP, 'not a backup')
+    await lock(diary)
+    await expect(lockedOut(diary, DAY + 1000)).resolves.toBe(true)
+    expect(names()).toEqual([BACKUP, LIST])
+  })
+
+  it('says so when the folder can’t be reached, and does nothing with none chosen', async () => {
+    const diary = await items.create('note', page('Diary', 'Secret.'))
+    await backUp(DAY)
+    await lock(diary)
+    folder.state.lost = true
+    await expect(lockedOut(diary, DAY + 1000)).resolves.toBe(true)
+    // Not taken for the day's backup, which is still tried, and said if it doesn't happen.
+    expect(lastBackup()?.at).toBe(DAY)
+    await expect(dueBackupFailed(DAY + 86_400_000)).resolves.toBe(true)
+    await backupsStopped()
+    await expect(lockedOut(diary, DAY + 2000)).resolves.toBe(true)
+    folder.state.lost = false
+    folder.state.chosen = false
+    await expect(lockedOut(diary, DAY + 3000)).resolves.toBe(false)
+    expect(names()).toContain('Notes/Diary.md')
   })
 })

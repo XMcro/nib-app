@@ -2,7 +2,7 @@ import Dexie from 'dexie'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { db, type Item, type Revision } from '../db/db'
 import * as revisions from '../db/revisions'
-import { BackupError, buildBackup, folderPreferences, parseBackup, savedLookPreferences, submissionPreferences, putBack, serializeBackup, type BackupFile, type BackupPreferences } from './backup'
+import { BackupError, buildBackup, folderPreferences, parseBackup, savedLookPreferences, submissionPreferences, todoPreferences, putBack, serializeBackup, type BackupFile, type BackupPreferences } from './backup'
 import { createSaveQueue } from './saveQueue'
 import { readSort } from './sort'
 import { readTheme } from './theme'
@@ -405,7 +405,7 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
       current.epoch = epoch
       unsaved = true
     }
-    const preferences = { theme: readTheme(), sort: readSort(), ...folderPreferences(), ...savedLookPreferences(), ...submissionPreferences() }
+    const preferences = { theme: readTheme(), sort: readSort(), ...folderPreferences(), ...savedLookPreferences(), ...submissionPreferences(), ...todoPreferences() }
     if (JSON.stringify(current.preferences) !== JSON.stringify(preferences)) {
       current.preferences = preferences
       unsaved = true

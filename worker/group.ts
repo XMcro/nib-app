@@ -16,6 +16,8 @@ export const OWED_RETRY_MS = 60 * 60_000
 const REPLAY_MS = 15 * 60_000
 /** Notifications of shares, or of comments on one's pieces, at most one of each in this long to a member: the device shows one at a time anyway (worker/apns). */
 export const NOTIFY_GAP_MS = 10 * 60_000
+/** A member's sprint is told of at most once in this long, counted from the start of their last: the longest the app starts is 45 minutes, most 15 to 25. */
+export const SPRINT_GAP_MS = 30 * 60_000
 /** A week's words are kept this long after its Monday: through the week after it, wherever its members are. */
 export const WEEKS_KEPT_MS = 15 * DAY_MS
 
@@ -50,11 +52,16 @@ export class Group {
       sql.run('CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, owner INTEGER NOT NULL, joined INTEGER NOT NULL)')
       sql.run('CREATE TABLE IF NOT EXISTS invite (id TEXT PRIMARY KEY, proof TEXT NOT NULL, expires INTEGER NOT NULL)')
       sql.run('CREATE TABLE IF NOT EXISTS taken (signature TEXT PRIMARY KEY, at INTEGER NOT NULL)')
-      sql.run('CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, author TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL)')
+      sql.run('CREATE TABLE IF NOT EXISTS pieces (id TEXT PRIMARY KEY, author TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, updated INTEGER NOT NULL, comments INTEGER NOT NULL DEFAULT 0)')
       sql.run('CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY AUTOINCREMENT, piece TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)')
       // A piece's comments, found by the piece: without it the list of pieces read every comment in the group once for
       // each piece, 7.68 million rows a request in a full group, and Cloudflare bills by the row (the audit of 2026-11-29).
       sql.run('CREATE INDEX IF NOT EXISTS comments_piece ON comments (piece, id)')
+      // Each piece's count of its comments, kept on it: counted at every look, the list still read every comment, about
+      // 48,500 rows a look in a full group (the audit of 2026-12-12). Added to a group made before; and counted again
+      // as the object starts, since a Worker from before, rolled back to, adds and deletes comments without counting.
+      if (!sql.all('PRAGMA table_info(pieces)').some((column) => column.name === 'comments')) sql.run('ALTER TABLE pieces ADD COLUMN comments INTEGER NOT NULL DEFAULT 0')
+      sql.run(COUNT_COMMENTS)
       // The one sprint kept, the latest, and what each member said they wrote in it; each member's words for each week, two weeks kept.
       sql.run('CREATE TABLE IF NOT EXISTS sprint (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL, started INTEGER NOT NULL, ends INTEGER NOT NULL, by TEXT NOT NULL)')
       sql.run('CREATE TABLE IF NOT EXISTS counts (member TEXT PRIMARY KEY, count TEXT NOT NULL, at INTEGER NOT NULL)')
@@ -272,6 +279,17 @@ export class Group {
     return { old: old === undefined ? null : String(old), expires }
   }
 
+  /**
+   * The invite `id` that runs out at `expires`, let go of if it's still the one here: whether it was. One given since,
+   * while its object was being asked, stays, another or this one sent again: whatever was here was deleted, and the
+   * owner's link stopped working (the audit of 2026-12-12).
+   */
+  dropInvite(id: string, expires: number): boolean {
+    if (this.sql.all('SELECT 1 FROM invite WHERE id = ? AND expires = ?', id, expires).length === 0) return false
+    this.sql.run('DELETE FROM invite WHERE id = ?', id)
+    return true
+  }
+
   /** The invite, ended by the owner: which one it was, if there was one. */
   endInvite(member: string, now: number): string | null {
     this.owns(member)
@@ -314,6 +332,7 @@ export class Group {
       // What they shared goes with them, and what was said of it; and what they said of others'.
       this.sql.run('DELETE FROM comments WHERE author = ? OR piece IN (SELECT id FROM pieces WHERE author = ?)', whom, whom)
       this.sql.run('DELETE FROM pieces WHERE author = ?', whom)
+      this.sql.run(COUNT_COMMENTS)
       this.sql.run('DELETE FROM counts WHERE member = ?', whom)
       this.sql.run('DELETE FROM weeks WHERE member = ?', whom)
       this.sql.run('DELETE FROM push WHERE member = ?', whom)
@@ -396,9 +415,17 @@ export class Group {
     if (Number(this.sql.all('SELECT COUNT(*) AS n FROM comments WHERE piece = ?', piece)[0].n) >= MAX_COMMENTS_PER_PIECE) {
       throw new Refused(403, `This piece has ${MAX_COMMENTS_PER_PIECE} comments, as many as one takes.`)
     }
-    this.sql.run('INSERT INTO comments (piece, author, body, at) VALUES (?, ?, ?, ?)', piece, member, body, now)
+    this.sql.transaction(() => {
+      this.sql.run('INSERT INTO comments (piece, author, body, at) VALUES (?, ?, ?, ?)', piece, member, body, now)
+      this.counted(piece)
+    })
     this.touch(now)
     return { id: Number(this.sql.all('SELECT MAX(id) AS id FROM comments')[0].id) }
+  }
+
+  /** A piece's count of its comments, as they are now (COUNT_COMMENTS). */
+  private counted(piece: string) {
+    this.sql.run('UPDATE pieces SET comments = (SELECT COUNT(*) FROM comments WHERE piece = ?) WHERE id = ?', piece, piece)
   }
 
   /** A comment taken back, by whoever left it, or taken down by the group's owner. */
@@ -406,7 +433,10 @@ export class Group {
     const row = this.sql.all('SELECT author FROM comments WHERE id = ? AND piece = ?', id, piece)[0]
     if (!row) throw new Refused(404, 'That comment isn’t here any more.')
     if (row.author !== member && !this.isOwner(member)) throw new Refused(403, 'Only whoever left this comment can take it back.')
-    this.sql.run('DELETE FROM comments WHERE id = ?', id)
+    this.sql.transaction(() => {
+      this.sql.run('DELETE FROM comments WHERE id = ?', id)
+      this.counted(piece)
+    })
     this.touch(now)
     return { deleted: true }
   }
@@ -456,7 +486,7 @@ export class Group {
    * The devices to tell of `what` (`who`), each member's at most once in NOTIFY_GAP_MS, counted for them if so. A
    * comment taken back and left again, or pieces shared and taken back, told each time, were a notification a moment
    * with a sound (the review of 2026-11-27). Counted by who's told: by who shared, a member left and joined again, or
-   * another joined, to be told of once more (the check of 2026-11-27). Not sprints: one runs at a time.
+   * another joined, to be told of once more (the check of 2026-11-27). Not sprints: those go by who started them (groupRequests `startSprint`).
    */
   devicesDue(what: 'share' | 'comment', who: { only: string } | { but: string }, now: number): Device[] {
     const due = new Map<string, boolean>()
@@ -557,6 +587,8 @@ export type GroupEffects = {
   invite(id: string): InviteRequests
   subscriber(key: string): SubscriberRequests
   push(devices: Device[], what: Happened): void
+  /** Whether `member` has asked too much of the group this minute (wrangler.jsonc GROUP_LIMIT). Not there, no one has. */
+  limited?(member: string): Promise<boolean>
 }
 
 /**
@@ -567,9 +599,12 @@ export type GroupEffects = {
 export const COMMENTS_FOR =
   'SELECT c.id, c.piece, c.author, c.body, c.at FROM pieces p CROSS JOIN comments c ON c.piece = p.id WHERE p.author = ? AND c.author != ? AND c.id > ? ORDER BY c.id LIMIT ?'
 
-/** Every piece with how many comments it has, each count through the index on `comments (piece, id)`. */
-export const LIST_PIECES =
-  'SELECT p.id, p.author, p.title, LENGTH(p.body) AS size, p.updated, (SELECT COUNT(*) FROM comments c WHERE c.piece = p.id) AS comments FROM pieces p ORDER BY p.updated DESC, p.id'
+/** Every piece with how many comments it has, as each keeps count (COUNT_COMMENTS): no comment read. */
+export const LIST_PIECES = 'SELECT p.id, p.author, p.title, LENGTH(p.body) AS size, p.updated, p.comments FROM pieces p ORDER BY p.updated DESC, p.id'
+
+/** Every piece's count of its comments made right, through the index on `comments (piece, id)`; written only where it was wrong. */
+export const COUNT_COMMENTS =
+  'UPDATE pieces SET comments = (SELECT COUNT(*) FROM comments c WHERE c.piece = pieces.id) WHERE pieces.comments != (SELECT COUNT(*) FROM comments c WHERE c.piece = pieces.id)'
 
 /**
  * A group's requests, for its Durable Object. Each is checked first: signed by the member it says it's from, with
@@ -584,6 +619,13 @@ export function groupRequests(group: Group, clock: () => number, effects: GroupE
     if (!key || (proof.key !== undefined && (await memberOf(proof.key)) !== proof.member)) return { status: 401, body: { error: 'Not a member of this group.', code: GROUP_REFUSED.member } }
     if (!inSignedWindow(proof.time, now)) return { status: 401, body: { error: 'This device’s clock is too far off. Check its date and time.', code: GROUP_REFUSED.clock } }
     if (!(await verifySignature(key, proof.signature, proof.message))) return { status: 401, body: { error: 'That request isn’t signed by this member.', code: GROUP_REFUSED.signature } }
+    // Past what the app asks of a group in a minute, refused: nothing held a member to it, and every look at a full
+    // group's page read about 48,500 rows (the audit of 2026-12-12). Counted once the member has signed: counted by the
+    // name alone, anyone who knew it could have kept them out of their group.
+    if (await effects.limited?.(proof.member)) return { status: 429, body: { error: 'Too many requests to this group just now. Try again in a minute.' } }
+    // The count is a call out of the object, which answers others while it waits: a member removed meanwhile was still
+    // answered as one, their piece shared and their device told of the group after (the check of the 12 December fixes).
+    if (proof.key === undefined && group.keyOf(proof.member) !== key) return { status: 401, body: { error: 'Not a member of this group.', code: GROUP_REFUSED.member } }
     if (proof.once !== undefined && group.taken(proof.signature, now)) return { status: 401, body: { error: 'That request has been taken already.', code: GROUP_REFUSED.taken } }
     // What's owed tried, and the alarm kept, however the request ended: one that failed left them for a year.
     try {
@@ -614,8 +656,12 @@ export function groupRequests(group: Group, clock: () => number, effects: GroupE
     change: (proof: GroupProof, changes: { title?: string; prompt?: boolean }) => asked(proof, (member, now) => ok(group.change(member, changes, now))),
     startSprint: (proof: GroupProof, minutes: number) =>
       asked(proof, (member, now) => {
+        const last = group.sprint()
         const sprint = group.startSprint(member, crypto.randomUUID().replace(/-/g, '').slice(0, 22), minutes, now)
-        const devices = group.devices({ but: member })
+        // Not told of within SPRINT_GAP_MS of the same member's last: started again as the shortest ended, every other
+        // member's devices rang every five minutes (the audit of 2026-12-12). Another member's is told at once.
+        const again = last !== null && last.by === member && now >= last.startedAt && now - last.startedAt < SPRINT_GAP_MS
+        const devices = again ? [] : group.devices({ but: member })
         if (devices.length > 0) effects.push(devices, 'sprint')
         return ok({ sprint })
       }),
@@ -632,8 +678,8 @@ export function groupRequests(group: Group, clock: () => number, effects: GroupE
         // Not given, its object unreachable or refusing: none is live here, and it's ended there if it was made after all.
         const set = await effects.invite(invite.id).set(group.id(), invite.envelope, expires).catch(() => ({ status: 503, body: { error: 'The invite couldn’t be made just now. Try again in a moment.' } }))
         if (set.status !== 200) {
-          group.endInvite(member, now)
-          group.owe('invite', invite.id, group.id(), now)
+          // Only if it's still this one: one given while this waited owes this one's end already, or is this one, live.
+          if (group.dropInvite(invite.id, expires)) group.owe('invite', invite.id, group.id(), now)
           return set
         }
         return ok({ expiresAt: expires })

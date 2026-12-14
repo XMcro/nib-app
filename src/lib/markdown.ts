@@ -1,6 +1,6 @@
 import { attachedName, NOT_INCLUDED } from './attachment'
 import type { JSONContent } from '@tiptap/react'
-import { wikiTarget } from './links'
+import { linkShown, wikiTarget } from './links'
 import { asCalloutKind } from './callouts'
 
 /**
@@ -197,7 +197,8 @@ function inline(node: JSONContent, hardBreak = '  \n'): string {
       // image leaves the document on export, and a picture-only note exports as
       // an empty string.
       // A link to another note, as Bear and Obsidian write one, by what it is called now.
-      if (child.type === 'noteLink') return `[[${escapeText(wikiTarget(child))}]]`
+      // One with words of its own writes them after, as Obsidian does: `[[Trips|the bus]]`.
+      if (child.type === 'noteLink') return `[[${escapeText(wikiTarget(child))}${linkShown(child) ? `|${escapeText(linkShown(child))}` : ''}]]`
       // A formula, its LaTeX (texOut): escaped as text is, its backslashes would be doubled.
       if (child.type === 'mathInline') return `$${texOut(child)}$`
       if (child.type === 'image') {

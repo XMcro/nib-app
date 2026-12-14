@@ -1,9 +1,11 @@
 import { RULES } from '../editor/styleCheck/rules'
+import { SWITCH_NAMES, switchGroups, type Switch } from './featureList'
+import type { Feature } from './features'
 import { STYLE_NAMES, STYLES, WALLPAPER_NAMES, WALLPAPERS } from './look'
 import { NAMED, WINTER } from './theme'
 
 /** Settings' pages (components/Settings): its home, its places, and the panels some of them open. */
-export type SettingsPage = 'home' | 'look' | 'writing' | 'goals' | 'billing' | 'backup' | 'data' | 'privacy' | 'help' | 'sync' | 'blog' | 'backupFolder' | 'acknowledgements' | 'voices'
+export type SettingsPage = 'home' | 'look' | 'writing' | 'features' | 'goals' | 'billing' | 'backup' | 'data' | 'privacy' | 'help' | 'sync' | 'blog' | 'backupFolder' | 'acknowledgements' | 'voices'
 
 /**
  * One thing Settings has, as search finds it: what it's called, the page it's
@@ -14,7 +16,30 @@ export type SettingsPage = 'home' | 'look' | 'writing' | 'goals' | 'billing' | '
 export type SettingsEntry = { label: string; page: SettingsPage; where: string; find?: string; words?: string; place?: boolean }
 
 /** What this copy of Nib has: some settings are only in the app, or only on a Mac, or on an iPhone and iPad, and some only with sync on, or where voice notes can be made. */
-export type SettingsHas = { app: boolean; mac: boolean; touch: boolean; feedback: boolean; share: boolean; rate: boolean; winter: boolean; sync: boolean; voice: boolean }
+export type SettingsHas = { app: boolean; mac: boolean; touch: boolean; feedback: boolean; share: boolean; rate: boolean; winter: boolean; sync: boolean; voice: boolean; /** Stamps are on (lib/features). */ stamps: boolean; /** The features turned off (lib/features), whose rows are gone. */ off?: readonly Feature[]; /** Goals has something in it (Settings). */ goals?: boolean }
+
+/** What else each switch is looked for by. */
+const SWITCH_WORDS: Record<Switch, string> = {
+  manuscripts: 'book novel chapters corkboard manuscript manuscripts',
+  screenplays: 'screenplay script film fountain final draft',
+  todos: 'todo to do tasks checklist checkboxes list',
+  voiceNotes: 'voice record recording dictate dictation speech transcribe meeting',
+  templates: 'template templates',
+  reminders: 'remind reminder notification expire expiry date trash',
+  tabs: 'tab tabs side by side split beside two',
+  inkwell: 'buddy assistant help ask inkwell',
+  readAloud: 'read aloud speak voice listen',
+  styleCheck: 'style check grammar adverbs passive',
+  notesToSelf: 'note to self notes tk comment margin',
+  focusSounds: 'sound sounds rain cafe fire noise ambient',
+  sprints: 'sprint sprints timer goal deadline',
+  dailyGoal: 'daily goal words streak year calendar stats',
+  shareDraft: 'share draft link reader readers beta',
+  groups: 'writing group groups writers',
+  submissions: 'submission submissions submit agent magazine tracker',
+  blog: 'blog wordpress ghost micro.blog publish post',
+  stamps: 'stamp stampbook coins pack packs rewards market forge christmas calendar daily',
+}
 
 const APPS = 'Simplenote Bear Evernote Notesnook Obsidian Apple Notes Google Keep Joplin UpNote Zoho Notebook FuseBase ColorNote Word Fountain Final Draft'
 
@@ -25,6 +50,7 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
   const theme = at('look', 'Look, theme')
   const writing = at('writing', 'Writing')
   const text = at('writing', 'Writing, text')
+  const features = at('features', 'Features')
   const goals = at('goals', 'Goals')
   const plus = at('billing', 'Nib Plus')
   const sync = at('sync', 'Sync & backup, sync')
@@ -33,11 +59,13 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
   const privacy = at('privacy', 'Privacy')
   const help = at('help', 'Help & about')
   const when = <T,>(on: boolean, ...entries: T[]) => (on ? entries : [])
+  const on = (feature: Feature) => !has.off?.includes(feature)
 
   return [
     look('Look', { where: 'Colours, shape and the app icon', place: true }),
     writing('Writing', { where: 'How the page reads while you write', place: true }),
-    ...when(has.app, goals('Goals', { where: 'Words each day, reminders, your year', place: true })),
+    features('Features', { where: 'What you write, and everything Nib has for it, on or off', place: true, words: 'writer type kind profile features switches defaults' }),
+    ...when(has.app && has.goals !== false, goals('Goals', { where: 'Words each day, reminders, your year', place: true })),
     plus('Nib Plus', { where: 'More themes and styles, sync and more', place: true, words: 'subscription plus' }),
     backup('Sync & backup', { where: 'Your library on your other devices, and copies of it', place: true }),
     data('Import & export', { where: 'Bring writing in, take it out', place: true }),
@@ -75,16 +103,20 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     writing('New notes and pages go in', { words: 'folder new' }),
     writing('Toolbar buttons', { words: 'toolbar keyboard bar format' }),
     writing('Spelling, grammar and autocorrect', { words: 'spell check spellcheck spelling grammar autocorrect autocorrection underline shimmer' }),
-    ...when(has.app, at('writing', 'Writing')('Style check', { words: 'grammar check' }), ...RULES.map((rule) => at('writing', 'Writing, style check')(rule.label, { words: 'style check grammar' }))),
+    ...when(has.app && on('styleCheck'), at('writing', 'Writing')('Style check', { words: 'grammar check' }), ...RULES.map((rule) => at('writing', 'Writing, style check')(rule.label, { words: 'style check grammar' }))),
     ...when(has.mac, writing('Open Nib at login', { words: 'startup login mac' })),
+
+    // Each switch this copy has (lib/featureList). Inkwell's is found in Help, where it has always been too.
+    ...switchGroups(has.app).flatMap((group) => group.switches).filter((one) => one !== 'inkwell').map((one) => features(SWITCH_NAMES[one], { words: `${SWITCH_WORDS[one]} feature switch turn on off hide` })),
 
     ...when(
       has.app,
-      goals('Daily goal', { words: 'words target goal' }),
-      goals('Daily reminder', { words: 'notification remind reminder' }),
-      goals('Invitations to write', { words: 'prompt invitation' }),
-      goals('Your year', { words: 'stats calendar year' }),
-      goals('Books and folders', { words: 'stats' }),
+      ...when(on('dailyGoal'), goals('Daily goal', { words: 'words target goal' })),
+      ...when(has.stamps, goals('Daily reminder', { words: 'notification remind reminder' })),
+      // Not on the Mac, which has none (lib/invitationSwitch).
+      ...when(!has.mac, goals('Invitations to write', { words: 'prompt invitation' })),
+      ...when(on('dailyGoal'), goals('Your year', { words: 'stats calendar year' }), goals('Books and folders', { words: 'stats' })),
+      ...when(has.stamps, goals('Today’s coins and pack as Nib opens', { words: 'daily coins pack stamps rewards cards pop up popup' })),
     ),
 
     plus('Billing', { find: 'Nib Plus', words: 'subscription price plan' }),
@@ -93,7 +125,18 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     sync('Sync', { find: 'Sync', words: 'devices icloud library' }),
     sync('Sync code', { words: 'code key join' }),
     // Sync shows these only with sync on; with it off, the code is how it's turned on, or joined.
-    ...when(has.sync, sync('Sync now', { words: 'sync' }), sync('Sync only when I ask', { words: 'manual sync' })),
+    ...when(
+      has.sync,
+      sync('Sync now', { words: 'sync' }),
+      sync('Sync only when I ask', { words: 'manual sync' }),
+      // And the rest of what it has then: "inbox" and "turn off sync" found nothing (the audit of 2026-12-12).
+      sync('Inbox', { words: 'email address send notes in' }),
+      sync('Require signed sync', { words: 'signed signing sign security' }),
+      ...when(has.app, sync('Change the sync code', { words: 'new code key' })),
+      sync('Fetch everything again', { words: 'refetch download again' }),
+      sync('Turn off sync on this device', { words: 'stop disconnect off' }),
+      sync('Delete everything on the server', { words: 'delete wipe erase remove server' }),
+    ),
     ...when(has.app, at('backup', 'Sync & backup')('Backup to a folder', { words: 'icloud drive dropbox folder backup' })),
     backup('Download a full backup', { words: 'backup json save' }),
     backup('Restore from a backup', { find: 'Restore from a backup…', words: 'restore backup' }),
@@ -103,7 +146,8 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     data('Export this one as Markdown', { words: 'export markdown' }),
     ...when(has.app, ...['Word', 'PDF', 'HTML'].map((format) => data(`Export as ${format}`, { find: format, words: 'export' }))),
     data('Import notes', { find: 'Import notes…', words: `import ${APPS}` }),
-    ...when(has.app, data('Your blog', { words: 'wordpress ghost micro.blog publish post blog' }), data('Writing groups', { words: 'group writers share comments sprint' })),
+    ...when(has.app && on('blog'), data('Your blog', { words: 'wordpress ghost micro.blog publish post blog' })),
+    ...when(has.app && on('groups'), data('Writing groups', { words: 'group writers share comments sprint' })),
 
     ...when(
       has.app,

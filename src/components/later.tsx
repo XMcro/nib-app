@@ -26,16 +26,24 @@ export function later<Props extends object>(load: () => Promise<ComponentType<Pr
       },
     ))
   made.push(start)
-  return function Later(props: Props) {
+  /** `onUnloaded`: the code not had. Drawn with nothing in its place, it may be holding back what's waiting behind it (the audit of 12 December). */
+  return function Later({ onUnloaded, ...props }: Props & { onUnloaded?: () => void }) {
     const [Loaded, setLoaded] = useState(() => loaded)
     useEffect(() => {
       if (Loaded) return
       let live = true
-      void start().then((component) => live && setLoaded(() => component))
+      void start().then(
+        (component) => live && setLoaded(() => component),
+        (error: unknown) => {
+          if (!onUnloaded) throw error
+          if (live) onUnloaded()
+        },
+      )
       return () => {
         live = false
       }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [Loaded])
-    return Loaded ? <Loaded {...props} /> : null
+    return Loaded ? <Loaded {...(props as Props)} /> : null
   }
 }

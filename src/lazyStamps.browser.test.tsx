@@ -50,7 +50,9 @@ function hidden() {
 
 beforeEach(async () => {
   localStorage.clear()
+  localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // stamps on (lib/features): these are theirs
   localStorage.setItem('nib-device-asked', '1') // the welcome, already seen
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   localStorage.setItem('nib-daily-asked', 'true') // the daily reminder, already offered
   const day = localDay(Date.now())
   // Today's coins collected.

@@ -129,6 +129,38 @@ describe('The Forge’s and Sell’s tiles', () => {
 })
 
 // The audit of 2026-11-29.
+// The audit of 12 December: Sell all asked before a legendary or mythic went, and one sold from its row didn't.
+describe('Selling one repeat from its row', () => {
+  const open = async (no: number) => {
+    const sell = vi.fn()
+    render(<Market market={{ ...market, sell, received: [['2026-11-24', no], ['2026-11-25', no]] } as StampMarket} onClose={vi.fn()} />)
+    const sheet = screen.getByRole('dialog', { name: 'Market' })
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Sell, 1 repeat/ }))
+    const panel = await within(sheet).findByRole('region', { name: 'Sell' })
+    return { sell, row: await within(panel).findByRole('button', { name: new RegExp(`^Sell one copy of ${BOOK[no - 1].name} `) }), panel }
+  }
+
+  it('asks first when it’s mythic, and sells it only once asked', async () => {
+    const mythic = BOOK.findIndex(({ rarity }) => rarity === 'mythic') + 1
+    const { sell, row, panel } = await open(mythic)
+    await userEvent.click(row)
+    expect(sell).not.toHaveBeenCalled()
+    expect(within(panel).getByText(`Sell one ${BOOK[mythic - 1].name}, a mythic stamp, for 500 coins? You keep one.`)).toBeTruthy()
+    await userEvent.click(within(panel).getByRole('button', { name: 'Cancel' }))
+    expect(sell).not.toHaveBeenCalled()
+    await userEvent.click(row)
+    await userEvent.click(within(panel).getByRole('button', { name: 'Sell' }))
+    expect(sell).toHaveBeenCalledWith([mythic])
+  })
+
+  it('sells a common one at once, as before', async () => {
+    const common = BOOK.findIndex(({ rarity }) => rarity === 'common') + 1
+    const { sell, row } = await open(common)
+    await userEvent.click(row)
+    expect(sell).toHaveBeenCalledWith([common])
+  })
+})
+
 describe('The market, read', () => {
   const rgb = (color: string) => (color.startsWith('#') ? [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)) : color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number))
   const luminance = (color: string) => {

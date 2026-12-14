@@ -117,6 +117,18 @@ describe('a read-only document', () => {
     expect(screen.queryByRole('button', { name: 'Done, take the note off' })).toBeNull()
   })
 
+  // Its words were only in a tooltip, which a touch screen can't show, and in the field to change them (the audit of 2026-12-12).
+  it('shows a footnote’s words when its number is tapped, with no field to change them', async () => {
+    open(true, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'A claim' }, { type: 'footnote', attrs: { text: 'Pevensie 1950, p. 12.' } }, { type: 'text', text: ' and more.' }] }] })
+    await waitFor(() => expect(document.querySelector('.nib-footnote')).not.toBeNull())
+    await userEvent.click(document.querySelector('.nib-footnote')!)
+    const card = await screen.findByRole('dialog', { name: 'Footnote' })
+    expect(card.textContent).toBe('Pevensie 1950, p. 12.')
+    expect(document.querySelector('input, textarea')).toBeNull()
+    await userEvent.click(writing().querySelector('p')!, { position: { x: 2, y: 8 } })
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Footnote' })).toBeNull())
+  })
+
   it('can be written in again once it’s taken off, and doing so isn’t a change', async () => {
     const { again } = open()
     await waitFor(() => expect(writing().getAttribute('contenteditable')).toBe('false'))

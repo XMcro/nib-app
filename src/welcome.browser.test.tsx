@@ -10,8 +10,8 @@ import { localDay } from './lib/time'
 
 /**
  * The welcome (components/Welcome): shown once, by the app, on a device that
- * opens to an empty library with sync off, with three ways in. Sync itself
- * stays Nib Plus.
+ * opens to an empty library with sync off, with three ways in, and a page
+ * to pick what you write (lib/features). Sync itself stays Nib Plus.
  */
 
 vi.mock('./lib/platform', async (importOriginal) => ({
@@ -55,12 +55,16 @@ afterEach(() => void vi.useRealTimers())
 afterEach(cleanup)
 
 describe('a new device', () => {
-  it('is welcomed, and without Plus is asked for it, saying sync is part of it', async () => {
+  // One subscription covers a writer's devices (the owner's choice, 12 December): the code from the one that syncs is
+  // taken here as a browser takes it, with no Plus of this device's own asked for first.
+  it('is welcomed, and without Plus of its own goes straight to the code from the other device too', async () => {
     await act(async () => void render(<App />))
     await welcome()
     await userEvent.click(screen.getByRole('button', { name: 'Sync from another device' }))
-    expect(await screen.findByText('Keeping your writing in step with your other devices is part of Nib Plus.')).toBeTruthy()
+    expect(await screen.findByText('Enter the sync code from your other device.')).toBeTruthy()
+    expect(screen.queryByText('Keeping your writing in step with your other devices is part of Nib Plus.')).toBeNull()
     expect(screen.queryByRole('dialog', { name: 'Welcome to Nib' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Turn on sync' })).toBeNull()
   })
 
   it('with Plus, goes straight to the code from the other device, not to starting a new library', async () => {
@@ -72,9 +76,28 @@ describe('a new device', () => {
     expect(screen.queryByRole('button', { name: 'Turn on sync' })).toBeNull()
   })
 
+  // The owner's word, 13 December: the first page's button leads to what they write, where it used to start a note and
+  // leave that page unseen. Seen, by this or any other way there, it's Start writing on every page.
+  it('leads from its first page to what you write, and starts writing from there on', async () => {
+    await act(async () => void render(<App />))
+    await welcome()
+    expect(screen.queryByRole('button', { name: 'Start writing' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Next' })).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('button', { name: 'Page 2 of 3' }).getAttribute('aria-current')).toBe('step')
+    expect(screen.getByRole('dialog', { name: 'Welcome to Nib' })).toBeTruthy()
+    expect(localStorage.getItem('nib-writer-type-asked')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Start writing' })).toBeTruthy()
+    // Back on the first page, it stays Start writing: the page has been seen.
+    await userEvent.click(screen.getByRole('button', { name: 'Page 1 of 3' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Start writing' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('starts writing in a new note, ready to type into', async () => {
     await act(async () => void render(<App />))
     await welcome()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     await userEvent.click(screen.getByRole('button', { name: 'Start writing' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     await expect.poll(() => document.activeElement?.closest('.ProseMirror')).toBeTruthy()
@@ -88,8 +111,10 @@ describe('a new device', () => {
     vi.useFakeTimers({ toFake: ['Date'], now })
     onTestFinished(() => void vi.useRealTimers())
     localStorage.removeItem('nib-trades') // today's coins, due
+    localStorage.setItem('nib-features', JSON.stringify({ stamps: true })) // with stamps on (lib/features), or no coins would come at all
     await act(async () => void render(<App />))
     await welcome()
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     await userEvent.click(screen.getByRole('button', { name: 'Start writing' }))
     await new Promise((resolve) => setTimeout(resolve, 1500))
     expect(screen.queryByRole('dialog', { name: 'Today’s coins' })).toBeNull()
@@ -130,10 +155,11 @@ describe('a new device', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(showing()).toEqual(['2 of 3'])
     expect(dot()).toBe('Page 2 of 3')
-    expect(screen.getByRole('heading', { name: 'A pack of stamps each day' })).toBeTruthy()
-    // True all year: the calendar comes each December, and this is read in January too (the audit of 2026-11-29).
-    expect(screen.getByText('Every December, each day’s pack opens a door.')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'How do you write?' })).toBeTruthy()
     await waitFor(() => expect(track.scrollLeft).toBe(track.clientWidth))
+
+    // Stamps have no page of their own: they're a tick among what's picked, off (the owner's word, 12 December).
+    expect(screen.queryByRole('heading', { name: 'A pack of stamps each day' })).toBeNull()
 
     await userEvent.keyboard('{ArrowRight}')
     expect(showing()).toEqual(['3 of 3'])
@@ -148,6 +174,55 @@ describe('a new device', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Page 1 of 3' }))
     expect(showing()).toEqual(['1 of 3'])
     await waitFor(() => expect(track.scrollLeft).toBe(0))
+  })
+
+  // The owner's word, 12 December: Nib asks what kind of writer this is, turns on what that kind starts with, and every
+  // switch is still theirs to change there. Stamps are in no kind's start.
+  it('asks what kind of writer this is: a kind turns on its start, any switch can be changed there, and it’s kept', async () => {
+    await act(async () => void render(<App />))
+    await welcome()
+    // Not asked yet: left from page 1, by Escape, Sync or Import, it's asked in a sheet of its own, next launch.
+    expect(localStorage.getItem('nib-writer-type-asked')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Page 2 of 3' }))
+    expect(localStorage.getItem('nib-writer-type-asked')).toBe('true')
+    expect(screen.getByText(/^Pick where to start\./)).toBeTruthy()
+    const kind = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) })
+    const chip = (name: string) => screen.getByRole('switch', { name })
+    expect(['Note-taker', 'Author', 'Screenwriter', 'All-rounder'].map((name) => kind(name).getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false'])
+    expect(chip('Stamps').getAttribute('aria-checked')).toBe('false')
+
+    await userEvent.click(kind('Note-taker'))
+    expect(kind('Note-taker').getAttribute('aria-checked')).toBe('true')
+    expect([chip('Books'), chip('To-dos'), chip('Voice notes'), chip('Stamps')].map((one) => one.getAttribute('aria-checked'))).toEqual(['false', 'true', 'true', 'false'])
+    await userEvent.click(chip('Books'))
+    expect(kind('Note-taker').getAttribute('aria-checked')).toBe('false')
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toMatchObject({ manuscripts: true, screenplays: false, todos: true, voiceNotes: true, stamps: false })
+    // A pick doesn't move the pages along.
+    expect(screen.getByRole('button', { name: 'Page 2 of 3' }).getAttribute('aria-current')).toBe('step')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start writing' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toMatchObject({ manuscripts: true, screenplays: false, todos: true, stamps: false })
+  })
+
+  // The audit of 2026-12-12: the pages not shown kept their boxes in Tab's way. Not drawn yet, page 2's Books held Tab on
+  // the welcome itself; drawn, it was a stop from any page.
+  it('keeps Tab to the page shown', async () => {
+    await act(async () => void render(<App />))
+    const dialog = await welcome()
+    await userEvent.tab()
+    expect(document.activeElement).not.toBe(dialog)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Page 2 of 3' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Page 1 of 3' }))
+    const shown = dialog.querySelector('section[aria-hidden="false"]')
+    const elsewhere: string[] = []
+    for (let stop = 0; stop < 12; stop++) {
+      await userEvent.tab()
+      const at = document.activeElement?.closest('section')
+      if (at && at !== shown) elsewhere.push(`${at.getAttribute('aria-label')}: ${document.activeElement?.closest('label')?.textContent}`)
+    }
+    expect(elsewhere).toEqual([])
   })
 
   it('follows a swipe, and starts writing from any page', async () => {
@@ -176,11 +251,109 @@ describe('a new device', () => {
     cleanup()
     await act(async () => void render(<App />))
     await settle()
+    // Not welcomed again. Left before its page about what they write, that's asked once now, in a sheet of its own.
+    expect(screen.queryByRole('button', { name: 'Start writing' })).toBeNull()
+    const sheet = screen.getByRole('dialog', { name: 'How do you write?' })
+    expect(sheet.textContent).not.toContain('Stamps are off to begin with')
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+
+    cleanup()
+    await act(async () => void render(<App />))
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('isn’t asked what they write a second time, having seen that page of the welcome', async () => {
+    await act(async () => void render(<App />))
+    await welcome()
+    await userEvent.click(screen.getByRole('button', { name: 'Page 2 of 3' }))
+    await userEvent.click(screen.getByRole('radio', { name: /^Author/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Start writing' }))
+    cleanup()
+    await act(async () => void render(<App />))
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toMatchObject({ manuscripts: true, screenplays: false, stamps: false })
+    expect(localStorage.getItem('nib-buddy')).toBe('on')
+  })
+})
+
+// The owner's word, 12 December: everyone updating is asked once what they write, with what they have as it is and
+// stamps off; a collector is told there where theirs went.
+describe('a writer from before Nib asked what they write', () => {
+  beforeEach(async () => {
+    localStorage.setItem('nib-device-asked', '1')
+    await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Already here' }] }] })
+  })
+
+  it('is asked once, as Nib opens, with everything as they have it; a kind picked there is kept, and Inkwell’s offer isn’t made after', async () => {
+    await act(async () => void render(<App />))
+    const sheet = await waitFor(() => screen.getByRole('dialog', { name: 'How do you write?' }))
+    expect(sheet.textContent).toContain('Nib now has only what you pick.')
+    expect(sheet.textContent).not.toContain('Stamps are off to begin with')
+    expect(screen.getAllByRole('radio').filter((one) => one.getAttribute('aria-checked') === 'true').map((one) => one.textContent)).toEqual(['CustomYour own mix of what’s below.'])
+    expect(screen.getByRole('switch', { name: 'Books' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('switch', { name: 'Stamps' }).getAttribute('aria-checked')).toBe('false')
+    // Nothing else comes up over it or under it, then or after a while.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    await settle()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Note-taker/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toMatchObject({ manuscripts: false, todos: true, voiceNotes: true, stamps: false })
+    expect(localStorage.getItem('nib-buddy')).toBe('off')
+
+    cleanup()
+    await act(async () => void render(<App />))
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // A device that has synced from its first day was never marked as welcomed (components/useWelcome leaves a syncing one
+  // alone), and one with writing is marked only once its first launch is under way: both are from before all the same.
+  it('is asked on a device never marked as welcomed, which has writing on it', async () => {
+    localStorage.removeItem('nib-device-asked')
+    await act(async () => void render(<App />))
+    await waitFor(() => screen.getByRole('dialog', { name: 'How do you write?' }))
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Nib' })).toBeNull()
+  })
+
+  it('left as it is with Escape, keeps what they had, and isn’t asked again', async () => {
+    await act(async () => void render(<App />))
+    await waitFor(() => screen.getByRole('dialog', { name: 'How do you write?' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(localStorage.getItem('nib-features')).toBeNull()
+    // Inkwell's switch was there: its own offer isn't made after.
+    expect(localStorage.getItem('nib-buddy')).toBe('off')
+    cleanup()
+    await act(async () => void render(<App />))
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps Inkwell on for a writer who had it', async () => {
+    localStorage.setItem('nib-buddy', 'on')
+    await act(async () => void render(<App />))
+    await waitFor(() => screen.getByRole('dialog', { name: 'How do you write?' }))
+    expect(screen.getByRole('switch', { name: 'Inkwell' }).getAttribute('aria-checked')).toBe('true')
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(localStorage.getItem('nib-buddy')).toBe('on')
+  })
+
+  it('tells a collector of stamps theirs are off, and kept', async () => {
+    localStorage.setItem('nib-stamps', JSON.stringify([localDay(Date.now() - 86_400_000), localDay(Date.now())]))
+    await act(async () => void render(<App />))
+    const sheet = await waitFor(() => screen.getByRole('dialog', { name: 'How do you write?' }))
+    await waitFor(() => expect(sheet.textContent).toContain('Stamps are off to begin with, and yours are kept: turn Stamps on under Keeping going to have them back.'))
   })
 })
 
 it('a device with writing on it is never welcomed', async () => {
+  localStorage.setItem('nib-writer-type-asked', 'true')
   await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Already here' }] }] })
   await act(async () => void render(<App />))
   await settle()
@@ -196,6 +369,7 @@ it('a device with writing on it is never welcomed', async () => {
 
 it('a device that answered the question asked before the welcome is not welcomed', async () => {
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true')
   await act(async () => void render(<App />))
   await settle()
   expect(screen.queryByRole('dialog')).toBeNull()
@@ -252,6 +426,7 @@ describe('the welcome on a small phone', () => {
     await expect.poll(() => Math.abs(section.getBoundingClientRect().left - dialog.getBoundingClientRect().left)).toBeLessThan(1)
     expect(inSight(section.querySelector('h2')!, section), 'title').toBe(true)
     expect(inSight(section.querySelector('p')!, section), 'line').toBe(true)
-    expect(inSight(section.querySelector('li div div')!, section), 'first point’s name').toBe(true)
+    // Page 2 has the kinds of writer where the others have points.
+    expect(inSight(section.querySelector(at === 2 ? '[role=radio] span span' : 'li div div')!, section), 'first point’s name').toBe(true)
   })
 })

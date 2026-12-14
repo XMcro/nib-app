@@ -40,6 +40,7 @@ beforeEach(async () => {
   await db.items.clear()
   localStorage.clear()
   localStorage.setItem('nib-device-asked', '1')
+  localStorage.setItem('nib-writer-type-asked', 'true') // and what kind of writer (components/WriterTypeSheet)
   held.keychain.clear()
   held.share = vi.fn(async () => ({ activityType: 'com.apple.UIKit.activity.Message' }))
 })

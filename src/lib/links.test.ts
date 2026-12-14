@@ -327,7 +327,8 @@ describe('[[links]] in imported text', () => {
       { type: 'text', text: 'See ', marks: [{ type: 'italic' }] },
       link('f1', 'Ferry'),
       { type: 'text', text: ' and ', marks: [{ type: 'italic' }] },
-      link('f2', 'Ferry times'),
+      // The words it was written with are what it shows (the audit of 2026-12-12).
+      { type: 'noteLink', attrs: { id: 'f2', title: 'Ferry times', shown: 'the times' } },
       { type: 'text', text: ', not [[Nowhere]].', marks: [{ type: 'italic' }] },
     ])
   })
@@ -335,7 +336,7 @@ describe('[[links]] in imported text', () => {
   it('find a note written with its folder before it, as Obsidian writes one of two with a name, and one with a slash of its own', () => {
     const where = (title: string) => ({ ferry: 'f1', 'either/or': 'e1' })[title.toLowerCase()]
     const body: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [text('[[Notes/Travel/Ferry|the boat]] [[Either/Or]] [[Notes/]] [[Notes/Nowhere]]')] }] }
-    expect(inOne(body, where).content?.[0].content).toEqual([link('f1', 'Ferry'), text(' '), link('e1', 'Either/Or'), text(' [[Notes/]] [[Notes/Nowhere]]')])
+    expect(inOne(body, where).content?.[0].content).toEqual([{ type: 'noteLink', attrs: { id: 'f1', title: 'Ferry', shown: 'the boat' } }, text(' '), link('e1', 'Either/Or'), text(' [[Notes/]] [[Notes/Nowhere]]')])
   })
 
   it('leave code alone', () => {
@@ -350,3 +351,48 @@ describe('[[links]] in imported text', () => {
   })
 })
 
+
+// The audit of 2026-12-12: `[[Trips#Buses|the bus]]` came in reading "Trips › Buses", and Joplin's "call the plumber" as the plumber's note's title.
+describe('a link with words of its own', () => {
+  const find = (title: string) => ({ trips: 'trips', ferry: 'ferry' })[title.toLowerCase()]
+  const shown = (id: string, title: string, words: string, more = {}): JSONContent => ({ type: 'noteLink', attrs: { id, title, shown: words, ...more } })
+
+  it('keeps the words it was written with where they aren’t its note’s title, to a line too', () => {
+    const body: JSONContent = { type: 'doc', content: [{ type: 'paragraph', content: [text('[[Trips#Buses|the bus]], [[Ferry|ferry]] and [[Ferry| ]]')] }, { type: 'heading', attrs: { level: 2 }, content: [text('Buses')] }] }
+    const [linked] = linkWikiLinks([{ id: 'trips', body }], find)
+    const links = linked.content![0].content!.filter((node) => node.type === 'noteLink')
+    expect(links.map((node) => node.attrs)).toEqual([
+      { id: 'trips', title: 'Trips', block: linked.content![1].attrs!.blockId, part: 'Buses', shown: 'the bus' },
+      { id: 'ferry', title: 'Ferry' },
+      { id: 'ferry', title: 'Ferry' },
+    ])
+  })
+
+  it('shows its words in place of the title, on screen, in the card and search, exported and shared', () => {
+    setLinkable([item('trips', doc(text('Trips'))), item('ferry', doc(text('Ferry times')))])
+    const body = doc(text('Take '), shown('trips', 'Trips', 'the bus', { block: 'abcd1234', part: 'Buses' }), text(' or '), shown('ferry', 'Ferry', 'the boat'))
+    expect(shownLink(body.content![0].content![1].attrs!)).toBe('the bus')
+    expect(titleOf(body)).toBe('Take the bus or the boat')
+    expect(searchText(body)).toContain('the boat')
+    expect(toMarkdown(body)).toBe('Take [[Trips|the bus]] or [[Ferry times|the boat]]')
+    expect(JSON.stringify(snapshot({ kind: 'note', body }))).toContain('"text":"the boat"')
+  })
+
+  it('writes them as Obsidian does, the way an import reads them back', () => {
+    setLinkable([item('ferry', doc(text('Ferry times')))])
+    expect(toMarkdown(doc(shown('ferry', 'Ferry times', 'the *boat*')))).toBe('[[Ferry times|the \\*boat\\*]]')
+    // As marked leaves it once it has read the escapes.
+    const [back] = linkWikiLinks([{ id: 'here', body: doc(text('[[Ferry times|the *boat*]]')) }], (title) => (title === 'Ferry times' ? 'ferry' : undefined))
+    expect(back.content![0].content).toEqual([shown('ferry', 'Ferry times', 'the *boat*')])
+  })
+
+  it('shows nothing of them for a note in the vault, as it shows nothing of its title', () => {
+    const locked: Item = { ...item('ferry', doc(text(''))), vault: { salt: 'A'.repeat(22), sealed: 'B'.repeat(40) } }
+    setLinkable([locked])
+    const body = doc(shown('ferry', 'Ferry times', 'the boat'))
+    expect(shownLink(body.content![0].content![0].attrs!)).toBe('A locked note')
+    expect(titleOf(body)).toBe('A locked note')
+    expect(toMarkdown(body)).toBe('[[A locked note]]')
+    expect(JSON.stringify(snapshot({ kind: 'note', body }))).not.toContain('boat')
+  })
+})

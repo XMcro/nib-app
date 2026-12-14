@@ -53,6 +53,9 @@ export function BookFind({
   const [regex, setRegex] = useState(false)
   // Null till something's looked for.
   const [found, setFound] = useState<Found[] | null>(null)
+  // The words and switches `found` was looked for with: Replace all waits for what's typed now to be looked for.
+  const [foundFor, setFoundFor] = useState('')
+  const asked = JSON.stringify([words, caseSensitive, wholeWord, regex])
   const [trouble, setTrouble] = useState<PatternTrouble | 'invalid' | null>(null)
   // What Replace all last said, till something else is done here.
   const [replaced, setReplaced] = useState<Replaced | null>(null)
@@ -92,7 +95,10 @@ export function BookFind({
         setTrouble('invalid')
         return setFound([])
       }
-      const look = () => setFound(readable.map(({ chapter, doc }) => ({ chapter, matches: matchesIn(doc, query) })).filter(({ matches }) => matches.length > 0))
+      const look = () => {
+        setFoundFor(asked)
+        setFound(readable.map(({ chapter, doc }) => ({ chapter, matches: matchesIn(doc, query) })).filter(({ matches }) => matches.length > 0))
+      }
       if (!regex) return look()
       // As the bar does: a pattern is tried in a worker first, as it could freeze the app (editor/patternCheck).
       const check = checkPattern(words, readable.map(({ doc }) => doc))
@@ -107,7 +113,7 @@ export function BookFind({
       clearTimeout(timer)
       cancel()
     }
-  }, [readable, words, caseSensitive, wholeWord, regex])
+  }, [readable, words, caseSensitive, wholeWord, regex, asked])
 
   /** Anything done here but Undo: what Replace all or Undo said goes; what Undo can put back stays. */
   const anew = () => {
@@ -220,7 +226,7 @@ export function BookFind({
             spellCheck={false}
             className={input}
           />
-          <button disabled={busy || total === 0 || replaced !== null} onClick={() => void replaceAll()} className={wordButton}>
+          <button disabled={busy || total === 0 || replaced !== null || foundFor !== asked} onClick={() => void replaceAll()} className={wordButton}>
             Replace all
           </button>
           {/* Always here beside it, greyed till there's a Replace all to undo. */}

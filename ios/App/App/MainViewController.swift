@@ -223,8 +223,8 @@ class MainViewController: CAPBridgeViewController {
         }
     }
 
-    /// The launch screen's own frame (LaunchScreen.storyboard), paper and the
-    /// nib, light or dark as the system is, laid over the web view till its
+    /// The launch screen's own frame (LaunchScreen.storyboard), paper only,
+    /// light or dark as the system is, laid over the web view till its
     /// page has painted that same frame (index.html's loading screen, which
     /// then calls `painted` through NibWindowPlugin). A web view shows white
     /// till its page paints, so the launch screen gave way to white first; on
@@ -241,19 +241,13 @@ class MainViewController: CAPBridgeViewController {
                 ? UIColor(red: 14 / 255, green: 15 / 255, blue: 17 / 255, alpha: 1)
                 : UIColor(red: 250 / 255, green: 250 / 255, blue: 248 / 255, alpha: 1)
         }
-        let nib = UIImageView(image: UIImage(named: "LaunchMark"))
-        for view in [frame, nib] { view.translatesAutoresizingMaskIntoConstraints = false }
-        frame.addSubview(nib)
+        frame.translatesAutoresizingMaskIntoConstraints = false
         webView.addSubview(frame)
         NSLayoutConstraint.activate([
             frame.topAnchor.constraint(equalTo: webView.topAnchor),
             frame.bottomAnchor.constraint(equalTo: webView.bottomAnchor),
             frame.leadingAnchor.constraint(equalTo: webView.leadingAnchor),
             frame.trailingAnchor.constraint(equalTo: webView.trailingAnchor),
-            nib.centerXAnchor.constraint(equalTo: frame.centerXAnchor),
-            nib.centerYAnchor.constraint(equalTo: frame.centerYAnchor),
-            nib.widthAnchor.constraint(equalToConstant: 55),
-            nib.heightAnchor.constraint(equalToConstant: 89),
         ])
         launchFrame = frame
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.painted() }

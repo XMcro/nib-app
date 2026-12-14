@@ -127,6 +127,14 @@ export interface Item {
    */
   vault?: Vault | null
   /**
+   * A locked document's `shares` and `posted`, sealed with its text's passcode (db/items `sealLinksOf`): what a backup
+   * carries in their place, as they hold the keys to its shared drafts. Made here at the lock, and again as they change
+   * with the vault open; opened back into them where they're missing, as after a restore. This device's own, and in its
+   * backups; never synced, and kept as it is when sync brings the document, which never has it (lib/documentFields).
+   * Unindexed. Gone with the lock.
+   */
+  sealedLinks?: Vault
+  /**
    * A copy of an edit a lock beat in sync (sync/engine), not sealed yet: its
    * text boxed under this device's key (lib/vault `box`), or a seal still
    * bound to the document it came from. Text in the clear is an earlier
@@ -154,7 +162,7 @@ export interface Revision {
 /** What sync last sent or received for one record, under its hashed key. */
 export interface SyncRecord {
   k: string
-  type: 'item' | 'revision' | 'stamps' | 'folders' | 'looks' | 'submissions' | 'groups'
+  type: 'item' | 'revision' | 'stamps' | 'folders' | 'looks' | 'submissions' | 'todos' | 'groups'
   id: string
   /** The server's sequence number for this record's latest version. */
   seq: number

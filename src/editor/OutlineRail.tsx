@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Node } from '@tiptap/pm/model'
 import { type Editor, useEditorState } from '@tiptap/react'
 import { deviceKind, touchApp } from '../lib/platform'
@@ -43,6 +43,17 @@ function Rail({ editor }: { editor: Editor }) {
   })
 
   const [activeIndex, setActiveIndex] = useState(0)
+  const rail = useRef<HTMLDivElement>(null)
+
+  // A long outline scrolls in its box: the entry for where the reader is kept in it. Not by scrollIntoView,
+  // which would scroll the page too.
+  useEffect(() => {
+    const box = rail.current
+    const entry = box?.children[activeIndex] as HTMLElement | undefined
+    if (!box || !entry) return
+    if (entry.offsetTop < box.scrollTop) box.scrollTop = entry.offsetTop
+    else if (entry.offsetTop + entry.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = entry.offsetTop + entry.offsetHeight - box.clientHeight
+  }, [activeIndex, headings])
 
   useEffect(() => {
     const scroller = scrollerOf(editor)
@@ -82,7 +93,11 @@ function Rail({ editor }: { editor: Editor }) {
     // negative. The rail queries its own box, not the viewport, and steps aside.
     // The text is centred in main, or in its left half with a document beside (App).
     <div className="group @container absolute top-[calc(118px+var(--nib-tabs,0px))] right-[calc(var(--nib-centre,50%)_+_364px)] bottom-0 left-[22px]">
-      <div className="nib-rail flex flex-col @max-[96px]:hidden gap-[10px] border-l border-line pl-[11px] opacity-0 transition-opacity duration-[180ms] group-focus-within:opacity-100 group-hover:opacity-100">
+      {/* As tall as the box at most, and scrolling past it (the audit of 2026-12-12): `relative`, for where each entry is in it. */}
+      <div
+        ref={rail}
+        className="nib-rail relative flex max-h-full flex-col @max-[96px]:hidden gap-[10px] overflow-y-auto border-l border-line pl-[11px] opacity-0 transition-opacity duration-[180ms] [scrollbar-width:none] group-focus-within:opacity-100 group-hover:opacity-100 [&::-webkit-scrollbar]:hidden"
+      >
         {headings.map((heading, index) => (
           <button
             key={index}
@@ -102,10 +117,10 @@ function Rail({ editor }: { editor: Editor }) {
             }}
             style={{ paddingLeft: (heading.level - 1) * 11 }}
             aria-current={index === activeIndex ? 'location' : undefined}
-            className={`cursor-pointer truncate text-left text-[11px] leading-[1.35] ${
+            className={`shrink-0 cursor-pointer truncate text-left text-[11px] leading-[1.35] ${
               index === activeIndex
                 ? 'font-medium text-ink'
-                : 'text-[#8E8E8A] dark:text-[#8B8B90]'
+                : 'text-muted'
             }`}
           >
             {heading.text}
