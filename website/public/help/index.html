@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Help · Nib - Private Notes</title>
+<meta name="description" content="Answers about Nib: accounts, where your writing goes, sync, Nib Plus and importing your notes.">
+<link rel="canonical" href="https://nibprivacy.com/help/">
+<meta name="theme-color" content="#F4F2ED">
+<meta name="apple-itunes-app" content="app-id=6815422995">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nib - Private Notes">
+<meta property="og:title" content="Help · Nib - Private Notes">
+<meta property="og:description" content="Answers about Nib: accounts, where your writing goes, sync, Nib Plus and importing your notes.">
+<meta property="og:url" content="https://nibprivacy.com/help/">
+<meta property="og:image" content="https://nibprivacy.com/assets/img/nib-icon.png">
+<link rel="icon" type="image/png" href="/assets/img/nib-icon.png">
+<link rel="apple-touch-icon" href="/assets/img/nib-icon.png">
+<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/instrument-serif-latin.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Instrument Serif";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/instrument-serif-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Instrument Serif";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/instrument-serif-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 600;font-display:swap;src:url(/assets/fonts/inter-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Inter";font-style:normal;font-weight:400 600;font-display:swap;src:url(/assets/fonts/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+
+body{margin:0;background:#F4F2ED}
+a{color:inherit}
+a:focus-visible,summary:focus-visible{outline:2px solid #3B6FD8;outline-offset:3px;border-radius:6px}
+summary{cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+.menu:not([open])>nav{display:none!important}
+details[open] .plus{transform:rotate(45deg)}
+h1,h2,h3{text-wrap:balance;margin:0}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px;box-sizing:border-box}
+.navlinks{display:flex;gap:32px}
+.quiet{transition:color .2s ease}.quiet:hover{color:#141210}
+.menuitem:hover{background:#F1EDE4}
+.getbar,.menu{display:none}
+[id]{scroll-margin-top:72px}
+.serif{font-family:"Instrument Serif",Georgia,serif;font-weight:400;letter-spacing:-.01em}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 22px;box-sizing:border-box;border-radius:999px;background:#141210;color:#FFFFFF;text-decoration:none;font-size:15px;font-weight:500;transition:background .2s ease,translate .2s ease,box-shadow .2s ease}
+.btn:hover{background:#38332D;translate:0 -1px;box-shadow:0 10px 24px -12px rgba(20,18,16,.5)}
+.btn.light{background:#F4F2ED;color:#141210}.btn.light:hover{background:#FFFFFF}
+.lnk{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:500;text-decoration:none;color:#141210}
+.lnk span{transition:translate .2s ease}.lnk:hover span{translate:4px 0}
+.lnk:hover{text-decoration:underline;text-underline-offset:5px}
+.badge img{height:48px;width:auto;display:block;transition:translate .2s ease}
+.badge:hover img{translate:0 -2px}
+/* textured stages */
+.stg{position:relative;overflow:hidden;isolation:isolate;border-radius:32px}
+.stg::before{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--tex);background-size:1100px;background-position:center}
+.stg::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--light)}
+.t-grunge{--tex:url(/assets/img/tex-grunge.jpg);--light:radial-gradient(60% 55% at 50% 38%,rgba(255,236,210,.10),rgba(0,0,0,0) 70%),radial-gradient(120% 90% at 50% 120%,rgba(0,0,0,.55),rgba(0,0,0,0) 60%),linear-gradient(180deg,rgba(14,13,12,.30),rgba(14,13,12,.45));color:#F4F2ED;background:#121110}
+.t-plaster{--tex:url(/assets/img/tex-plaster.jpg);--light:radial-gradient(70% 60% at 25% 0%,rgba(255,250,240,.55),rgba(255,250,240,0) 70%),radial-gradient(100% 80% at 50% 120%,rgba(80,60,36,.22),rgba(0,0,0,0) 65%),linear-gradient(rgba(236,226,208,.28),rgba(236,226,208,.28));background:#E8E2D6}
+.t-stone{--tex:url(/assets/img/tex-stone.jpg);--light:radial-gradient(70% 60% at 80% 0%,rgba(255,255,255,.45),rgba(255,255,255,0) 70%),radial-gradient(100% 80% at 50% 125%,rgba(30,30,30,.22),rgba(0,0,0,0) 65%);background:#D9D9D6}
+.t-concrete{--tex:url(/assets/img/tex-concrete.jpg);--light:radial-gradient(70% 60% at 30% 0%,rgba(255,255,255,.22),rgba(255,255,255,0) 70%),radial-gradient(100% 80% at 50% 125%,rgba(0,0,0,.35),rgba(0,0,0,0) 65%);background:#8E8D8A}
+.full{border-radius:0}
+.dev{display:block;height:auto;max-width:100%;filter:drop-shadow(0 30px 40px rgba(0,0,0,.12));transition:translate .5s cubic-bezier(.2,.7,.2,1)}
+.lift:hover .dev{translate:0 -10px}
+/* in-app grouped lists, the way Nib's own Settings look */
+.glabel{font-size:13px;font-weight:600;color:#6B665E;margin:0 0 8px 4px}
+.group{background:#FFFFFF;border:1px solid #E6E2DA;border-radius:16px;overflow:hidden}
+.row{padding:16px 18px;border-top:1px solid #EEEAE3}
+.row:first-child{border-top:0}
+.row b{display:block;font-size:16px;font-weight:500;color:#141210}
+.row small{display:block;margin-top:3px;font-size:14px;line-height:1.5;color:#6B665E}
+.group details{border-top:1px solid #EEEAE3}.group details:first-child{border-top:0}
+.group summary{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:28px;padding:16px 18px;font-size:16px;font-weight:500;transition:background .2s ease}
+.group summary:hover{background:#FAF8F4}
+.group details p{padding:0 18px 18px;font-size:15px;line-height:1.55;color:#5A554D}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;color:#6B665E;background:#F1EEE8;border-radius:6px;padding:2px 6px;margin-left:6px;vertical-align:2px}
+.split{display:grid;grid-template-columns:5fr 7fr;gap:56px;align-items:center}
+.split>*,.syv>*,.sycap>*,.plans>*,.cols2>*,.cols3>*,.cols4>*{min-width:0}
+.split.rev{grid-template-columns:7fr 5fr}
+.split.rev>.txt{order:2}
+.fcols{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:40px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.cols4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.phones{display:flex;justify-content:center;align-items:flex-end}
+@media (max-width:1000px){.fcols{grid-template-columns:repeat(3,1fr)}.fbrand{grid-column:1/-1}.cols4{grid-template-columns:1fr 1fr}}
+@media (max-width:900px){.split,.split.rev{grid-template-columns:1fr;gap:32px}.split.rev>.txt{order:0}.cols3{grid-template-columns:1fr}}
+@media (max-width:760px){.fcols{grid-template-columns:1fr 1fr}.fcols>.fbrand{grid-column:1 / span 2}.cols2,.cols4{grid-template-columns:1fr}.hideside{display:none!important}}
+@media (max-width:600px){.navlinks,.hidesm{display:none}.getbar{display:flex}.menu{display:block}.fbadge{display:none!important}.stg{border-radius:22px}.px,.pxw{width:100%;max-width:300px;flex:0 1 auto;min-width:0}.pxw .px{max-width:none}.pxw{max-width:320px}.px .dev{width:100%!important}}
+/* motion */
+@media (max-width:900px){h1.serif{font-size:clamp(52px,9vw,80px)!important}}
+@media (max-width:600px){h1.serif{font-size:clamp(42px,12vw,60px)!important;line-height:1!important}h2.serif{font-size:clamp(32px,9vw,44px)!important}h3.serif{font-size:clamp(28px,8vw,38px)!important}.cols2>div{padding-left:0!important;padding-right:0!important;border-right:0!important}.group.cols2 .row{border-right:0!important}.stg.full{padding-top:56px!important}}
+@media (prefers-reduced-motion:no-preference){
+.plus{transition:transform .2s ease}
+.hin{animation:hin 1.1s cubic-bezier(.2,.7,.2,1) both}
+.d1{animation-delay:.1s}.d2{animation-delay:.22s}.d3{animation-delay:.34s}.d4{animation-delay:.46s}
+@keyframes hin{from{opacity:0;transform:translateY(48px)}to{opacity:1;transform:none}}
+@supports (animation-timeline:view()){
+.rv{animation:rv linear both;animation-timeline:view();animation-range:entry 0% entry 55%}
+@keyframes rv{from{opacity:0;transform:translateY(36px)}to{opacity:1;transform:none}}
+.px{animation:px linear both;animation-timeline:view();animation-range:cover 0% cover 100%}
+@keyframes px{from{transform:translateY(7%)}to{transform:translateY(-7%)}}
+.pxs{animation:pxs linear both;animation-timeline:view();animation-range:cover 0% cover 100%}
+@keyframes pxs{from{transform:translateY(3%)}to{transform:translateY(-3%)}}
+.zin{animation:zin linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
+@keyframes zin{from{opacity:.4;transform:scale(.9) translateY(40px)}to{opacity:1;transform:none}}
+.texpan::before{animation:texpan linear both;animation-timeline:view();animation-range:cover 0% cover 100%}
+@keyframes texpan{from{background-position:50% 0}to{background-position:50% 220px}}
+}}
+
+.newwrap{display:flex;justify-content:center;padding-top:18px;padding-bottom:0}
+.newpill{display:inline-flex;align-items:center;gap:10px;max-width:100%;min-height:40px;padding:5px 14px 5px 5px;box-sizing:border-box;background:#FFFFFF;border:1px solid #E2DDD2;border-radius:999px;text-decoration:none;font-size:14px;color:#3A3630;box-shadow:0 1px 2px rgba(20,18,16,.05);transition:border-color .3s ease,box-shadow .3s ease}
+.newpill:hover{border-color:#CFC8BB;box-shadow:0 8px 20px rgba(20,18,16,.08)}
+.np-tag{flex:none;background:#141210;color:#F4F2ED;border-radius:999px;padding:6px 11px;font-size:12px;font-weight:600;line-height:1}
+.np-t{min-width:0}
+.np-ar{flex:none;color:#6B665E;transition:translate .3s ease}
+.newpill:hover .np-ar{translate:3px 0}
+@media (max-width:600px){.newwrap{padding-top:12px;display:block}.newpill{display:flex;width:100%%}.newpill{font-size:13px}.np-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}.np-tag,.np-ar{flex:none}}
+
+/* motion: slower, eased, staggered */
+:root{--ease:cubic-bezier(.16,1,.3,1)}
+.btn,.lnk,.dev,.aptile,.plan{transition:background .35s var(--ease),translate .5s var(--ease),box-shadow .5s var(--ease),opacity .35s var(--ease)}
+.aptile:hover{translate:0 -3px;box-shadow:0 14px 30px rgba(20,18,16,.12)}
+/* import flow */
+.imf{display:grid;grid-template-columns:minmax(220px,300px) 1fr 180px;align-items:center;gap:0}
+.imf-src{display:grid;gap:16px}
+.aptile{display:flex;align-items:center;gap:14px;background:#FFFFFF;border:1px solid #E6E2DA;border-radius:18px;padding:12px 16px 12px 12px;height:76px;box-sizing:border-box;box-shadow:0 1px 2px rgba(20,18,16,.05)}
+.aptile .ai{width:52px;height:52px;flex:none;display:block}
+.aptile .ai img{width:52px;height:52px;display:block;object-fit:contain}
+.aptile b{font-size:17px;font-weight:600;color:#141210}
+.imf-svg{width:100%;height:352px;display:block;overflow:visible}
+.imf-svg path{fill:none;stroke:rgba(20,18,16,.18);stroke-width:1.5}
+.imf-svg path.flow{stroke:#141210;stroke-width:2;stroke-dasharray:2 18;stroke-linecap:round;opacity:.55}
+.imf-dst{text-align:center}
+.imf-dst img{width:132px;height:132px;border-radius:30px;box-shadow:0 30px 60px rgba(20,18,16,.28),0 2px 6px rgba(20,18,16,.12);display:block;margin:0 auto}
+.imf-dst b{display:block;margin-top:14px;font-size:17px;font-weight:600}
+.imf-more{margin-top:28px;font-size:16px;color:#3A3630}
+@media (max-width:760px){.imf{grid-template-columns:1fr;gap:24px}.imf-svg{display:none}.imf-dst{order:3}.imf-arrow{display:block!important;text-align:center;font-size:28px;color:#6B665E}}
+/* sync visual */
+.syv{display:grid;grid-template-columns:1fr 120px 1fr 120px 1fr;align-items:center}
+.sycard{background:#FFFFFF;border:1px solid #E6E2DA;border-radius:20px;padding:18px 18px 20px;box-shadow:0 24px 50px rgba(20,18,16,.18);color:#141210;min-height:210px;box-sizing:border-box}
+.sycard .dv{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#8A847A;letter-spacing:.02em}
+.sycard h4{margin:18px 0 0;font-size:20px;font-weight:600}
+.sycard p.n{margin:8px 0 0;font-size:15px;line-height:1.55;color:#3A3630}
+.sycard .tag2{margin-top:18px;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:#141210;background:#F1EEE8;border-radius:999px;padding:6px 12px}
+.sycard.srv{background:#141210;border-color:#2A2723;color:#F4F2ED}
+.sycard.srv .dv{color:#8F887C}
+.cipher{position:relative;margin-top:16px;height:84px;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.6;color:#B9B2A6;-webkit-mask-image:linear-gradient(180deg,#000 60%,transparent);mask-image:linear-gradient(180deg,#000 60%,transparent)}
+.cipher span{position:absolute;inset:0;display:block;word-break:break-all;overflow-wrap:anywhere;white-space:normal}
+.cipher span+span{opacity:0}
+.sycard.srv .tag2{background:#26231F;color:#E8E2D6}
+.wire{position:relative;height:2px;margin:0 10px;background:repeating-linear-gradient(90deg,rgba(20,18,16,.35) 0 6px,transparent 6px 12px)}
+.on-dark .wire{background:repeating-linear-gradient(90deg,rgba(255,255,255,.35) 0 6px,transparent 6px 12px)}
+.wire b{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#FFFFFF;border:1px solid #DDD8CE;box-shadow:0 6px 16px rgba(20,18,16,.16);display:grid;place-items:center;z-index:1}
+.wire b svg{display:block}
+.on-dark .wire b{background:#F4F2ED;border-color:#F4F2ED}
+.wire i{position:absolute;top:50%;left:0;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:#141210;opacity:0}
+.on-dark .wire i{background:#F4F2ED}
+.sycap{display:grid;grid-template-columns:1fr 120px 1fr 120px 1fr;margin-top:26px}
+.sycap p{margin:0;font-size:16px;line-height:1.6;color:#3A3630;border-top:1px solid #D9D3C7;padding-top:18px}.sycap p b{display:block;margin-bottom:6px;font-size:13px;font-weight:600;letter-spacing:.02em;color:#141210}.sycap.on-dark p{color:#D9D2C6;border-top-color:rgba(255,255,255,.22)}.sycap.on-dark p b{color:#F6F3EC}
+.lpanel{background:rgba(255,255,255,.92);border:1px solid #E6E2DA;border-radius:22px;padding:32px 36px;box-shadow:0 18px 40px rgba(20,18,16,.12);box-sizing:border-box}
+@media (max-width:600px){.lpanel{padding:24px 22px}}
+@media (max-width:900px){.syv,.sycap{grid-template-columns:1fr}.wire{width:2px;height:56px;margin:10px auto;background:repeating-linear-gradient(180deg,rgba(20,18,16,.35) 0 6px,transparent 6px 12px)}.on-dark .wire{background:repeating-linear-gradient(180deg,rgba(255,255,255,.35) 0 6px,transparent 6px 12px)}.wire i{left:50%;top:0;margin:0 0 0 -4px}.sycap .gap{display:none}.sycap p{margin-top:22px}.sycap p:first-child{margin-top:0}}
+/* plans */
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:stretch}
+.plan{border-radius:24px;padding:36px 36px 40px;background:#FFFFFF;border:1px solid #E6E2DA;box-sizing:border-box}
+.plan.plus{background:#141210;border-color:#141210;color:#F4F2ED}
+.plan h3{margin:0;font-size:18px;font-weight:600}
+.plan .pr{margin-top:18px;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.plan .pr .serif{font-size:64px;line-height:.9}
+.plan .sub{margin-top:10px;font-size:15px;line-height:1.5;color:#6B665E}
+.plan.plus .sub{color:#B9B2A6}
+.plan .lh{margin:28px 0 12px;font-size:13px;font-weight:600;color:#6B665E}
+.plan.plus .lh{color:#B9B2A6}
+.plan ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.plan li{display:flex;gap:12px;font-size:16px;line-height:1.45}
+.plan li svg{flex:none;margin-top:3px}
+.plan li.no{color:#8A847A}
+@media (max-width:760px){.plans{grid-template-columns:1fr}.plan{padding:28px 24px 32px}}
+@media (prefers-reduced-motion:no-preference){
+.imf-svg path.flow{animation:flow 2.8s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-40}}
+.wire i{animation:pkt 3.6s var(--ease) infinite}
+@keyframes pkt{0%{left:0;opacity:0}12%{opacity:.9}88%{opacity:.9}100%{left:calc(100% - 8px);opacity:0}}
+@media (max-width:900px){@keyframes pkt{0%{top:0;opacity:0}12%{opacity:1}80%{opacity:1}100%{top:calc(100% - 8px);opacity:0}}}
+.cipher span{animation:ciphA 7s var(--ease) infinite}
+.cipher span+span{animation-name:ciphB}
+@keyframes ciphA{0%,40%{opacity:1}50%,90%{opacity:0}100%{opacity:1}}
+@keyframes ciphB{0%,40%{opacity:0}50%,90%{opacity:1}100%{opacity:0}}
+@supports (animation-timeline:view()){
+.rv,.stag>*{animation:rv2 both;animation-timing-function:var(--ease);animation-timeline:view();animation-range:entry 5% entry 70%}
+.stag>*:nth-child(2){animation-range:entry 12% entry 78%}
+.stag>*:nth-child(3){animation-range:entry 19% entry 86%}
+.stag>*:nth-child(4){animation-range:entry 26% entry 94%}
+.stag>*:nth-child(5){animation-range:entry 33% cover 30%}
+@keyframes rv2{from{opacity:0;transform:translateY(40px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+}}
+
+.lineup{position:relative;max-width:1180px;margin:0 auto;padding:0 0 0}
+.lineup .mac{display:block;width:84%;margin:0 auto}
+.lineup .lp{position:absolute;bottom:2%;left:0;width:44%}
+.lineup .lph{position:absolute;bottom:0;right:2%;width:18%}
+.lineup img{height:auto}
+
+.lnk{white-space:nowrap}
+.zin,.texpan::before{animation:none!important}
+@supports (animation-timeline:view()){
+@keyframes rv3{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+.stg.rv,.stag>img,.rv .stag>img{animation-name:rv3}
+.stag>img{animation-timing-function:var(--ease)}
+}
+</style>
+</head>
+<body>
+<div style="font-family: Inter, system-ui, sans-serif; color: #141210; background: #F4F2ED; min-height: 100vh">
+<header style="position: sticky; top: 0; z-index: 20; background: rgba(244,242,237,0.92); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid #E6E1D7">
+<div class="wrap" style="padding-top: 8px; padding-bottom: 8px; display: flex; align-items: center; gap: 16px">
+<div style="flex: 1 1 0; display: flex">
+<a href="/" aria-label="Nib, home" style="display: flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 600; font-size: 17px; color: #141210"><img src="/assets/img/nib-icon.png" alt="" style="width: 28px; height: 28px; border-radius: 7px">Nib</a>
+</div>
+<nav class="navlinks" aria-label="Main" style="font-size: 15px"><a href="/features/" class="quiet" style="text-decoration: none; color: #514C45; padding: 12px 0">Features</a><a href="/private/" class="quiet" style="text-decoration: none; color: #514C45; padding: 12px 0">Privacy</a><a href="/pricing/" class="quiet" style="text-decoration: none; color: #514C45; padding: 12px 0">Pricing</a><a href="/help/" aria-current="page" style="text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 8px; color: #141210; font-weight: 500; padding: 12px 0">Help</a></nav>
+<div style="flex: 1 1 0; display: flex; justify-content: flex-end; align-items: center; gap: 10px">
+<details class="menu" style="position: relative">
+<summary style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; box-sizing: border-box; border: 1px solid #D3CCBF; border-radius: 999px; font-size: 15px; font-weight: 500; color: #141210">Menu</summary>
+<nav aria-label="Menu" style="position: absolute; right: 0; top: 52px; min-width: 220px; background: #FFFFFF; border: 1px solid #E2DDD2; border-radius: 16px; box-shadow: 0 24px 48px -24px rgba(20,18,16,0.35); padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; font-size: 16px"><a href="/features/" class="menuitem" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #3A3630">Features</a><a href="/private/" class="menuitem" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #3A3630">Privacy</a><a href="/pricing/" class="menuitem" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #3A3630">Pricing</a><a href="/help/" class="menuitem" style="display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 10px; text-decoration: none; color: #3A3630">Help</a></nav>
+</details>
+<a href="https://apps.apple.com/app/apple-store/id6815422995?pt=127137371&amp;ct=website%20link&amp;mt=8" class="btn" style="min-height: 44px; padding: 0 20px; white-space: nowrap">Get Nib</a>
+</div>
+</div>
+</header>
+<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.10.18</span><span class="np-t">Pick how you write, and Nib turns on what suits you</span><span class="np-ar" aria-hidden="true">→</span></a></div>
+<main>
+<section class="wrap" style="padding-top: 96px; text-align: center">
+<h1 class="serif hin" style="font-size: 96px; line-height: .96">How can we help?</h1>
+<p class="hin d1" style="margin: 22px auto 0; font-size: 19px; line-height: 1.5; color: #5A554D; max-width: 600px">Getting started, answers to common questions, and a way to reach us.</p>
+</section>
+<section class="wrap" style="padding-top: 64px; max-width: 1080px">
+<div class="stg t-plaster texpan hin d2" style="padding: 72px 24px 0; display: flex; justify-content: center; align-items: flex-end; overflow: hidden">
+<div class="hideside" style="margin-right: -50px; margin-bottom: -40px"><div class="pxs"><img class="dev" src="/assets/img/iphone-notes.png" alt="Nib on iPhone: the Notes library" style="width: 320px"></div></div>
+<div class="pxw" style="z-index: 2; margin-bottom: -150px"><div class="px"><img class="dev" src="/assets/img/iphone-welcome.png" alt="Nib on iPhone: the Welcome to Nib screen" style="width: 400px"></div></div>
+</div>
+</section>
+<section class="wrap" style="padding-top: 120px; max-width: 900px">
+<div class="rv"><p class="glabel">Getting started</p><div class="group">
+<div class="row"><b>1. Download Nib</b><small>Get Nib - Private Notes free from the App Store, on iPhone, iPad or Mac.</small></div><div class="row"><b>2. Start writing</b><small>There's no account to make. Notes are for catching a thought; pages are for longer writing.</small></div><div class="row"><b>3. Turn on sync, if you want it</b><small>With Nib Plus, go to Settings → Sync &amp; backup → Sync. Nib makes a sync code: keep it safe, as it's the only key to your library.</small></div>
+</div>
+<p style="margin: 10px 4px 0; font-size: 14px; line-height: 1.5; color: #6B665E">Settings is the gear at the top of your library. Commands has everything you can do with what's open, at the top of a note on iPhone and iPad, or ⌘K on a Mac.</p></div>
+<div class="rv" style="margin-top: 44px"><p class="glabel">Account and privacy</p><div class="group">
+<details><summary>Do I need an account?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>No. There's no account to make: open Nib and start writing.</p></details>
+<details><summary>Where does my writing go?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Nowhere. Your notes, pages and books stay on your device unless you share a draft, turn on sync, send it to your blog or back it up to a folder elsewhere.</p></details>
+<details><summary>Does Nib send anything?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Nib asks once whether it may send usage counts: daily totals of which features get used. Never your writing, and nothing that says who you are. Nothing is counted or sent unless you say yes, and you can change your answer at any time in Settings.</p></details>
+<details><summary>Can I lock Nib?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes. Lock Nib with Face ID, Touch ID or your passcode. Privacy mode covers Nib in the app switcher, and while the screen is recorded or shared, on iPhone and iPad.</p></details>
+<details><summary>Is Nib open source?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes. The code of the Nib app and of the server it syncs with is public, under the GNU Affero General Public License.</p></details>
+</div></div>
+<div class="rv" style="margin-top: 44px"><p class="glabel">Sync and Nib Plus</p><div class="group">
+<details><summary>How do I turn on sync?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>With Nib Plus, turn on sync in Settings → Sync &amp; backup → Sync. Nib makes a sync code: keep it safe, as it's the only key to your library.</p></details>
+<details><summary>How do I add another device?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>On the other device, choose Sync from another device and enter your sync code.</p></details>
+<details><summary>What if I lose my sync code?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Your library is encrypted with a key from your sync code, which only you hold, so your writing can't be recovered without it. Keep it somewhere safe.</p></details>
+<details><summary>Does one subscription cover all my devices?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes: Nib on iPhone, iPad and Mac, with the same Apple Account.</p></details>
+<details><summary>How do I cancel Nib Plus?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Manage or cancel it in your App Store account settings. It renews unless cancelled at least 24 hours before the end of the period.</p></details>
+</div></div>
+<div class="rv" style="margin-top: 44px"><p class="glabel">Importing</p><div class="group">
+<details><summary>Which apps can I import from?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Apple Notes, Google Keep, Obsidian, Evernote, Bear, Simplenote, Notesnook, Joplin, UpNote, Zoho Notebook, FuseBase and ColorNote, as well as Markdown files and Word documents.</p></details>
+<details><summary>How do I import?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>In Settings → Import &amp; export, choose Import notes, then the export or backup your app makes.</p></details>
+<details><summary>Can I take my writing out again?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes. Export as Markdown and back up your whole library, free. Export to Word, PDF and HTML comes with Nib Plus.</p></details>
+</div>
+<a href="/pricing/" class="lnk" style="margin-top: 8px">See Nib Plus pricing <span>→</span></a></div>
+<div class="rv" style="margin-top: 44px"><p class="glabel">Still stuck?</p><div class="group">
+<a href="mailto:support@nibprivacy.com" class="row" style="display: flex; justify-content: space-between; align-items: center; gap: 16px; text-decoration: none"><span><b>Write to us</b><small>Send feedback or report a bug from Settings → Help &amp; about. For anything else, or to report a security problem privately, email support@nibprivacy.com.</small></span><span aria-hidden="true" style="font-size: 20px; color: #6B665E">›</span></a>
+</div></div>
+</section>
+<section class="wrap" style="padding-top: 120px; padding-bottom: 120px">
+<div class="stg t-plaster texpan rv" style="padding: 88px 24px; text-align: center">
+<img src="/assets/img/nib-icon.png" alt="" style="width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 24px 40px -16px rgba(40,28,14,.45), 0 4px 10px rgba(40,28,14,.18)">
+<h2 class="serif" style="margin-top: 28px; font-size: 64px; line-height: 1">Write the first line.</h2>
+<p style="margin-top: 14px; font-size: 18px; color: #4A453E">Free on iPhone, iPad and Mac. No account.</p>
+<div style="margin-top: 30px; display: flex; justify-content: center"><a href="https://apps.apple.com/app/apple-store/id6815422995?pt=127137371&amp;ct=website%20link&amp;mt=8" class="badge" aria-label="Download Nib - Private Notes on the App Store" style="display: inline-block; line-height: 0"><img src="/assets/img/app-store-badge.svg" alt="Download on the App Store" style="height: 52px"></a></div>
+</div>
+</section>
+
+</main>
+<footer style="border-top: 1px solid #E2DDD2">
+<div style="max-width: 1180px; margin: 0 auto; padding: 72px 24px 24px; box-sizing: border-box">
+<div class="fcols" style="font-size: 15px">
+<div class="fbrand" style="display: flex; flex-direction: column; align-items: flex-start; gap: 16px">
+<a href="/" style="display: flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 600; font-size: 17px; color: #141210; white-space: nowrap"><img src="/assets/img/nib-icon.png" alt="" style="width: 32px; height: 32px; border-radius: 8px">Nib - Private Notes</a>
+<p style="margin: 0; max-width: 280px; font-size: 15px; line-height: 1.55; color: #5A554D">A private notes and writing app for iPhone, iPad and Mac. No account, no ads, no tracking.</p>
+<a href="https://apps.apple.com/app/apple-store/id6815422995?pt=127137371&amp;ct=website%20link&amp;mt=8" aria-label="Download Nib - Private Notes on the App Store" style="display:inline-block;line-height:0;margin-top:4px"><img src="/assets/img/app-store-badge.svg" alt="Download on the App Store" class="fbadge" style="height:44px;width:auto;display:block"></a>
+</div>
+<nav aria-label="Product" style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #141210">Product</h2>
+<a href="/features/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Features</a>
+<a href="/pricing/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Pricing</a>
+<a href="/updates/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">What's new</a>
+<a href="https://apps.apple.com/app/apple-store/id6815422995?pt=127137371&amp;ct=website%20link&amp;mt=8" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Download</a>
+</nav>
+<nav aria-label="Resources" style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #141210">Resources</h2>
+<a href="/help/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Help</a>
+<a href="/private/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">How privacy works</a>
+<a href="/source/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Source code</a>
+<a href="mailto:support@nibprivacy.com" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Contact support</a>
+</nav>
+<nav aria-label="Connect" style="display: flex; flex-direction: column">
+<h2 style="margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #141210">Connect</h2>
+<a href="https://www.instagram.com/nibprivacy/" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">Instagram</a>
+<a href="https://www.tiktok.com/@nibprivacy" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">TikTok</a>
+<a href="https://www.youtube.com/@NibPrivacy" class="quiet" style="color: #5A554D; text-decoration: none; display: flex; align-items: center; min-height: 44px">YouTube</a>
+</nav>
+</div>
+<div style="margin-top: 56px; border-top: 1px solid #E2DDD2; padding-top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; font-size: 14px; color: #5A554D">
+<span style="display: flex; flex-direction: column; justify-content: center; min-height: 44px">© 2026 Nib. All rights reserved.<small style="font-size: 12px; color: #8A847A">Other apps’ names and icons belong to their makers. Obsidian logo © Obsidian, CC BY 4.0.</small></span>
+<nav aria-label="Legal" style="display: flex; flex-wrap: wrap; gap: 0 22px">
+<a href="/privacy/" class="quiet" style="color: #5A554D; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px">Privacy Policy</a>
+<a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" class="quiet" style="color: #5A554D; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px">Terms of Use</a>
+</nav>
+</div>
+</div>
+</footer>
+<div class="getbar" style="position: sticky; bottom: 0; z-index: 10; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); background: rgba(244,242,237,0.97); border-top: 1px solid #E2DDD2">
+<div style="display: flex; align-items: center; gap: 10px; min-width: 0">
+<img src="/assets/img/nib-icon.png" alt="" style="width: 36px; height: 36px; border-radius: 9px; flex: none">
+<div style="display: flex; flex-direction: column; min-width: 0; line-height: 1.25"><span style="font-size: 14px; font-weight: 600; white-space: nowrap">Nib - Private Notes</span><span style="font-size: 12px; color: #5A554D; white-space: nowrap">Free. No account.</span></div>
+</div>
+<a href="https://apps.apple.com/app/apple-store/id6815422995?pt=127137371&amp;ct=website%20link&amp;mt=8" class="btn" style="flex: none; min-height: 44px; padding: 0 18px">Get Nib, free</a>
+</div>
+</div>
+</body>
+</html>

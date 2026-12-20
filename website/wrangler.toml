@@ -1,0 +1,13 @@
+# nib-website: matches the live Worker settings read on Dec 20, 2026
+name = "nib-website"
+compatibility_date = "2026-09-24"
+workers_dev = true
+preview_urls = true
+
+routes = [
+  { pattern = "nibprivacy.com", custom_domain = true },
+  { pattern = "www.nibprivacy.com", custom_domain = true },
+]
+
+[assets]
+directory = "./public"

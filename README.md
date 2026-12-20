@@ -35,8 +35,11 @@ and icons of its own.
 - `site/`: the pages the server serves, the privacy policy among them.
 - `extension/`: Nib Web Clipper, a browser extension, not yet released.
 - `scripts/`: building and upkeep.
+- `website/`: nibprivacy.com as it's served: its pages, pictures and fonts.
+  Other apps' names and logos in it belong to their makers.
 
-Nib's website, nibprivacy.com, isn't here, so `npm run release:web` won't run.
+The script that builds and deploys the website isn't here, so
+`npm run release:web` won't run.
 
 ## Building
 
