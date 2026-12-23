@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ComponentProps, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ComponentProps, type KeyboardEvent, type MouseEvent, type RefObject } from 'react'
 import { macApp, touchApp } from '../lib/platform'
+import { holdUnder, up } from '../lib/holdUnder'
 
 type Focusable = RefObject<HTMLElement | null>
 
@@ -39,26 +40,6 @@ function useFocusBack(sheet: Focusable, target: Focusable | null, onTouch: boole
       if (lost && before instanceof HTMLElement) before.focus()
     }
   }, [sheet, target, onTouch])
-}
-
-const inField = (element: Element | null) => element instanceof HTMLElement && (element.isContentEditable || element.matches('input, textarea, select'))
-
-/** The sheets up now, the newest last: what's under them comes back with the last to go. */
-const up: Focusable[] = []
-
-/**
- * The library and the writing (App's [data-under-sheets]) out of reach of Tab
- * and VoiceOver while a sheet is over them. Not with a field in them holding
- * the iPhone or iPad keyboard, as inert would take its focus and drop it.
- */
-function holdUnder(sheet: Focusable) {
-  const under = document.querySelector('[data-under-sheets]')
-  up.push(sheet)
-  if (!(touchApp && under?.contains(document.activeElement) && inField(document.activeElement))) under?.setAttribute('inert', '')
-  return () => {
-    up.splice(up.indexOf(sheet), 1)
-    if (up.length === 0) under?.removeAttribute('inert')
-  }
 }
 
 /**
@@ -123,6 +104,21 @@ if (macApp) {
 }
 
 /**
+ * How long a press outside a sheet come up unasked reaches nothing: a tap on its
+ * way to what was under it as it came up isn't taken as closing it (the owner's
+ * word, 14 December, after the first tap after launch answered a question unseen).
+ * Timed by performance.now, which the device's clock set back doesn't stop.
+ */
+const UNASKED_MS = 1000
+
+/**
+ * The keys held in the first second of a sheet held 'whole', as taps are: those that close it, pick or press (the owner's
+ * word, 14 December). Space too, as it goes down: let through, it makes a button ready to press, and WebKit keeps it so
+ * after the focus has gone, for a Space let go on it later to press it (the break test of 14 December, after the round).
+ */
+const HELD_KEYS = new Set(['Escape', 'Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'])
+
+/**
  * What every sheet over the page is: an overlay, pressed to close, holding a
  * modal dialog that closes with Escape and takes the keyboard (useFocusBack).
  * `top` and `z` place the usual card, under a light tint; `overlay` is for a
@@ -138,6 +134,7 @@ export function Sheet({
   focus,
   focusOnTouch = false,
   pressOutside = true,
+  unasked = false,
   onEscape,
   ref,
   className = '',
@@ -155,18 +152,40 @@ export function Sheet({
   focusOnTouch?: boolean
   /** Whether pressing outside it closes it. */
   pressOutside?: boolean
+  /**
+   * Come up of its own accord (lib/useUnprompted): a press outside it in its first second (UNASKED_MS) reaches nothing;
+   * 'whole', nor does a tap on it, for one so large a tap meant for what was under it lands on it, nor Escape, an arrow
+   * key or Return (HELD_KEYS).
+   */
+  unasked?: boolean | 'whole'
   /** What Escape does, where it isn't closing it: a page back, in Settings. */
   onEscape?: () => void
   ref?: RefObject<HTMLDivElement | null>
 } & Omit<ComponentProps<'div'>, 'ref'>) {
   const own = useRef<HTMLDivElement>(null)
   const sheet = ref ?? own
+  // When it came up: as it's put on the screen, before anything can be pressed there.
+  const came = useRef(Infinity)
+  useLayoutEffect(() => void (came.current = performance.now()), [])
+  // The press's own default would clear the focus just handed back.
+  const early = () => Boolean(unasked) && performance.now() - came.current < UNASKED_MS
+  // A press on it begun in its first second, let go after it, is as early: it's where it was begun that it was meant for.
+  const begunEarly = useRef(false)
+  // So is a key pressed in its first second and held past it: its repeats, and what's done as it's let go (a Space's press).
+  const keysEarly = useRef(new Set<string>())
+  const holds = (event: { key: string; repeat: boolean }) => {
+    if (unasked !== 'whole') return false
+    if (!event.repeat) keysEarly.current[early() ? 'add' : 'delete'](event.key)
+    return HELD_KEYS.has(event.key) && (early() || keysEarly.current.has(event.key))
+  }
   // Escape and Tab with the focus nowhere, as when the button pressed has gone with what Settings was showing: they reach no sheet by themselves.
   const escape = useRef(onEscape ?? onClose)
   escape.current = onEscape ?? onClose
+  const holding = useRef(holds)
+  holding.current = holds
   useEffect(() => {
     const lostKey = (event: globalThis.KeyboardEvent) => {
-      if (document.activeElement !== document.body || up.at(-1) !== sheet || !sheet.current) return
+      if (document.activeElement !== document.body || up.at(-1) !== sheet || !sheet.current || holding.current(event)) return
       if (event.key === 'Escape') escape.current()
       else if (event.key === 'Tab') keepTabIn(event, sheet.current)
     }
@@ -174,9 +193,9 @@ export function Sheet({
     return () => window.removeEventListener('keydown', lostKey)
   }, [sheet])
   useFocusBack(sheet, focus === undefined ? sheet : focus, focusOnTouch)
-  // The press's own default would clear the focus just handed back.
   const pressed = (event: MouseEvent) => {
     event.preventDefault()
+    if (early()) return
     onClose()
   }
   return (
@@ -188,6 +207,36 @@ export function Sheet({
         aria-label={label}
         tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
+        onPointerDownCapture={unasked === 'whole' ? () => void (begunEarly.current = early()) : undefined}
+        onClickCapture={
+          unasked === 'whole'
+            ? (event) => {
+                const wasEarly = early() || begunEarly.current
+                begunEarly.current = false
+                if (!wasEarly) return
+                event.preventDefault()
+                event.stopPropagation()
+              }
+            : undefined
+        }
+        onKeyDownCapture={
+          unasked === 'whole'
+            ? (event) => {
+                if (!holds(event)) return
+                event.preventDefault()
+                event.stopPropagation()
+              }
+            : undefined
+        }
+        onKeyUpCapture={
+          unasked === 'whole'
+            ? (event) => {
+                if (!keysEarly.current.delete(event.key)) return
+                event.preventDefault()
+                event.stopPropagation()
+              }
+            : undefined
+        }
         onKeyDown={(event) => {
           if (event.key === 'Escape') (onEscape ?? onClose)()
           if (event.key === 'Tab') keepTabIn(event, event.currentTarget)

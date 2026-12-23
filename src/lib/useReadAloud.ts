@@ -3,7 +3,8 @@ import type { Editor as TiptapEditor } from '@tiptap/react'
 import { foldedAway } from '../editor/fold'
 import { showReading } from '../editor/reading'
 import { count } from './counts'
-import { canReadAloud, readAloud, savedRate, saveRate, toRead, type Reader } from './readAloud'
+import { canReadAloud, readAloud, savedRate, saveRate, tasteOf, toRead, type Reader } from './readAloud'
+import { taste } from './tastes'
 
 /** Read aloud (lib/readAloud), from starting it to all that stops it: the bar's props (components/ReadingBar) and its row in the palette with it. */
 export function useReadAloud(editorRef: RefObject<TiptapEditor | null>, docKey: string, setNotice: (notice: string) => void, covered: boolean) {
@@ -12,11 +13,17 @@ export function useReadAloud(editorRef: RefObject<TiptapEditor | null>, docKey: 
   const reader = useRef<Reader | null>(null)
   const [rate, setRate] = useState(savedRate)
 
-  /** Read aloud from the caret, or the words selected (lib/readAloud). */
-  function startReading() {
+  /**
+   * Read aloud from the caret, or the words selected (lib/readAloud). As a
+   * taste of it without Nib Plus (lib/tastes), only its first paragraph
+   * (lib/readAloud's `tasteOf`), and `tasted` then, if there was more to read.
+   */
+  function startReading(tasted?: () => void) {
     const editor = editorRef.current
-    const sentences = editor ? toRead(editor.state.doc, editor.state.selection, foldedAway(editor.state)) : []
-    if (!editor || !sentences.length) return setNotice('There’s nothing here to read.')
+    const all = editor ? toRead(editor.state.doc, editor.state.selection, foldedAway(editor.state)) : []
+    if (!editor || !all.length) return setNotice('There’s nothing here to read.')
+    const sentences = tasted ? tasteOf(editor.state.doc, all) : all
+    if (tasted) taste('aloud')
     count('read_aloud')
     reader.current?.stop()
     setReading('on')
@@ -28,6 +35,7 @@ export function useReadAloud(editorRef: RefObject<TiptapEditor | null>, docKey: 
         setReading(false)
         showReading(editor, null)
         if (!finished) setNotice('Nib couldn’t read aloud just then.')
+        else if (sentences.length < all.length) tasted?.()
       },
     })
   }
@@ -93,6 +101,8 @@ export function useReadAloud(editorRef: RefObject<TiptapEditor | null>, docKey: 
       onStop: stopReading,
     },
     /** Its row in the palette, where the device can read aloud. */
-    commands: canReadAloud ? [reading ? { id: 'read-stop', label: 'Stop reading', run: stopReading } : { id: 'read-aloud', label: 'Read aloud', run: startReading }] : [],
+    commands: canReadAloud ? [reading ? { id: 'read-stop', label: 'Stop reading', run: stopReading } : { id: 'read-aloud', label: 'Read aloud', run: () => startReading() }] : [],
+    /** One paragraph of it, without Nib Plus; `then` once it's read, if there was more. */
+    taste: (then: () => void) => startReading(then),
   }
 }

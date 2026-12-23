@@ -75,13 +75,13 @@ export function RecordingBar({ recording, limit = null, library = false, onPause
  * Over the middle of the bottom edge, and on a phone above Inkwell's corner. Over the library, above its foot, and on a
  * phone above the round New: New's place (Library, `nib-new`), its 3.5rem and a little air.
  */
-const place = (library: boolean) =>
+export const place = (library: boolean) =>
   library
     ? 'bottom-[calc(var(--nib-foot,2.75rem)+0.75rem+env(safe-area-inset-bottom))] phone:bottom-[calc(max(3.5rem,var(--nib-foot,0px)+15px)+3.75rem+env(safe-area-inset-bottom))]'
     : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] phone:bottom-[calc(6.75rem+env(safe-area-inset-bottom))]'
 
 /** Whether the writing has the focus, on an iPhone or iPad: the keyboard is up then. Text only to be read raises none. */
-function useWriting() {
+export function useWriting() {
   const [writing, setWriting] = useState(false)
   useEffect(() => {
     if (!touchApp) return

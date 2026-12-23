@@ -16,10 +16,10 @@ const strong = 'nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px]
  * would raise the keyboard unasked, and on itself the focus raises nothing and
  * tells VoiceOver it's there.
  */
-function Card({ title, onDismiss, children }: { title: string; onDismiss: () => void; children: ReactNode }) {
+function Card({ title, onDismiss, unasked, children }: { title: string; onDismiss: () => void; unasked?: boolean; children: ReactNode }) {
   const heading = useId()
   return (
-    <Sheet aria-labelledby={heading} onClose={onDismiss} z="z-[57]" top="pt-[10vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
+    <Sheet aria-labelledby={heading} onClose={onDismiss} unasked={unasked} z="z-[57]" top="pt-[10vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
       <h2 id={heading} className="text-[14px] font-medium">
         {title}
       </h2>
@@ -28,10 +28,13 @@ function Card({ title, onDismiss, children }: { title: string; onDismiss: () => 
   )
 }
 
-/** Asked once (lib/feedback). Nothing is counted before a yes. */
-export function CountsAsk({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
+/**
+ * Asked once (lib/feedback). Nothing is counted before a yes. Only its buttons answer it: closed any other way, a tap
+ * outside or Escape, it's asked again at a later launch (the owner's word, 14 December).
+ */
+export function CountsAsk({ onAnswer, onClose }: { onAnswer: (yes: boolean) => void; onClose: () => void }) {
   return (
-    <Card title="Help make Nib better?" onDismiss={() => onAnswer(false)}>
+    <Card title="Help make Nib better?" onDismiss={onClose} unasked>
       <p className="mt-2 text-[12px] leading-[1.5] text-muted">
         Nib can send a daily count of which features get used, like how many times Export was used. Never your writing or your titles, and nothing that says who you are or which device it came from. You can change this in Settings.
       </p>
@@ -47,10 +50,13 @@ export function CountsAsk({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
   )
 }
 
-/** Shown once, ever, even after Nib is deleted and downloaded again (lib/feedback). */
-export function FeedbackOffer({ gift, onSend, onLater }: { gift: boolean; onSend: () => void; onLater: () => void }) {
+/**
+ * Shown till one of its buttons is pressed, then never again, even after Nib is deleted and downloaded again (lib/feedback).
+ * Closed any other way, a tap outside or Escape, it's offered again at a later launch (the owner's word, 14 December).
+ */
+export function FeedbackOffer({ gift, onSend, onLater, onClose }: { gift: boolean; onSend: () => void; onLater: () => void; onClose: () => void }) {
   return (
-    <Card title="What should Nib do next?" onDismiss={onLater}>
+    <Card title="What should Nib do next?" onDismiss={onClose} unasked>
       <p className="mt-2 text-[12px] leading-[1.5] text-muted">
         {gift ? 'Tell us what you’d like to see in Nib, and get 2 weeks of Nib Plus for free: everything but sync.' : 'Tell us what you’d like to see in Nib. We read every message.'} You’ll always find it in Settings, under Help & about.
       </p>

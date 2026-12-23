@@ -159,7 +159,7 @@ export function TrashList({
 
       {items.length === 0 ? (
         <div className="px-4 py-[22px] text-[12px] text-muted">
-          Trash is empty.
+          Trash is empty. What you delete waits here until you empty it.
         </div>
       ) : (
         <div className="flex flex-col gap-px px-2">

@@ -9,6 +9,12 @@ const DAY = 86_400_000
  */
 export const isTime = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 8.64e15
 
+/**
+ * A time that says when something was: not missing, nor zero, which a backup or another device can carry and which
+ * reads as December 1969 west of Greenwich. Anything in the first day of 1970 stands for no time at all.
+ */
+export const isWhen = (value: unknown): value is number => isTime(value) && value >= DAY
+
 /** A day as Nib writes them, `YYYY-MM-DD`: a month of 01 to 12, a date of 01 to 31. */
 export const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(value)
 
@@ -22,8 +28,8 @@ export function startOfDay(ms: number): number {
 // library dates every card it draws.
 const formats = new Map<string, Intl.DateTimeFormat>()
 function format(ts: number, options: Intl.DateTimeFormatOptions): string {
-  // Stored before times were checked, and shown blank rather than not at all.
-  if (!isTime(ts)) return ''
+  // Stored before times were checked, or zero: shown blank rather than not at all, or as 1969.
+  if (!isWhen(ts)) return ''
   const key = JSON.stringify(options)
   let made = formats.get(key)
   if (!made) formats.set(key, (made = new Intl.DateTimeFormat(undefined, options)))
@@ -49,6 +55,7 @@ export function relativeTime(ts: number, now: number = Date.now()): string {
 
 /** When exactly: Today, 4:12 PM · Yesterday, 9:03 AM · Mon, Nov 2, 4:12 PM · Oct 20, 4:12 PM · Nov 2, 2025, 4:12 PM */
 export function momentOf(ts: number, now: number = Date.now()): string {
+  if (!isWhen(ts)) return ''
   const time = format(ts, { hour: 'numeric', minute: '2-digit' })
   const days = Math.round((startOfDay(now) - startOfDay(ts)) / DAY)
   if (days === 0) return `Today, ${time}`

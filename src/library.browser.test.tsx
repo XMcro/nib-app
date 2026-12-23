@@ -38,6 +38,37 @@ describe('the library', () => {
     expect(getComputedStyle(words.previousElementSibling!).color).toBe(getComputedStyle(words).color)
   })
 
+  // The owner's check of 14 December: a card read "Dec 1969" for a note whose dates were next to zero.
+  it('dates a card with no time of its last change by when it was made, and one with neither by nothing', async () => {
+    await db.items.clear()
+    await db.items.bulkPut([
+      { id: 'made', kind: 'note', body: doc('Ferry times'), version: 1, createdAt: new Date(2025, 2, 10).getTime(), updatedAt: 0 },
+      { id: 'neither', kind: 'note', body: doc('Tide tables'), version: 1, createdAt: 2, updatedAt: 0 },
+    ])
+    await act(async () => void render(<App />))
+    await expect.poll(cards).toHaveLength(2)
+    const card = (id: string) => libraryEl()!.querySelector<HTMLElement>(`[data-id="${id}"]`)!.textContent!
+    expect(card('made')).toMatch(/Mar 2025/)
+    for (const id of ['made', 'neither']) expect(card(id)).not.toMatch(/19(69|70)/)
+  })
+
+  // The owner's word, 14 December: on a phone the New button is a pen and no words, and the empty line says so.
+  it('names the New button in an empty library as it’s drawn: its words on a wide screen, the pen on a phone', async () => {
+    await db.items.clear()
+    localStorage.setItem('nib-device-asked', '1')
+    localStorage.setItem('nib-writer-type-asked', 'true')
+    localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true }))
+    const shown = () => [...libraryEl()!.querySelectorAll('span')].filter((span) => !span.children.length && /^No notes yet\./.test(span.textContent!) && span.getClientRects().length > 0).map((span) => span.textContent)
+    await act(async () => void render(<App />))
+    await expect.poll(shown).toEqual(['No notes yet. Click New note to jot one down.'])
+    await page.viewport(390, 844)
+    await expect.poll(shown).toEqual(['No notes yet. Click the pen to jot one down.'])
+    // The button the line names: a pen and no words.
+    const button = library().getByRole('button', { name: 'New note' })
+    expect(button.querySelector(':scope > svg')!.getClientRects().length).toBeGreaterThan(0)
+    expect(button.querySelector(':scope > span')!.getClientRects().length).toBe(0)
+  })
+
   it('shows Notes and Pages as cards, and opens one with the whole window to itself', async () => {
     await act(async () => void render(<App />))
     await expect.poll(cards).toHaveLength(2)
@@ -311,7 +342,7 @@ describe('the library', () => {
     expect(document.querySelectorAll('body > .nib-shreds')).toHaveLength(1)
     settle(document.body)
     await expect.poll(async () => (await items.listTrash()).length).toBe(0)
-    expect(await library().findByText('Trash is empty.')).toBeTruthy()
+    expect(await library().findByText('Trash is empty. What you delete waits here until you empty it.')).toBeTruthy()
   })
 
   it('opens Settings as a screen of its own, from the library and from the text', async () => {

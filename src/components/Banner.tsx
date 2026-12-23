@@ -9,18 +9,27 @@ import type { NoticeAction } from '../lib/notices'
  * which a screen reader says at once; the rest are said when it gets to them.
  */
 export function Banner({ text, actions = [], foot = false, sign = '⚠', urgent = false }: { text: string; actions?: NoticeAction[]; foot?: boolean; sign?: ReactNode; urgent?: boolean }) {
+  // No sign (null) for what's only said, not warned of (lib/notices `plain`).
   const words = (
     <>
-      <span aria-hidden className="shrink-0 text-[11px] leading-none">
-        {sign}
-      </span>
+      {sign !== null && (
+        <span aria-hidden className="shrink-0 text-[11px] leading-none">
+          {sign}
+        </span>
+      )}
       <span role={urgent ? 'alert' : 'status'} className={`text-[11px] font-medium text-ink ${foot ? 'min-w-0' : 'sm:whitespace-nowrap'}`}>
         {text}
       </span>
     </>
   )
-  const buttons = actions.map(({ label, run }) => (
-    <button key={label} onClick={run} className="nib-tap shrink-0 cursor-pointer text-[11px] text-muted hover:text-ink">
+  // With one to do (a primary action), it's a button, and the rest beside it buttons too, plainer: as words, both read as small grey text.
+  const raised = actions.some((action) => action.primary)
+  const buttons = actions.map(({ label, run, primary }) => (
+    <button
+      key={label}
+      onClick={run}
+      className={`nib-tap shrink-0 cursor-pointer ${primary ? 'rounded-md bg-ink px-2.5 py-1 text-[12px] font-medium text-paper' : raised ? 'rounded-md border border-line px-2.5 py-1 text-[12px] text-ink hover:bg-item-hover' : 'text-[11px] text-muted hover:text-ink'}`}
+    >
       {label}
     </button>
   ))
@@ -34,7 +43,7 @@ export function Banner({ text, actions = [], foot = false, sign = '⚠', urgent 
       </>
     )
   return (
-    <div className="nib-notice pointer-events-auto flex items-center gap-[7px] rounded-md border border-line bg-shell px-2 py-1 max-sm:flex-wrap">
+    <div className={`nib-notice pointer-events-auto flex items-center gap-[7px] rounded-md border border-line bg-shell max-sm:flex-wrap ${raised ? 'px-2.5 py-2 max-sm:gap-y-2' : 'px-2 py-1'}`}>
       {words}
       {buttons}
     </div>

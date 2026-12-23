@@ -341,6 +341,17 @@ describe('a library’s inbox', () => {
     expect((await call.waiting()).posts).toHaveLength(1)
   })
 
+  // The audit of 15 December (A2, B1): what waits was added up by its letters, each post read through to count them,
+  // before every post taken in. By its bytes, which is what the 20 MB are.
+  it('adds up what waits by its bytes', async () => {
+    const call = server()
+    await call.inbox()
+    const { library } = call.kept()
+    const address = await hex(SECRET)
+    for (let n = 0; n < 10; n++) library.addPost(address, 'é'.repeat(1_000_000), NOW)
+    expect(await said(await call.post('{"text":"past the 20 MB"}'))).toEqual([507, 'This inbox is full. Open Nib to take in what’s waiting.'])
+  })
+
   it('holds 200 posts for a device, then says it’s full until some are taken', async () => {
     expect(INBOX_WAITING).toBe(200)
     const call = server()

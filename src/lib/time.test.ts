@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isDay, isTime, momentOf, relativeTime } from './time'
+import { isDay, isTime, isWhen, momentOf, relativeTime } from './time'
 
 // Fixed reference point: a Wednesday, mid-afternoon.
 const NOW = new Date('2026-08-05T15:00:00').getTime()
@@ -80,5 +80,18 @@ describe('a time or a day from outside', () => {
   it('stored before times were checked, is shown blank, not thrown on', () => {
     expect(relativeTime(-1e16, NOW)).toBe('')
     expect(() => momentOf(-1e16, NOW)).not.toThrow()
+  })
+
+  // The owner's check of 14 December: a zero time, which a backup or another device can carry, read as Dec 1969 west
+  // of Greenwich. It, and anything in the first day of 1970, is shown as no time.
+  it('zero, or next to it, is shown as no time at all, not as 1969', () => {
+    for (const ts of [0, 2, 86_399_999]) {
+      expect(isWhen(ts)).toBe(false)
+      expect(relativeTime(ts, NOW)).toBe('')
+      expect(momentOf(ts, NOW)).toBe('')
+    }
+    expect(isWhen(86_400_000)).toBe(true)
+    expect(isWhen(NOW)).toBe(true)
+    expect(relativeTime(new Date(2025, 2, 10).getTime(), NOW)).toBe('Mar 2025')
   })
 })

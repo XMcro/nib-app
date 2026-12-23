@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { frontDoor, type Routes } from './door'
-import { sha256 } from './http'
+import { sha256, within } from './http'
 import { JwsError } from './jws'
 import { Library, libraryRequests, type Region } from './library'
 import { bodyHash, signedMessage } from './signing'
@@ -453,6 +453,18 @@ describe('sync API', () => {
       expect((await call(...(await (await device()).signed('POST', '/v1/files/used', { keys: [KEY], done: true })))).status).toBe(401)
     })
 
+    // The audit of 15 December (B2): a signed push was hashed twice, to be let in and again to be taken, up to 16 MB each time.
+    it('hashes a signed push once', async () => {
+      const call = server()
+      const me = await enrolled(call)
+      const push = await me.signed('POST', '/v1/changes', { records: [{ k: KEY, p: 'AAAA'.repeat(500) }] })
+      const size = new TextEncoder().encode(push[1].body as string).length
+      const hashed = vi.spyOn(crypto.subtle, 'digest')
+      expect((await call(...push)).status).toBe(200)
+      expect(hashed.mock.calls.filter(([, data]) => (data as ArrayBuffer).byteLength === size)).toHaveLength(1)
+      hashed.mockRestore()
+    })
+
     it('reaches the library with nothing in the request that could be sent again later', async () => {
       const call = server()
       const me = await enrolled(call)
@@ -635,5 +647,32 @@ describe('sync API', () => {
     expect(app.headers.get('Access-Control-Allow-Origin')).toBe('capacitor://localhost')
     const other = await call('/v1/changes', { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } })
     expect(other.headers.get('Access-Control-Allow-Origin')).toBeNull()
+  })
+})
+
+// The audit of 15 December (A3): a group asked Cloudflare's rate limit and waited a second at most, and the second's
+// timer was left running after every answer, its Durable Object awake till it ran out.
+describe('an answer waited for no longer than it’s worth', () => {
+  it('is given as it comes, with nothing left waiting', async () => {
+    vi.useFakeTimers()
+    try {
+      expect(await within(1000, Promise.resolve({ success: false }))).toEqual({ success: false })
+      expect(vi.getTimerCount()).toBe(0)
+      expect(await within(1000, undefined)).toBeNull()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is none once the wait is over', async () => {
+    vi.useFakeTimers()
+    try {
+      const late = within(1000, new Promise<{ success: boolean }>(() => {}))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(await late).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

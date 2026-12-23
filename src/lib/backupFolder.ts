@@ -1,5 +1,8 @@
 import { registerPlugin } from '@capacitor/core'
 import type { Item } from '../db/db'
+
+/** Why Nib Plus opened, for Backup to a folder without it (Settings → Sync & backup). */
+export const BACKUP_FOLDER_PLUS = 'A backup once a day to a folder you choose, on iCloud Drive, Dropbox or a drive, is part of Nib Plus.'
 import { get, listAll } from '../db/items'
 import { replacedIn, takeBackup } from './backup'
 import { fileNamed } from './documentExport'

@@ -1,5 +1,6 @@
 import { SOUNDS, type Choice, type Sound } from '../lib/focusSounds'
 import { touchApp } from '../lib/platform'
+import { SOUNDS_TASTED } from '../lib/tastes'
 import { Sheet } from './Sheet'
 
 const SOUND_NAMES: Record<Sound, string> = { rain: 'Rain', cafe: 'Café', fire: 'Fire', typewriter: 'Typewriter keys' }
@@ -9,30 +10,45 @@ const SOUND_NAMES: Record<Sound, string> = { rain: 'Rain', cafe: 'Café', fire: 
  * its volume, as this device keeps them. Turning one on plays it. A change is
  * heard as it's made.
  */
-export function FocusSoundsSheet({ choice, playing, failed, onChoose, onPlaying, onClose }: {
+export function FocusSoundsSheet({ choice, playing, failed, taste, onPlus, onChoose, onPlaying, onClose }: {
   choice: Choice
   /** Playing what's chosen now. */
   playing: boolean
   /** One of them couldn't be played. */
   failed: boolean
+  /** Without Nib Plus, a minute's taste of them (lib/tastes): to be had or being had, or over, when nothing here plays and Plus is offered. */
+  taste?: 'on' | 'over'
+  onPlus?: () => void
   onChoose: (sound: Sound, changes: Partial<Choice[Sound]>) => void
   onPlaying: (playing: boolean) => void
   onClose: () => void
 }) {
   const any = SOUNDS.some((sound) => choice[sound].on)
+  const over = taste === 'over'
   return (
     <Sheet label="Focus sounds" onClose={onClose} className="nib-pop h-fit w-[min(400px,90vw)] rounded-lg border border-line bg-paper p-4">
       <div className="flex items-center justify-between">
         <div className="text-[14px] font-medium">Focus sounds</div>
-        <button
-          disabled={!any}
-          aria-pressed={playing && any}
-          onClick={() => onPlaying(!(playing && any))}
-          className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper disabled:cursor-default disabled:opacity-50 pointer-coarse:py-2.5"
-        >
-          {playing && any ? 'Pause' : 'Play'}
-        </button>
+        {over ? (
+          <button onClick={onPlus} className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper pointer-coarse:py-2.5">
+            Nib Plus
+          </button>
+        ) : (
+          <button
+            disabled={!any}
+            aria-pressed={playing && any}
+            onClick={() => onPlaying(!(playing && any))}
+            className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper disabled:cursor-default disabled:opacity-50 pointer-coarse:py-2.5"
+          >
+            {playing && any ? 'Pause' : 'Play'}
+          </button>
+        )}
       </div>
+      {taste && (
+        <p role="status" className="mt-2 text-[12px] leading-[1.5] text-ink">
+          {over ? SOUNDS_TASTED : 'Focus sounds are part of Nib Plus. Here is a minute of them, to hear what they’re like.'}
+        </p>
+      )}
 
       <div className="mt-3 flex flex-col gap-1">
         {SOUNDS.map((sound) => (
@@ -41,6 +57,7 @@ export function FocusSoundsSheet({ choice, playing, failed, onChoose, onPlaying,
               <input
                 type="checkbox"
                 checked={choice[sound].on}
+                disabled={over}
                 onChange={(event) => {
                   onChoose(sound, { on: event.target.checked })
                   if (event.target.checked) onPlaying(true)
@@ -54,7 +71,7 @@ export function FocusSoundsSheet({ choice, playing, failed, onChoose, onPlaying,
               max={1}
               step={0.01}
               aria-label={`${SOUND_NAMES[sound]} volume`}
-              disabled={!choice[sound].on}
+              disabled={over || !choice[sound].on}
               value={choice[sound].volume}
               onChange={(event) => onChoose(sound, { volume: Number(event.target.value) })}
               className="min-w-0 flex-1 cursor-pointer accent-current disabled:cursor-default disabled:opacity-40"

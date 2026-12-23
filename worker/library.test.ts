@@ -153,6 +153,30 @@ describe('Library', () => {
     expect(() => library.status(AUTH, NOW)).toThrow('No library')
   })
 
+  // The audit of 15 December (B2): where a push's records come in the library's order was read, and written again,
+  // for every record of it: a thousand statements, and five hundred rows written, for a push of five hundred.
+  it('keeps a push’s place in the order with one read and one write, however many records it has', () => {
+    const asked: string[] = []
+    const sql = sqlite()
+    const counted = {
+      ...sql,
+      all: (query: string, ...args: (string | number | null)[]) => (asked.push(`${query} ${args.join(' ')}`), sql.all(query, ...args)),
+      run: (query: string, ...args: (string | number | null)[]) => (asked.push(`${query} ${args.join(' ')}`), sql.run(query, ...args)),
+    }
+    const library = new Library(counted)
+    library.create(AUTH, NOW + 1000, NOW)
+    asked.length = 0
+    const results = library.push(AUTH, Array.from({ length: 20 }, (_, n) => ({ k: `k${n}`, p: 'p' })), NOW)
+    expect(results.map((result) => 's' in result && result.s)).toEqual(Array.from({ length: 20 }, (_, n) => n + 1))
+    expect(asked.filter((query) => query.includes('meta') && /\bseq\b/.test(query))).toHaveLength(2)
+    // The next carries on from it; one that lands nothing writes nothing.
+    expect(library.push(AUTH, [{ k: 'z', p: 'p' }], NOW)).toEqual([{ k: 'z', s: 21 }])
+    asked.length = 0
+    expect(library.push(AUTH, [{ k: 'z', p: 'p' }], NOW)).toEqual([{ k: 'z', conflict: 21 }])
+    expect(asked.filter((query) => query.startsWith('INSERT INTO meta'))).toEqual([])
+    expect(library.changes(AUTH, 0, NOW).seq).toBe(21)
+  })
+
   // So a subscription can count, and cut off, the libraries it pays for. One
   // made before this has none until its next renewal, and syncs meanwhile.
   it('keeps which subscriptions pay for it, and says so when wiped: every one, not only the last', () => {

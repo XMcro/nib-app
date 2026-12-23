@@ -8,9 +8,10 @@ import { Sheet } from './Sheet'
 /**
  * The daily reminder (lib/dailyReminder), offered once, as the first stamp's
  * card closes: by then the writer knows what it would be for. iOS asks its
- * own question the first time it's set.
+ * own question the first time it's set. Only its buttons answer it: closed
+ * by a tap outside or Escape (`onClose`), it's offered again later.
  */
-export function DailyReminderOffer({ onSet, onDecline }: { onSet: (time: string) => Promise<void>; onDecline: () => void }) {
+export function DailyReminderOffer({ onSet, onDecline, onClose }: { onSet: (time: string) => Promise<void>; onDecline: () => void; onClose: () => void }) {
   const [time, setTime] = useState(DEFAULT_TIME)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,7 +29,7 @@ export function DailyReminderOffer({ onSet, onDecline }: { onSet: (time: string)
   }
 
   return (
-    <Sheet label="A reminder to write" onClose={onDecline} focus={remind} focusOnTouch className="nib-pop h-fit w-[min(360px,90vw)] rounded-lg border border-line bg-paper p-4">
+    <Sheet label="A reminder to write" onClose={onClose} unasked focus={remind} focusOnTouch className="nib-pop h-fit w-[min(360px,90vw)] rounded-lg border border-line bg-paper p-4">
       <div className="text-[14px] font-medium">A reminder to write?</div>
       <p className="mt-2 text-[12px] leading-[1.5] text-muted">
         A notification at this time on each day your pack is still waiting, so a day’s stamps don’t slip by. On this device only. It’s in Settings, under

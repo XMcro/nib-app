@@ -63,12 +63,16 @@ function coinsUp() {
   pass(700)
   return within(sheet('Today’s coins')!)
 }
-const outside = () => fireEvent.mouseDown(sheet('Today’s coins')!.parentElement!)
+/** A tap outside the coins, past their first second as they come up of their own accord, when one reaches nothing (components/Sheet `unasked`). */
+const outside = () => {
+  pass(1000)
+  fireEvent.mouseDown(sheet('Today’s coins')!.parentElement!)
+}
 
 beforeEach(() => {
   localStorage.clear()
   localStorage.setItem('nib-daily-asked', 'true') // the daily reminder, already offered
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] })
   collect.mockClear()
   openPack.mockClear()
 })
@@ -79,6 +83,42 @@ afterEach(() => {
 
 // The audit of 12 December (U21): after Collect, a tap outside the card closed it, the pack came 0.8 s later, and the
 // next tap closed that: it looked like a Settings gear that didn't answer.
+// The owner's word, 14 December: a tap outside one come up of its own accord in its first second reaches nothing; one
+// opened by hand, before the merge, takes it at once.
+describe('a tap outside, at once', () => {
+  it('reaches neither the coins nor the pack after them, as they come up of their own accord', () => {
+    const card = coinsUp()
+    fireEvent.mouseDown(sheet('Today’s coins')!.parentElement!)
+    expect(sheet('Today’s coins')).toBeTruthy()
+    expect(collect).not.toHaveBeenCalled()
+    fireEvent.click(card.getByRole('button', { name: 'Collect 10 coins' }))
+    fireEvent.click(card.getByRole('button', { name: 'Done' }))
+    pass(700)
+    fireEvent.mouseDown(sheet('Today’s pack')!.parentElement!)
+    expect(sheet('Today’s pack')).toBeTruthy()
+    pass(1000)
+    fireEvent.mouseDown(sheet('Today’s pack')!.parentElement!)
+    expect(sheet('Today’s pack')).toBeNull()
+  })
+
+  it('closes the coins and the pack opened from beside the way back', () => {
+    setDailyCards(false)
+    try {
+      render(<Today />)
+      pass(3000)
+      fireEvent.click(waiting('Today’s coins')!)
+      fireEvent.mouseDown(sheet('Today’s coins')!.parentElement!)
+      expect(sheet('Today’s coins')).toBeNull()
+      expect(collect).toHaveBeenCalledTimes(1)
+      fireEvent.click(waiting('Today’s pack')!)
+      fireEvent.mouseDown(sheet('Today’s pack')!.parentElement!)
+      expect(sheet('Today’s pack')).toBeNull()
+    } finally {
+      setDailyCards(true)
+    }
+  })
+})
+
 describe('the coins card closed', () => {
   it('by a tap outside it after Collect: the pack doesn’t come, and waits beside the way back as Later leaves it', () => {
     const card = coinsUp()

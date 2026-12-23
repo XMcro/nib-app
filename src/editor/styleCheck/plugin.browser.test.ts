@@ -4,7 +4,7 @@ import { DOMSerializer } from '@tiptap/pm/model'
 import { DecorationSet } from '@tiptap/pm/view'
 import { nibExtensions } from '../extensions'
 import { toHtml } from '../../lib/documentExport'
-import { checks, DEBOUNCE_MS, reasonAt, styleCheck, styleCheckKey, suggestions, withRules } from './plugin'
+import { checks, DEBOUNCE_MS, reasonAt, styleCheck, styleCheckKey, styleTaste, styleUnderlined, suggestions, withRules } from './plugin'
 import { RULES } from './rules'
 
 /**
@@ -64,6 +64,134 @@ describe('the style check plugin', () => {
     expect(suggestions(live.state)).toBe(3)
     expect(flagged()).toEqual([])
     expect(reasonAt(live.state, live.state.doc.textContent.indexOf('quickly') + 2)).toBeNull()
+  })
+
+  it('as a taste without Plus, underlines the first three flags whole, counts them all, and gives no reason below them', async () => {
+    // Three in the second paragraph (the passive, and "very" and "quickly" inside it), two more below.
+    const live = mount('<p>Plain words here.</p><p>It was very quickly written.</p><p>She ran quickly. He sat slowly.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(live)
+    expect(suggestions(live.state)).toBe(5)
+    expect(flagged().join('')).toBe('was very quickly written')
+    expect(styleTaste(live.state)).toBe(3)
+    expect(styleUnderlined(live.state)).toBe(false)
+    // A place inside a word of the second paragraph, or with one more for the third.
+    const at = (word: string) => live.state.doc.textBetween(0, live.state.doc.content.size, '\n').indexOf(word) + 3
+    expect(reasonAt(live.state, at('quickly'))).toMatch(/^Adverb/)
+    expect(reasonAt(live.state, at('slowly') + 1)).toBeNull()
+  })
+
+  it('a taste is of the first three as the text stands: one written above them takes the last one’s place', async () => {
+    const live = mount('<p>Plain words here.</p><p>She ran quickly. He sat slowly. They left sadly. We won badly.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(live)
+    expect(flagged()).toEqual(['quickly', 'slowly', 'sadly'])
+    live.commands.insertContentAt(1, 'It fell softly. ')
+    await settled(live)
+    expect(flagged()).toEqual(['softly', 'quickly', 'slowly'])
+    expect(suggestions(live.state)).toBe(5)
+  })
+
+  it('a taste draws a flag whole when a later one begins inside it, and with fewer than three, all there are', async () => {
+    // Two adverbs first, then the passive: the third. "very" inside it is the fourth, drawn as part of it.
+    const live = mount('<p>She ran fast. He sat slowly. They left sadly. It was very quickly written. We won badly.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(live)
+    // The passive whole, and nothing of the fourth and fifth inside it: not their underline, nor their reason.
+    expect(flagged().join('')).toBe('slowlysadlywas very quickly written')
+    expect([...document.querySelectorAll('.nib-style-adverb')].map((each) => each.textContent)).toEqual(['slowly', 'sadly'])
+    expect(document.querySelector('.nib-style-filler')).toBeNull()
+    const inside = live.state.doc.textContent.indexOf('quickly') + 3
+    expect(reasonAt(live.state, inside)).toMatch(/^Passive/)
+    expect(suggestions(live.state)).toBe(6)
+    live.destroy()
+    const few = mount('<p>He sat slowly.</p>')
+    few.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(few)
+    expect([...few.view.dom.querySelectorAll('.nib-style')].map((each) => each.textContent)).toEqual(['slowly'])
+  })
+
+  it('a taste of a long sentence is three flags, not all that lie inside it (the review of 16 December)', async () => {
+    // One sentence of over 35 words, long itself, with six adverbs in it: the sentence and the first two are the three.
+    const live = mount('<p>She walked slowly along the harbour and quietly counted the boats that came in, and then she turned sadly for home, where the kettle sat coldly on the stove and the cat slept soundly by the door, and she barely noticed the letter on the mat at all.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(live)
+    expect(suggestions(live.state)).toBeGreaterThan(5)
+    expect([...document.querySelectorAll('.nib-style-adverb')].map((each) => each.textContent)).toEqual(['slowly', 'quietly'])
+    expect(new Set([...document.querySelectorAll<HTMLElement>('.nib-style')].map((each) => each.title)).size).toBe(3)
+    const at = (word: string) => live.state.doc.textContent.indexOf(word) + 3
+    expect(reasonAt(live.state, at('quietly'))).toMatch(/^Adverb/)
+    expect(reasonAt(live.state, at('soundly'))).toMatch(/^Long/)
+    expect(flagged().join('')).toBe(live.state.doc.textContent)
+  })
+
+  it('counts a word two rules flag once, as it has one underline and one reason (the owner’s word, 17 December)', async () => {
+    // "really" is filler and an adverb both: one suggestion, as "quickly" beside it is.
+    const live = mount('<p>She really ran quickly.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: false }))
+    await settled(live)
+    expect(suggestions(live.state)).toBe(2)
+  })
+
+  it('a taste is of three underlines: a word two rules flag is one of them, drawn as both', async () => {
+    // "really" (filler and adverb), "very", then the passive "was left": three. "quickly" is the fourth.
+    const live = mount('<p>The kettle was really very old, and it was left on the stove by someone who quickly forgot it.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(live)
+    expect(flagged()).toEqual(['really', 'very', 'was left'])
+    expect(document.querySelector('.nib-style-filler.nib-style-adverb')?.textContent).toBe('really')
+    expect(suggestions(live.state)).toBe(4)
+    live.destroy()
+    // As the third of the three it's drawn as both too, and nothing after it.
+    const last = mount('<p>She ran quickly. He sat slowly. It basically fell. We won badly.</p>')
+    last.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(last)
+    expect([...last.view.dom.querySelectorAll('.nib-style')].map((each) => each.textContent)).toEqual(['quickly', 'slowly', 'basically'])
+    expect(last.view.dom.querySelector('.nib-style-filler.nib-style-adverb')?.textContent).toBe('basically')
+  })
+
+  it('underlines the words it flags after a formula in the line, and nothing of the formula (the break check of 17 December)', async () => {
+    // A formula takes two more places in a line than it has letters: every underline after one sat two to the left.
+    const live = mount('<p>Let <span data-math>x+y</span> be really small, and <span data-math>z^2</span> too. She ran quickly.</p>')
+    live.registerPlugin(styleCheck(ALL))
+    await settled(live)
+    expect(flagged()).toEqual(['really', 'quickly'])
+    const text = live.state.doc.textBetween(0, live.state.doc.content.size, '\n')
+    // Two places for the first formula's ends before "really", four for both before "quickly", one for the paragraph's.
+    expect(reasonAt(live.state, text.indexOf('really') + 2 + 2)).toMatch(/^Filler/)
+    expect(reasonAt(live.state, text.indexOf('quickly') + 4 + 2)).toMatch(/^Adverb/)
+    expect(suggestions(live.state)).toBe(2)
+    live.destroy()
+    // LaTeX isn't prose, as code isn't: what's written in a formula is never flagged.
+    const formula = mount('<p>It is <span data-math>really very quickly</span> so.</p>')
+    formula.registerPlugin(styleCheck(ALL))
+    await settled(formula)
+    expect([...formula.view.dom.querySelectorAll('.nib-style')]).toEqual([])
+    expect(suggestions(formula.state)).toBe(0)
+  })
+
+  it('reads a formula in a line as one word, so "is k squared" is no passive, and a long sentence counts it once', async () => {
+    // "is" and "squared" with a formula between: the formula is a word like any other there, and ends the passive's reach.
+    const live = mount('<p>The value is <span data-math>k</span> squared. Here <span data-math>x</span> is <span data-math>y</span> divided by two.</p>')
+    live.registerPlugin(styleCheck(ALL))
+    await settled(live)
+    expect(flagged()).toEqual([])
+    live.destroy()
+    // 34 words and a formula are 35, the most a sentence has before it's long; one word more is over.
+    const words = Array.from({ length: 33 }, () => 'word').join(' ')
+    const at = mount(`<p>${words} <span data-math>\\frac{a}{b} \\cdot \\sqrt{c}</span> end.</p><p>${words} more <span data-math>x</span> end.</p>`)
+    at.registerPlugin(styleCheck(new Set(['long'])))
+    await settled(at)
+    expect(suggestions(at.state)).toBe(1)
+    expect(reasonAt(at.state, at.state.doc.child(0).nodeSize + 3)).toBe('Long sentence: 36 words. Could it be two?')
+  })
+
+  it('leaves a formula on its own lines alone, as it does code: it isn’t counted, and takes none of a taste’s three', async () => {
+    const live = mount('<div data-math>really \\text{very quickly}</div><p>She ran slowly. He sat sadly. They left badly.</p>')
+    live.registerPlugin(styleCheck(ALL, { underline: 3 }))
+    await settled(live)
+    expect(suggestions(live.state)).toBe(3)
+    expect(flagged()).toEqual(['slowly', 'sadly', 'badly'])
   })
 
   it('never touches the document, its HTML, an export, or what’s copied', async () => {

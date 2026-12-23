@@ -87,7 +87,7 @@ describe('a time in the Mac app', () => {
 
   it('is set in the reminder offered after the first stamp by the menus', async () => {
     const onSet = vi.fn(async () => {})
-    await act(async () => void render(<DailyReminderOffer onSet={onSet} onDecline={() => {}} />))
+    await act(async () => void render(<DailyReminderOffer onSet={onSet} onDecline={() => {}} onClose={() => {}} />))
     noTimeField()
     const time = within(screen.getByRole('group', { name: 'Remind me at' }))
     await userEvent.selectOptions(time.getByRole('combobox', { name: 'Hour' }), '21')

@@ -505,4 +505,18 @@ describe('a document that can’t be opened', () => {
     expect(result.current.saveFailed).toBe(false)
     refused.mockRestore()
   })
+
+  // A note from a folder's own template, opened by New to type into (App): ready to type then, and only then.
+  it('opens a document to type into only when asked: opened again later, it waits to be tapped', async () => {
+    const made = await items.create('note', bodyOf('SCENE'))
+    const other = await items.create('note', bodyOf('Another'))
+    const { result } = renderHook(() => useOpenDocument({ setNotice: vi.fn(), filingRef: { current: {} }, onDraft: vi.fn() }))
+    await act(() => result.current.select(made, { typing: true }))
+    expect(result.current.startTyping).toBe(true)
+    await act(() => result.current.select(other))
+    expect(result.current.startTyping).toBe(false)
+    await act(() => result.current.select(made))
+    expect(result.current.doc.key.startsWith(made)).toBe(true)
+    expect(result.current.startTyping).toBe(false)
+  })
 })

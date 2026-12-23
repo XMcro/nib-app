@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { GROUPS_SHARE_PLUS, ShareToGroup } from './components/GroupsPanel'
 import { liveGroups, readGroups } from './groups/store'
 import { useGroupComments } from './groups/useGroupComments'
@@ -18,13 +18,14 @@ import { CountsAsk, FeedbackDialog, FeedbackOffer, ShareNibDialog } from './comp
 import { YearCardOffer } from './components/Goals'
 import { BuddyCorner, BuddyOffer, BuddyPanel } from './components/Buddy'
 import { InvitationsOffer } from './components/InvitationsOffer'
-import { buddyAsked, HER_SENTENCE, HER_TITLE, keepFinishing, setBuddy, useBuddy } from './lib/buddy'
+import { HER_SENTENCE, HER_TITLE, keepFinishing, setBuddy, useBuddy } from './lib/buddy'
 import { useCheers } from './lib/cheers'
 import { Banner } from './components/Banner'
 import { Coin } from './components/Coin'
 import { Gear, Library } from './components/Library'
 import { useDocumentExpiry } from './components/useDocumentExpiry'
 import { useFocusSounds } from './components/useFocusSounds'
+import { SOUNDS_PLUS } from './lib/focusSounds'
 import { useDocumentReminder } from './components/useDocumentReminder'
 import { dueOn } from './lib/expiry'
 import { localDay } from './lib/time'
@@ -49,13 +50,14 @@ import { seedOf } from './editor/searchSeed'
 import { formatById, formatsAt } from './editor/formats'
 import { askForNote, notesAndTks } from './editor/NoteToSelf'
 import { ReadingBar } from './components/ReadingBar'
-import { RecordingBar, TranscribingBar, VoiceConsent, VoiceLeft } from './components/RecordingBar'
+import { place as atFoot, RecordingBar, TranscribingBar, useWriting, VoiceConsent, VoiceLeft } from './components/RecordingBar'
+import { TryingLine } from './components/TryingLine'
 import { VoiceReady, type Keep } from './components/VoiceReady'
 import { checking, setChecking, useStyleSettings } from './editor/styleCheck/settings'
 import type { Item, Kind, Placed } from './db/db'
 import type { Kind as MessageKind } from './lib/reported'
 import * as items from './db/items'
-import { FORMAT_NAMES, RICH_FORMATS } from './lib/documentExport'
+import { FORMAT_NAMES, RICH_EXPORT_PLUS, RICH_FORMATS } from './lib/documentExport'
 import { setLinkable } from './lib/links'
 import { remindersAvailable, useKeptReminders } from './lib/reminders'
 import { rateNib } from './lib/review'
@@ -63,19 +65,24 @@ import { useDailyGoal } from './lib/goal'
 import { useWritingCoins } from './lib/useWritingCoins'
 import { SPRINT_LENGTHS, SPRINTS_PLUS, useSprint } from './lib/sprint'
 import { useFirsts } from './lib/firsts'
+import { rememberOffered } from './lib/feedback'
+import { rememberCardOffered } from './lib/yearCard'
 import { useStamps } from './lib/useStamps'
 import { FEEDBACK_GIFT, SHARE_GIFT } from './lib/market'
 import { useEndOpening } from './lib/opening'
 import * as vault from './lib/vault'
 import { store, useEntitled, usePlus, type Entitlement } from './lib/plus'
-import { aboutToType, cardCame, quiet, sheetUp } from './lib/quiet'
-import { DAYS_ENDED, keptHere, watchUpsell } from './lib/upsell'
+import { aboutToType, cardCame, leftAlone, quiet, sheetUp } from './lib/quiet'
+import { DAYS_ENDED, watchUpsell } from './lib/upsell'
+import { BACK_UP_WITH_PLUS, ONLY_HERE_AFTER, onlyHereNotice, onlyHerePlus, onlyHereSaid, sayOnlyHereOnce } from './lib/onlyHere'
 import { useLaunchServices } from './lib/useLaunchServices'
 import { plusEnds, useWidgets } from './lib/widgets'
 import { tellInvitations } from './lib/invitations'
 import { featureOfCommand, withFeatures } from './lib/featureCommands'
+import { useLaunch } from './lib/launch'
 import { askedAboutDevices } from './lib/newDevice'
-import { markWriterTypeAsked, writerTypeAsked } from './lib/writerTypeAsked'
+import { useRibbonOn } from './lib/ribbon'
+import { markWriterTypeAsked, putOffWriterType, writerTypeDue } from './lib/writerTypeAsked'
 import { offNotice } from './lib/featureList'
 import { useFeatures, type Feature } from './lib/features'
 import { useTodos } from './lib/todoStore'
@@ -87,6 +94,7 @@ import { keepOriginals } from './lib/originals'
 import { isDefaultStart, useStart } from './lib/startAt'
 import { useStartAt } from './lib/useStartAt'
 import { useOpenDocument } from './lib/useOpenDocument'
+import { ALOUD_TASTED, SOUNDS_TASTED, tasted } from './lib/tastes'
 import { useReadAloud } from './lib/useReadAloud'
 import { useVoiceNote, voiceLimit } from './lib/useVoiceNote'
 import { recorder, voiceNoteBody, type Transcript } from './lib/voiceNotes'
@@ -94,15 +102,15 @@ import { handOverFile, takeExport } from './lib/exportFile'
 import { share } from './lib/download'
 import { useShortcuts } from './lib/useShortcuts'
 import { useTheme } from './lib/useTheme'
+import { useTryingEnds } from './lib/trying'
 import { useUnprompted } from './lib/useUnprompted'
 import { canSaveTemplate, TEMPLATES_PLUS } from './lib/templates'
 import { filing, filingHidden, filingOf, FREE_CATEGORIES, FREE_FOLDERS, lookOf, saidAs, sameName, type Look } from './lib/folders'
 import { readFolderSettings, settingOf } from './lib/folderSettings'
 import { partsOf } from './lib/manuscript'
 import { useSync } from './sync'
-import { fileActions, RICH_EXPORT_PLUS } from './fileActions'
+import { fileActions } from './fileActions'
 import { useSharing } from './share/useSharing'
-import { lock } from './lib/lock'
 import { copyText, SEALED_COPY } from './lib/clipboard'
 import { toMarkdown } from './lib/markdown'
 import { CANT_SAVE_OPEN, COPY_KEPT, NOTE_DELETED, NOTE_IN_TRASH, type Notice, useNotice } from './lib/notices'
@@ -115,11 +123,14 @@ import { AUDIO_PLUS } from './lib/readAloud'
 import { readSubmissions, submissionsOf, SUBMISSIONS_PLUS } from './lib/submissions'
 import { backupsStopped, dueBackupFailed } from './lib/backupFolder'
 import { Stars } from './lib/stars'
+import { useSwitchOnWhatArrives } from './lib/madeWith'
 
 /** Why the Plus sheet opened, when a table's CSV was asked for without it. */
 const CSV_PLUS = 'Bringing a CSV into a table, and taking a table out to one, are part of Nib Plus.'
 // Moved to Plus 2026-11-20, for everyone (Docs/nib-roadmap-plan.md, Phase 10).
 const READ_ALOUD_PLUS = 'Hearing your writing read aloud is part of Nib Plus.'
+/** A taste of the style check without Nib Plus: this many of its suggestions underlined, the first; the rest counted (the owner's word, 16 December 2026). */
+const STYLE_TASTE = 3
 /** Seconds a voice note may run without Nib Plus. */
 const VOICE_LIMIT = 15 * 60
 const VOICE_PLUS = { attach: 'Keeping a voice note’s recording with its note is part of Nib Plus.', lock: 'Locking a note behind the vault’s own passcode is part of Nib Plus.' }
@@ -161,6 +172,8 @@ export function App() {
     },
     () => postsFolder.current,
   )
+  // A new device's library, all here after its first sync: what it was made with, switched on (lib/madeWith).
+  useSwitchOnWhatArrives(sync.status)
   // How the palette was opened decides whether it takes the keyboard: from ⌘K
   // the writer is typing already, from a tap iOS would raise one over it.
   const [palette, setPalette] = useState<'keyboard' | 'touch' | null>(null)
@@ -283,16 +296,17 @@ export function App() {
   const todoList = useTodos()
   // Whether Settings is open, as it tells (components/Settings): what was kept while stamps were off waits for it to close.
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsTo, setSettingsTo] = useState<{ view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean } | null>(null)
+  const [settingsTo, setSettingsTo] = useState<{ view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean; reason?: string } | null>(null)
   const [statusRequest, setStatusRequest] = useState<GoalControls['request']>(null)
   useStyleSettings()
   const [importReport, setImportReport] = useState<{ imported: Kind[]; skipped: string[] } | null>(null)
   // An import that needs a password waits here for it (lib/importApps, a ColorNote backup): what's asked, and where the answer goes.
   const [passwordAsked, setPasswordAsked] = useState<{ name: string; again: boolean; answer: (password: string | null) => void } | null>(null)
-  // Plus offered of its own accord now and then (lib/upsell), or when something
-  // asked for it, with why; and the welcome once it's on, then whatever was
-  // waiting on it.
-  const [upselling, setUpselling] = useState<{ reason?: string; then?: () => void } | null>(null)
+  // Plus offered when something asked for it, with why, or of its own accord
+  // once free days of it have ended (lib/upsell); and the welcome once it's
+  // on, then whatever was waiting on it.
+  // `offered`: come up of its own accord, and called as its own buttons answer it.
+  const [upselling, setUpselling] = useState<{ reason?: string; then?: () => void; offered?: () => void } | null>(null)
   // The feedback form, and sharing Nib with a friend.
   const [feedbackOpen, setFeedbackOpen] = useState<MessageKind | null>(null)
   const [sharingNib, setSharingNib] = useState(false)
@@ -333,7 +347,14 @@ export function App() {
   useKeptReminders(everything, archived, listed !== undefined)
   const expiry = useDocumentExpiry(activeItem, focusMode, entitled.features)
   // Turned off (lib/features), as without Plus: nothing plays, and focus mode has no button for them.
-  const sounds = useFocusSounds({ features: entitled.features && features.focusSounds, focusMode })
+  const sounds = useFocusSounds({
+    features: entitled.features && features.focusSounds,
+    focusMode,
+    // A minute of them without Plus, where it's sold (lib/tastes).
+    taste: nativeApp && entitled.known && !entitled.features && features.focusSounds,
+    onTasted: () => setNotice({ text: SOUNDS_TASTED, plain: true, action: { label: 'Nib Plus', run: () => askPlus(SOUNDS_PLUS) } }),
+    onPlus: () => askPlus(SOUNDS_PLUS),
+  })
   // The buddy cheering you on (lib/cheers): the piece open, counted unless it's locked, and the title last written in, for a welcome back.
   const openBody = activeItem && !vault.isLocked(activeItem) ? activeItem.body : null
   const openWords = useMemo(() => (openBody ? countWords(plainText(openBody)) : 0), [openBody])
@@ -405,19 +426,20 @@ export function App() {
 
   /**
    * A new draft, of `next` if it's said, with the library put away. With the
-   * templates shown, a new template, within the free three or with Plus; with
+   * templates shown, a new template, within the free one or with Plus; with
    * a folder shown that has a template of this kind, a new document from it,
    * open to write in (lib/templates).
    */
   /** A new note or page, or with `screenplay` a page written as one (lib/fountain, Nib Plus). */
-  function startNew(next?: Kind, { screenplay = false } = {}) {
+  /** `typing`: opened to type into, the keyboard up on iPhone and iPad as it comes (editor/Editor). */
+  function startNew(next?: Kind, { screenplay = false, typing = false } = {}) {
     if (screenplay && !entitled.features) return askPlus(SCREENPLAY_PLUS)
     if (place && 'templates' in place && !canSaveTemplate(templates.length, unlimited)) return askPlus(TEMPLATES_PLUS)
     const own = screenplay ? null : folderTemplate()
     // A folder's template that's a screenplay starts one only with Plus, as New screenplay does: without, the page is a plain one.
     if (own && own.kind === (next ?? currentKind()) && (entitled.features || !isScreenplay(own))) {
       aboutToType()
-      return void writeFromTemplate(own.id)
+      return void writeFromTemplate(own.id, { typing })
     }
     if (next) changeKind(next)
     hideListOverText()
@@ -426,7 +448,13 @@ export function App() {
     flush()
     setViewingTrash(false)
     resetToDraft(screenplay)
+    if (typing) typeInDraft()
   }
+
+  // The library's New, the pen on a phone: a new note or page with the keyboard up, as the welcome's Start writing (the
+  // owner's word, 14 December), its folder's own template too; so do New screenplay and Commands' New note. Elsewhere a
+  // new one still waits to be tapped on iPhone and iPad.
+  const newToType = () => startNew(undefined, { typing: true })
 
   // The library covers the text, so opening a document from it has to put it
   // away, or the writer lands on the list they just left.
@@ -586,8 +614,9 @@ export function App() {
     void select(id)
   }
 
-  function openBilling() {
-    showInLibrary(() => setSettingsTo({ view: 'billing', at: Date.now() }))
+  /** Settings → Nib Plus, saying what sent the writer there if something did (copy draft §40). */
+  function openBilling(reason?: string) {
+    showInLibrary(() => setSettingsTo({ view: 'billing', at: Date.now(), reason }))
   }
 
   // Held till Plus is known when Nib is to open somewhere of the writer's choosing, so it isn't seen opening on Notes first.
@@ -613,12 +642,20 @@ export function App() {
     },
   })
 
+  // The ribbon on a new note (components/Ribbon): on the one the welcome begins, which is 'next' till it's open, and with
+  // Settings → Features' switch on, on each.
+  const ribbonOn = useRibbonOn()
+  const [welcomeNote, setWelcomeNote] = useState<string | null>(null)
+  useEffect(() => {
+    if (welcomeNote === 'next') setWelcomeNote(doc.key)
+  }, [welcomeNote, doc.key])
   const welcome = useWelcome({
     sync,
     firsts,
     importFiles,
     // As the library's New note, with the keyboard up as from a nib:// link.
     write: () => {
+      setWelcomeNote('next')
       startNew()
       typeInDraft()
     },
@@ -626,18 +663,57 @@ export function App() {
   })
 
   // What kind of writer this is (components/WriterTypeSheet), asked once of one from before Nib asked it in the welcome,
-  // or who left the welcome before its page: as a launch begins, never the launch that welcomed them, and before anything
-  // else comes up. A collector of stamps is told there where theirs went (lib/features).
+  // or who left the welcome before its page: as what Nib asks once is, in its place (lib/useUnprompted), never the
+  // launch that welcomed them. A collector of stamps is told there where theirs went (lib/features).
   // From before: welcomed in an earlier launch, or with writing here as this one began. A device that has synced since
   // its first day was never marked as welcomed (components/useWelcome), so the mark alone left it unasked for good.
   const [welcomedBefore] = useState(askedAboutDevices)
-  const [askingType, setAskingType] = useState(false)
-  const typeDecided = useRef(false)
+  // Closed unanswered twice, it isn't brought up again (lib/writerTypeAsked).
+  const [typeDue, setTypeDue] = useState(false)
+  const launch = useLaunch()
+  const typeDecided = useRef<number | null>(null)
   useEffect(() => {
-    if (!nativeApp || !listed || typeDecided.current) return
-    typeDecided.current = true // once a launch, by the library as it was first read: a first note written after the welcome doesn't bring it up
-    if ((welcomedBefore || listed.length > 0) && !writerTypeAsked()) setAskingType(true)
-  }, [listed, welcomedBefore])
+    if (!nativeApp || !listed || typeDecided.current === launch) return
+    // Once a launch, by the library as it was first read: a first note written after the welcome doesn't bring it up. A
+    // later launch of a Nib left running (lib/launch) is as Nib opened again: the welcome, if any, was a launch ago.
+    const before = typeDecided.current === null ? welcomedBefore : askedAboutDevices()
+    typeDecided.current = launch
+    setTypeDue((before || listed.length > 0) && writerTypeDue())
+  }, [listed, welcomedBefore, launch])
+
+  // Where free notes are kept (lib/onlyHere): said once on this device, after the third note or page with words in it,
+  // in the app without a Nib Plus subscription and with sync off, at a pause, over no other notice.
+  const [onlyHereWasSaid, setOnlyHereWasSaid] = useState(onlyHereSaid)
+  const writtenIn = useMemo(() => {
+    if (!nativeApp || onlyHereWasSaid) return 0
+    let found = 0
+    for (const item of everything) {
+      // A locked one's words are sealed: it was locked with them.
+      if (vault.isLocked(item) || countWords(plainText(item.body)) > 0) found++
+      if (found === ONLY_HERE_AFTER) break
+    }
+    return found
+  }, [everything, onlyHereWasSaid])
+  const onlyHereDue = !onlyHereWasSaid && writtenIn >= ONLY_HERE_AFTER && entitled.known && !entitled.subscribed && sync.known && !sync.code && notice === null
+  /**
+   * The notice that stays a while over the writing (lib/onlyHere), on a phone as wide as the text and two lines and its
+   * buttons tall: the writing starts a little below it (`--nib-notice`, its foot in main) rather than under it.
+   */
+  const keepWritingBelow = useCallback((element: HTMLDivElement | null) => {
+    const main = element?.closest('main')
+    if (!element || !main) return
+    const observer = new ResizeObserver(() => main.style.setProperty('--nib-notice', `${element.getBoundingClientRect().bottom - main.getBoundingClientRect().top}px`))
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      main.style.removeProperty('--nib-notice')
+    }
+  }, [])
+  function sayOnlyHere() {
+    sayOnlyHereOnce()
+    setOnlyHereWasSaid(true)
+    setNotice({ text: onlyHereNotice(), plain: true, action: { label: BACK_UP_WITH_PLUS, primary: true, run: () => askPlus(onlyHerePlus()) } })
+  }
 
   // What comes up without being asked for, and when (lib/useUnprompted).
   const unprompted = useUnprompted({
@@ -650,8 +726,12 @@ export function App() {
     packWaiting: features.stamps && rewards.waiting,
     today: rewards.today,
     firsts,
-    held: Boolean(welcome.greeting || welcoming || upselling || focusMode || askingType),
+    held: Boolean(welcome.greeting || welcoming || upselling || focusMode),
     sealed: sealedOpen !== null && sealedOpen === activeId,
+    onlyHereDue,
+    sayOnlyHere,
+    typeDue,
+    questionUp: upselling?.offered !== undefined,
   })
   const { asking, endAsking } = unprompted
   const keepsakes = useRewardSheets({ on: features.stamps, rewards, firsts, unprompted, everything, subscribed: entitled.subscribed, stampsOnto, theme, changeTheme, writeFrom, settingsOpen })
@@ -660,24 +740,17 @@ export function App() {
   useCounted(filingOpen, 'filing_opened')
   useCounted(upselling !== null, 'plus_offer_seen')
 
-  // Only where Plus is sold, and only once the App Store has said it isn't on.
-  // Not at all when the App Store has nothing to sell, offline say: a popup
-  // Nib opened itself shouldn't only say it can't be had.
-  // With enough written, it says how much is here and on nothing else
-  // (lib/upsell keptHere). A locked document's words are sealed, so not counted.
-  // Once free days of Plus have ended, it says so instead (lib/upsell DAYS_ENDED).
-  const offerPlus = useEffectEvent(async (shown: () => void, ended: boolean) => {
-    const device = await lock.status().then(
-      (status) => status.device,
-      () => null,
-    )
-    const words = everything.reduce((sum, item) => sum + (vault.isLocked(item) ? 0 : countWords(plainText(item.body))), 0)
-    // Looked at again: two native calls later, something else may have come up.
-    if (!quiet()) return
-    shown()
+  // Free days of Plus over (lib/upsell): said once, at a pause. Only where Plus
+  // is sold, and only once the App Store has said it isn't on. Not at all when
+  // the App Store has nothing to sell, offline say: a popup Nib opened itself
+  // shouldn't only say it can't be had.
+  // Offered on only as its own buttons answer it, and never a second question in a launch (the owner's word, 14 December).
+  const offerPlus = useEffectEvent((shown: () => void) => {
+    // Looked at again: after the App Store's answer, something else may have come up, or Nib been touched.
+    if (!quiet() || !leftAlone() || unprompted.questionAsked()) return
+    unprompted.questionCame()
     cardCame()
-    // Not to a library that syncs already: it isn't all here, whoever pays for it.
-    setUpselling({ reason: ended ? DAYS_ENDED : device && !sync.code ? keptHere(words, device) : undefined })
+    setUpselling({ reason: DAYS_ENDED, offered: shown })
   })
   // The end of the latest free days of Plus, read at each look.
   const freeDaysUntil = useEffectEvent(() => rewards.market.plusUntil)
@@ -685,11 +758,11 @@ export function App() {
   useEffect(() => {
     if (!nativeApp || !entitled.known || entitled.features) return
     return watchUpsell(
-      (shown, ended) => {
+      (shown) => {
         store
           .products()
           .then(({ products }) => {
-            if (products.length > 0) return offerPlus(shown, ended)
+            if (products.length > 0) offerPlus(shown)
           })
           .catch(() => {})
       },
@@ -712,8 +785,12 @@ export function App() {
   // where Plus is sold, and `then` once it's on. Billing elsewhere.
   function askPlus(reason: string, then?: () => void) {
     if (nativeApp) setUpselling({ reason, then })
-    else openBilling()
+    else openBilling(reason)
   }
+
+  // A look of Plus's tried on without it (lib/trying): gone back at the next launch, or after a while away, said once.
+  useTryingEnds({ active: entitled.features, known: entitled.known }, setNotice, askPlus)
+  const typing = useWriting()
 
   // Free Nib makes three folders and three categories (lib/folders); one
   // more asks for Plus.
@@ -798,7 +875,7 @@ export function App() {
     void guarded(() => items.setPinned(id, item?.pinnedAt === undefined))
   }
 
-  /** A copy of the document open, kept as a template (lib/templates), within the free three or with Plus. */
+  /** A copy of the document open, kept as a template (lib/templates), within the free one or with Plus. */
   async function saveAsTemplate() {
     if (!canSaveTemplate(templates.length, unlimited)) return askPlus(TEMPLATES_PLUS)
     await whenSaved(async (id) => {
@@ -820,14 +897,17 @@ export function App() {
    * filed as one written now would be, or, from the templates themselves,
    * where one written with nothing shown would go.
    */
-  async function writeFromTemplate(id: string) {
+  async function writeFromTemplate(id: string, { typing = false } = {}) {
     // A new screenplay is Nib Plus however it's begun. A copy of one already written isn't new (`duplicateCurrent`).
     const from = templates.find((item) => item.id === id)
     if (from && isScreenplay(from) && !entitled.features) return askPlus(SCREENPLAY_PLUS)
     const filed = place && 'templates' in place ? filing(null, library, entitled.features ? start.newIn : null) : filingRef.current
     await guarded(async () => {
       const made = await items.fromTemplate(id, filed)
-      if (made) openFromLibrary(made)
+      if (!made) return
+      // As openFromLibrary, ready to type when asked.
+      hideListOverText()
+      void select(made, { typing })
     })
   }
   /**
@@ -864,6 +944,11 @@ export function App() {
     })
   }
 
+  // A taste of Read aloud without Plus (lib/tastes): one paragraph, then a line that says so, with Plus beside it.
+  function tasteAloud() {
+    aloud.taste(() => setNotice({ text: ALOUD_TASTED, plain: true, action: { label: 'Nib Plus', run: () => askPlus(READ_ALOUD_PLUS) } }))
+  }
+
   function buildCommands(): Command[] {
     // The row itself with Plus. Without, the row again, marked and asking for Plus, in the app, where it's sold, or `everywhere` (a browser's Billing says where).
     const plusRow = (row: Command, reason: string, { everywhere = false } = {}): Command[] =>
@@ -871,7 +956,7 @@ export function App() {
     // A Plus row whose feature the writer has already made something with (`has`): what was made stays to open without Plus.
     const kept = (has: boolean, row: Command, reason: string) => (has ? [{ ...row, kept: true }] : plusRow(row, reason))
     const list: Command[] = [
-      { id: 'new-note', label: 'New note', hint: NEW_NOTE_SHORTCUT, run: () => startNew('note') },
+      { id: 'new-note', label: 'New note', hint: NEW_NOTE_SHORTCUT, run: () => startNew('note', { typing: true }) },
       { id: 'new-page', label: 'New page', run: () => startNew('page') },
       ...voice.commands,
       ...(usableTemplates.length > 0 ? [{ id: 'from-template', label: 'New from template…', run: () => setPickingTemplate(palette === 'touch' ? 'touch' : 'keyboard') }] : []),
@@ -898,7 +983,8 @@ export function App() {
         // After Remind me, which a phone has to show. On a phone this row is the only way to it.
         ...(editorRef.current && !showLibrary ? [{ id: 'find', label: `Find in this ${kind === 'page' ? 'page' : 'note'}`, hint: shortcut('F'), run: find }] : []),
         // Near the top too, after Remind me, which a phone has to show. Stopping is free: Plus may end mid-sentence.
-        ...aloud.commands.flatMap((row) => (row.id === 'read-aloud' ? plusRow(row, READ_ALOUD_PLUS) : [row])),
+        // Without Plus, one paragraph of it, once (lib/tastes): then the row asks for Plus, as before.
+        ...aloud.commands.flatMap((row) => (row.id !== 'read-aloud' ? [row] : nativeApp && entitled.known && !entitled.features && !tasted('aloud') ? [{ ...row, badge: 'Plus', run: tasteAloud }] : plusRow(row, READ_ALOUD_PLUS))),
         // A template is apart already, in Templates (lib/templates).
         ...(activeItem.template === true ? [] : [{ id: 'archive', label: typeof activeItem.archivedAt === 'number' ? 'Take out of the archive' : 'Move to the archive', run: () => toggleArchived(activeItem) }]),
         { id: 'read-only', label: activeItem.readOnly ? 'Allow editing' : 'Make read-only', run: () => void guarded(() => items.setReadOnly(activeItem.id, !activeItem.readOnly)) },
@@ -977,7 +1063,7 @@ export function App() {
       )
     }
     list.push(...keepsakes.commands())
-    // Free: it counts. With Plus it underlines (Editor's styleCheck).
+    // Free: it counts, and underlines the first few (STYLE_TASTE). With Plus it underlines them all (Editor's styleCheck).
     if (nativeApp && activeItem) {
       const on = checking(activeItem.id)
       list.push({ id: 'style-check', label: on ? 'Stop checking style' : 'Check style', run: () => setChecking(activeItem.id, !on) })
@@ -1123,14 +1209,17 @@ export function App() {
         )}
         {keepsakes.sheets}
         {welcome.sheet}
-        {askingType && !welcoming && (
+        {/* Done, a kind picked or a switch changed answers it; closed unanswered, it's asked again at a later launch, till that's twice (lib/writerTypeAsked). Inkwell is left to its own question (lib/feedback). */}
+        {asking === 'type' && (
           <WriterTypeSheet
             collector={rewards.stamps.length > 0}
-            onClose={() => {
+            onDone={() => {
               markWriterTypeAsked()
-              // Inkwell's switch was there to turn on: its own offer (lib/feedback) isn't made after it.
-              if (!buddyAsked()) setBuddy(false)
-              setAskingType(false)
+              endAsking()
+            }}
+            onClose={() => {
+              putOffWriterType()
+              endAsking()
             }}
           />
         )}
@@ -1140,17 +1229,24 @@ export function App() {
               setCountsAnswer(yes)
               endAsking()
             }}
+            onClose={endAsking}
           />
         )}
-        {asking === 'card' && <YearCardOffer onDone={endAsking} />}
+        {/* Kept as offered once answered by its own buttons: closed any other way, offered again at a later launch. */}
+        {asking === 'card' && <YearCardOffer onAnswer={rememberCardOffered} onDone={endAsking} />}
         {asking === 'feedback' && (
           <FeedbackOffer
             gift={!entitled.subscribed}
-            onLater={endAsking}
+            onLater={() => {
+              void rememberOffered()
+              endAsking()
+            }}
             onSend={() => {
+              void rememberOffered()
               endAsking()
               setFeedbackOpen('idea')
             }}
+            onClose={endAsking}
           />
         )}
         {asking === 'invitations' && (
@@ -1163,6 +1259,7 @@ export function App() {
               keepsakes.daily.declineInvitations()
               endAsking()
             }}
+            onClose={endAsking}
           />
         )}
         {asking === 'buddy' && (
@@ -1173,13 +1270,14 @@ export function App() {
               endAsking()
               if (yes) setBuddyOpen(true)
             }}
+            onClose={endAsking}
           />
         )}
         {/* Its story's next chapter waits for a day written; outside the app, where the day's words aren't counted (lib/goal), for a new day only. */}
         {buddyOpen && <BuddyPanel onClose={() => setBuddyOpen(false)} plus={entitled.features} wrote={writtenToday > 0 || !nativeApp} onFinish={() => void finishHerSentence()} />}
         {feedbackOpen && <FeedbackDialog key={feedbackOpen} kind={feedbackOpen} subscribed={entitled.subscribed} synced={sync.code !== null} onGift={() => rewards.market.giftPlus(FEEDBACK_GIFT)} onClose={() => setFeedbackOpen(null)} />}
         {sharingNib && <ShareNibDialog subscribed={entitled.subscribed} given={rewards.market.trades.some(({ id }) => id === SHARE_GIFT.id)} onGift={() => rewards.market.giftPlus(SHARE_GIFT)} onClose={() => setSharingNib(false)} />}
-        {upselling && <UpgradeDialog reason={upselling.reason} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
+        {upselling && <UpgradeDialog reason={upselling.reason} offered={upselling.offered} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
         {welcoming && (
           <PlusWelcome
             onDone={() => {
@@ -1234,6 +1332,12 @@ export function App() {
           />
         )}
         {voice.transcribing && <TranscribingBar transcribing={voice.transcribing} library={showLibrary} />}
+        {/* A look of Nib Plus's tried on (lib/trying), over the library and the writing where the recording's bar goes; in Settings it's Look's own. Not while the keyboard is up, over the words being written; nor in focus mode, where nothing is; nor where a recording's bar or the reading's is. */}
+        {!settingsOpen && !typing && !focusMode && !voice.recording && !voice.transcribing && !aloud.reading && (
+          <div className={`pointer-events-none fixed inset-x-0 z-40 flex justify-center px-3 ${atFoot(showLibrary)}`}>
+            <TryingLine onKeep={(reason) => askPlus(reason)} />
+          </div>
+        )}
         {voice.left && !voice.recording && !voice.transcribing && <VoiceLeft left={voice.left} onFinish={() => void voice.finishLeft()} onLater={voice.later} />}
         {expiry.dialog}
         {sounds.dialog}
@@ -1299,8 +1403,8 @@ export function App() {
           onDelete={destroy}
           onArchive={(ids) => void archive(ids)}
           onTogglePin={togglePin}
-          onNew={startNew}
-          onNewScreenplay={features.screenplays && (entitled.features || nativeApp) ? () => startNew('page', { screenplay: true }) : undefined}
+          onNew={newToType}
+          onNewScreenplay={features.screenplays && (entitled.features || nativeApp) ? () => startNew('page', { screenplay: true, typing: true }) : undefined}
           screenplayPlus={!entitled.features}
           onUseTemplate={(id) => void writeFromTemplate(id)}
           sort={shownSort}
@@ -1321,7 +1425,7 @@ export function App() {
           notice={showLibrary && notice ? notice.text : null}
           // One that isn't about the document in front: Undo, for what expired (lib/useExpiring).
           noticeAction={notice?.docKey === undefined ? notice?.action : undefined}
-          noticeSign={notice?.coins ? <Coin size={13} /> : undefined}
+          noticeSign={notice?.coins ? <Coin size={13} /> : notice?.plain ? null : undefined}
           onDismissNotice={() => setNotice(null)}
           plus={entitled.features}
           sync={sync}
@@ -1380,25 +1484,27 @@ export function App() {
             {saveFailed && !showLibrary && <Banner urgent text={CANT_SAVE_OPEN} actions={[{ label: 'Copy text', run: copyUnsaved }]} />}
             {notice !== null && !showLibrary && (
               // Keyed by its words: a new notice in place of another arrives too.
-              <Banner
-                key={notice.text}
-                text={notice.text}
-                sign={notice.coins ? <Coin size={13} /> : undefined}
-                actions={[
-                  ...(notice.action && (notice.docKey === undefined || notice.docKey === doc.key)
-                    ? [
-                        {
-                          label: notice.action.label,
-                          run: () => {
-                            notice.action!.run()
-                            setNotice(null)
+              <div key={notice.text} ref={notice.plain ? keepWritingBelow : undefined}>
+                <Banner
+                  text={notice.text}
+                  sign={notice.coins ? <Coin size={13} /> : notice.plain ? null : undefined}
+                  actions={[
+                    ...(notice.action && (notice.docKey === undefined || notice.docKey === doc.key)
+                      ? [
+                          {
+                            label: notice.action.label,
+                            primary: notice.action.primary,
+                            run: () => {
+                              notice.action!.run()
+                              setNotice(null)
+                            },
                           },
-                        },
-                      ]
-                    : []),
-                  { label: 'Dismiss', run: () => setNotice(null) },
-                ]}
-              />
+                        ]
+                      : []),
+                    { label: 'Dismiss', run: () => setNotice(null) },
+                  ]}
+                />
+              </div>
             )}
             {activeTrashed && (
               <Banner
@@ -1462,7 +1568,7 @@ export function App() {
               scroller's own height with the text running out past it. */}
           {/* Never sideways: its wide blocks scroll on their own, and at 320 points the selection's bubble ran 4 past it (the audit of 2026-11-29). */}
           <div data-scroll className="mt-[calc(2.75rem+var(--nib-tabs,0px))] flex h-[calc(100%-2.75rem-var(--nib-tabs,0px))] min-w-0 flex-1 justify-center overflow-x-hidden overflow-y-auto px-8">
-            <div className="w-full max-w-[var(--nib-column,680px)] self-start pt-[70px] pb-[calc(50dvh+var(--nib-covered,0px))]">
+            <div className="w-full max-w-[var(--nib-column,680px)] self-start pt-[max(70px,calc(var(--nib-notice,0px)+1rem-2.75rem-var(--nib-tabs,0px)))] pb-[calc(50dvh+var(--nib-covered,0px))]">
               {activeItem?.stamps?.length && !focusMode && sealedOpen !== activeId ? <WritingStamps stamps={activeItem.stamps} onOpen={keepsakes.lookAt} /> : null}
               {sealedOpen !== null && sealedOpen === activeId ? (
                 <div className="mt-[18vh] flex flex-col items-center gap-3 text-center">
@@ -1503,8 +1609,9 @@ export function App() {
                     arriving.current = null
                   }}
                   startTyping={startTyping}
-                  styleCheck={nativeApp && features.styleCheck && activeId !== null && checking(activeId) && (entitled.features ? 'underline' : 'count')}
+                  styleCheck={nativeApp && features.styleCheck && activeId !== null && checking(activeId) && (entitled.features ? 'underline' : STYLE_TASTE)}
                   onOpenLink={followLink}
+                  ribbon={activeId === null && !focusMode && (ribbonOn || welcomeNote === 'next' || welcomeNote === doc.key)}
                 />
               )}
               {reminder.row}

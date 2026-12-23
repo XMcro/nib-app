@@ -350,6 +350,8 @@ describe('Today’s coins', () => {
     expect(within(dialog).getByText('Day 4 of 7')).toBeTruthy()
     expect(within(dialog).getAllByRole('listitem').map((day) => day.dataset.state)).toEqual(['got', 'got', 'got', 'today', 'ahead', 'ahead', 'ahead'])
     expect(within(dialog).getByText('+80')).toBeTruthy()
+    // Past its first second, when a tap outside reaches nothing (components/Sheet `unasked`).
+    await new Promise((resolve) => setTimeout(resolve, 1100))
     fireEvent.mouseDown(dialog.parentElement!)
     expect(coinsDialog()).toBeNull()
     expect(log().at(-1)).toEqual({ id: 'login:2026-11-04', day: '2026-11-04', sold: [], kind: 'login', earned: 80, step: 4 })

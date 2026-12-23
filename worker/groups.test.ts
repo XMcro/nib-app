@@ -1308,6 +1308,14 @@ describe('the comments each piece keeps count of', () => {
     expect(plan(COUNT_COMMENTS)).not.toMatch(/SCAN (c|comments)\b(?! USING)/)
   })
 
+  // The audit of 15 December (A2, B1): the list gave each piece's size as its letters, which SQLite counts by reading
+  // the whole body through, every body at every look. Its bytes are the same for what Nib seals, and aren't counted.
+  it('lists each piece’s size as its bytes', () => {
+    const { sql, group } = commented()
+    sql.run('UPDATE pieces SET body = ? WHERE id = ?', 'é'.repeat(10), A)
+    expect(Object.fromEntries(group.pieces().map((one) => [one.id, one.size]))).toEqual({ [A]: 20, [B]: 'a draft'.length })
+  })
+
   it('goes up with each comment', () => {
     const { sql, group } = commented()
     expect(counts(sql, group)).toEqual({ [A]: 3, [B]: 2 })

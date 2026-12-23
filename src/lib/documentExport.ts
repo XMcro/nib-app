@@ -42,6 +42,8 @@ export type BookFormat = 'docx' | 'pdf' | 'epub'
 /** What each is called, wherever one is offered. */
 export const FORMAT_NAMES: Record<RichFormat | BookFormat, string> = { docx: 'Word', pdf: 'PDF', html: 'HTML', epub: 'EPUB' }
 export const RICH_FORMATS: RichFormat[] = ['docx', 'pdf', 'html']
+/** Said where Word, PDF or HTML is asked for without Nib Plus: Commands, and Settings → Import & export. */
+export const RICH_EXPORT_PLUS = 'Word, PDF and HTML export are part of Nib Plus. Markdown export is free, always.'
 export const BOOK_FORMATS: BookFormat[] = ['docx', 'pdf', 'epub']
 /** What a book in standard manuscript format (lib/manuscript Standard) is made as: no e-book. */
 export const STANDARD_FORMATS: BookFormat[] = ['docx', 'pdf']

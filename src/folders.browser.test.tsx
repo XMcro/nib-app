@@ -188,7 +188,7 @@ describe('the library’s folders and categories', () => {
     await userEvent.fill(screen.getByRole('textbox', { name: 'New folder' }), 'Letters')
     await userEvent.keyboard('{Enter}')
     await expect.poll(() => chip(/^Letters/).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('No notes in Letters yet.')).toBeTruthy()
+    expect(screen.getByText('No notes in Letters yet. Click New note to start one here.')).toBeTruthy()
   })
 
   it('files a card dropped on a folder, or a category, and opens none of them', async () => {
@@ -216,7 +216,7 @@ describe('the library’s folders and categories', () => {
     await act(async () => void (await items.setArchived(research, false)))
     await expect.poll(titles).toEqual([])
     expect(chip(/^Archive/).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('No notes in the archive yet.')).toBeTruthy()
+    expect(screen.getByText('No notes in the archive yet. To put one away here, choose Move to the archive in Commands.')).toBeTruthy()
   })
 
   it('makes a folder for a card dropped on "+ New folder", with the card in it', async () => {
@@ -243,7 +243,7 @@ describe('a folder inside another', () => {
     await expect.poll(() => part().getAttribute('aria-pressed')).toBe('true')
     // Its folder is open round it, and not the one chosen.
     expect(chip(/^Novel/).getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByText('No notes in Novel › Part 1 yet.')).toBeTruthy()
+    expect(screen.getByText('No notes in Novel › Part 1 yet. Click New note to start one here.')).toBeTruthy()
 
     await userEvent.click(library().getByRole('button', { name: /New note/ }))
     await expect.poll(() => document.querySelector('.ProseMirror')).toBeTruthy()

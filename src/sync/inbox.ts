@@ -173,7 +173,7 @@ export async function takePosts(keys: SyncKeys, api: Api, folder?: string): Prom
       const id = await noteId(keys, post)
       if (await items.get(id)) continue
       // The server's word for when it came, if that is a time at all: a note dated by anything else can't be restored from a backup.
-      await items.create(postKind(read), body, { id, createdAt: isTime(post.at) ? post.at : Date.now(), folder })
+      await items.create(postKind(read), body, { id, createdAt: isTime(post.at) ? post.at : Date.now(), folder, arrived: true })
       made += 1
     }
     await api.tookPosts(posts.map((post) => post.id))

@@ -404,8 +404,10 @@ export function keepReminders(documents: Item[]): Promise<void> {
  * `ready`: the library has been read.
  */
 export function useKeptReminders(listed: Item[], archived: Item[], ready: boolean) {
-  // What the last look was given of the reminders, and when.
-  const looked = useRef({ said: '', at: -Infinity })
+  // What the last look was given of the reminders, and when. The follow-ups and the to-dos as their stores had them:
+  // each gives a new one only when one has changed, and reading them all through at every save told no more (the audit
+  // of 15 December).
+  const looked = useRef<{ said: string; beside: unknown[]; at: number }>({ said: '', beside: [], at: -Infinity })
   // The follow-ups too, here or from another device (lib/submissions), and the to-dos, with the switches that ring them.
   const submissions = useSubmissions()
   const todos = useTodos()
@@ -413,16 +415,17 @@ export function useKeptReminders(listed: Item[], archived: Item[], ready: boolea
   useEffect(() => {
     if (!ready) return
     const documents = [...listed, ...archived]
-    const said = () => saidOfAll(documents) + JSON.stringify(submissions) + (todosOn && remindersOn ? JSON.stringify(todos) : '')
+    const beside = [submissions, todosOn && remindersOn ? todos : null]
     const keep = () => {
       // Only in front: what an earlier Nib left is written into its notes, and a write as Nib goes to the back is cut off.
       if (document.visibilityState !== 'visible') return
-      looked.current = { said: said(), at: Date.now() }
+      looked.current = { said: saidOfAll(documents), beside, at: Date.now() }
       void keepReminders(documents)
     }
     // The library changes with every save, and nearly none changes a reminder: the device isn't asked again for
     // those, twice each, but for one that does, and every so often besides, for a time that has come round.
-    if (said() !== looked.current.said || Date.now() - looked.current.at >= LOOK_MS) keep()
+    const last = looked.current
+    if (saidOfAll(documents) !== last.said || beside.some((one, i) => one !== last.beside[i]) || Date.now() - last.at >= LOOK_MS) keep()
     document.addEventListener('visibilitychange', keep)
     return () => document.removeEventListener('visibilitychange', keep)
   }, [listed, archived, ready, submissions, todos, todosOn, remindersOn])

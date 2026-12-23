@@ -1,16 +1,17 @@
 import { setBuddy, useBuddy } from '../lib/buddy'
-import { setFeature, setFeatures, startAs, TYPE_INKWELL, typeOf, useFeatures, WRITER_TYPES, type WriterType as Type } from '../lib/features'
+import { setFeature, setFeatures, startAs, typeOf, useFeatures, WRITER_TYPES, type WriterType as Type } from '../lib/features'
 import { FEATURES_HERE, SWITCH_GROUPS, SWITCH_NAMES, TYPE_LINES, TYPE_NAMES, type Switch } from '../lib/featureList'
 
 /**
  * What kind of writer someone is, asked in the welcome (components/Welcome)
  * and once of a writer from before it (components/WriterTypeSheet): each kind
- * turns on what it starts with (lib/features `TYPE_FEATURES`), and every
- * switch under them is still the writer's to turn on or off, there and then.
+ * turns on what it starts with (lib/features `TYPE_FEATURES`), Inkwell left as
+ * it was, and every switch under them is still the writer's to turn on or off,
+ * there and then.
  * A mix that is no kind's start is their own. Kept as it's picked: there is
  * nothing to save.
  */
-export function WriterType() {
+export function WriterType({ onAnswer }: { /** A kind picked, the one they are already too, or a switch turned on or off. */ onAnswer?: () => void } = {}) {
   const features = useFeatures()
   const inkwell = useBuddy()
   const on = (one: Switch) => (one === 'inkwell' ? inkwell : features[one])
@@ -18,7 +19,7 @@ export function WriterType() {
 
   return (
     <div className="flex flex-col gap-4">
-      <WriterTypes />
+      <WriterTypes onPick={onAnswer} />
       {SWITCH_GROUPS.map((group) => (
         <div key={group.title} role="group" aria-label={group.title}>
           <div className="mb-1.5 text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{group.title}</div>
@@ -28,7 +29,10 @@ export function WriterType() {
                 key={one}
                 role="switch"
                 aria-checked={on(one)}
-                onClick={() => set(one, !on(one))}
+                onClick={() => {
+                  onAnswer?.()
+                  set(one, !on(one))
+                }}
                 className={`nib-tap cursor-pointer rounded-full border px-3 py-1 text-[12.5px] font-medium pointer-coarse:min-h-11 pointer-coarse:px-4 ${on(one) ? 'border-ink bg-ink text-paper' : 'border-line text-muted hover:text-ink'}`}
               >
                 {SWITCH_NAMES[one]}
@@ -42,14 +46,15 @@ export function WriterType() {
 }
 
 /** The kinds alone, and which the switches are the start of now: over Settings → Features' own rows too. */
-export function WriterTypes() {
+export function WriterTypes({ onPick }: { onPick?: () => void } = {}) {
   const features = useFeatures()
-  const inkwell = useBuddy()
-  const picked = typeOf(features, inkwell, FEATURES_HERE)
+  const picked = typeOf(features, FEATURES_HERE)
 
   function pick(type: Type) {
+    onPick?.()
+    // The kind they are already: nothing to change, nor a 1.10.18 Note-taker's tabs to turn off (lib/features).
+    if (type === picked) return
     setFeatures(startAs(type, features, FEATURES_HERE))
-    setBuddy(TYPE_INKWELL[type])
   }
 
   return (

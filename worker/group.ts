@@ -599,8 +599,14 @@ export type GroupEffects = {
 export const COMMENTS_FOR =
   'SELECT c.id, c.piece, c.author, c.body, c.at FROM pieces p CROSS JOIN comments c ON c.piece = p.id WHERE p.author = ? AND c.author != ? AND c.id > ? ORDER BY c.id LIMIT ?'
 
-/** Every piece with how many comments it has, as each keeps count (COUNT_COMMENTS): no comment read. */
-export const LIST_PIECES = 'SELECT p.id, p.author, p.title, LENGTH(p.body) AS size, p.updated, p.comments FROM pieces p ORDER BY p.updated DESC, p.id'
+/**
+ * Every piece with how many comments it has, as each keeps count (COUNT_COMMENTS): no comment read. Its size is its
+ * bytes: the same as its letters for what Nib seals, and SQLite counts letters by decoding each body, every one at
+ * every look, about three times the work (the audit of 15 December). Each body is still passed through, whatever is
+ * asked of it: `updated` and `comments` are stored after it, and are reached past it. `octet_length` is no quicker here
+ * for that (measured, 25 ms either way for 160 pieces of 1.2 MB); not reading them wants the table laid out again.
+ */
+export const LIST_PIECES = 'SELECT p.id, p.author, p.title, LENGTH(CAST(p.body AS BLOB)) AS size, p.updated, p.comments FROM pieces p ORDER BY p.updated DESC, p.id'
 
 /** Every piece's count of its comments made right, through the index on `comments (piece, id)`; written only where it was wrong. */
 export const COUNT_COMMENTS =

@@ -9,6 +9,7 @@ import type { InboxAt } from '../sync/inbox'
 import { describeSync } from '../sync/status'
 import { parseCode } from '../sync/crypto'
 import { liveGroups, loadGroups, readGroups } from '../groups/store'
+import { expectLibrary } from '../lib/madeWith'
 
 /**
  * What turning sync off and deleting the server's library ask, saying what follows: asked by the button's label
@@ -22,6 +23,9 @@ async function groupsHere() {
   await loadGroups()
   return liveGroups(readGroups()).length
 }
+
+/** Why Nib Plus opened, from Sync's See Nib Plus. */
+export const SYNC_PLUS = 'Sync between your iPhone, iPad and Mac is part of Nib Plus.'
 
 export function SyncPanel({
   sync,
@@ -111,11 +115,15 @@ export function SyncPanel({
           return
         }
       }
+      // Nothing here, asked about: a new device, whose library is on its way. What it was made with is turned on as
+      // it comes (lib/madeWith); a device with writing of its own keeps its switches.
+      const fresh = confirm !== 'join'
       setConfirm(null)
       await sync.join(code).catch((error: unknown) => {
         setWrongCode(error instanceof SyncHttpError && error.status === 404)
         throw error
       })
+      if (fresh) expectLibrary()
       setEntry('')
       setJoining(false)
     }, 'Couldn’t reach the sync server. Try again when you’re online.')

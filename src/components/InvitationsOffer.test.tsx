@@ -12,7 +12,7 @@ describe('invitations to write, offered', () => {
   it('turns them on with Yes, says why it couldn’t, and Not now turns them down', async () => {
     const onYes = vi.fn().mockRejectedValueOnce(new ReminderError('denied', 'Notifications are off for Nib. Turn them on in Settings, under Notifications.')).mockResolvedValue(undefined)
     const onNo = vi.fn()
-    render(<InvitationsOffer onYes={onYes} onNo={onNo} />)
+    render(<InvitationsOffer onYes={onYes} onNo={onNo} onClose={vi.fn()} />)
     expect(screen.getByText('A nudge now and then?')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Yes, nudge me' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Notifications are off for Nib')

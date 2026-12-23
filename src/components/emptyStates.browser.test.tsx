@@ -27,7 +27,7 @@ describe('what’s drawn in the theme’s own colours', () => {
   it('the words of an empty list', () => {
     applyTheme('gruvbox-light')
     render(<TrashList items={[]} onBack={vi.fn()} onRestore={vi.fn()} onPurge={vi.fn()} onPurgeAll={vi.fn()} />)
-    const words = screen.getByText('Trash is empty.')
+    const words = screen.getByText('Trash is empty. What you delete waits here until you empty it.')
     expect(getComputedStyle(words).color).toBe(resolved('color', '--color-muted'))
   })
 

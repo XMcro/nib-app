@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { TOOLBAR_MAX, resetLook, setLook, setLookPlus, useChosenLook } from '../lib/look'
+import { putBack, readTried } from '../lib/trying'
 import { download } from '../lib/download'
 import { DEFAULT_OWN, palette } from '../lib/ownTheme'
 import { DEFAULT_START, setStart, useStart } from '../lib/startAt'
@@ -28,6 +29,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.mocked(download).mockClear()
+  act(() => putBack())
   resetLook()
   act(() => setStart(DEFAULT_START))
   localStorage.removeItem('nib-looks')
@@ -47,25 +49,44 @@ describe('Customize without Nib Plus', () => {
     expect((screen.getByRole('checkbox', { name: 'Linked from' }) as HTMLInputElement).checked).toBe(false)
   })
 
-  it('leads a Plus option to Billing, and leaves it as it was', async () => {
+  // What isn't seen on Look's page asks for Nib Plus, as it did.
+  it('leads a Plus option that isn’t a look to Billing, and leaves it as it was', async () => {
     const onOpenBilling = show(false)
-    await userEvent.click(group('Notes in').getByRole('radio', { name: 'Serif' }))
-    await userEvent.click(group('Accent').getByRole('radio', { name: 'Teal' }))
-    await userEvent.click(group('Highlight').getByRole('radio', { name: 'Green' }))
-    await userEvent.click(group('Paragraphs on pages').getByRole('radio', { name: 'Indented' }))
-    await userEvent.click(group('Page edges').getByRole('radio', { name: 'Justified' }))
     await userEvent.click(screen.getByRole('checkbox', { name: /mid-screen/ }))
     await userEvent.click(screen.getByRole('button', { name: /Toolbar buttons/ }))
     await userEvent.click(screen.getByRole('button', { name: /Saved looks/ }))
     await userEvent.click(screen.getByRole('button', { name: /Choose your page, text and accent/ }))
-    expect(onOpenBilling).toHaveBeenCalledTimes(9)
+    expect(onOpenBilling).toHaveBeenCalledTimes(4)
     expect(screen.queryByLabelText('Page colour')).toBeNull()
     expect((screen.getByRole('checkbox', { name: /mid-screen/ }) as HTMLInputElement).checked).toBe(false)
-    expect(checked('Paragraphs on pages')).toBe('Lines')
-    expect(checked('Highlight')).toBe('The theme’s own')
-    expect(checked('Notes in')).toBe('Mono')
-    expect(checked('Accent')).toBe('The theme’s own')
     expect(screen.queryByText('Selection toolbar · up to 7')).toBeNull()
+    expect(readTried().trials).toEqual([])
+  })
+
+  // The fonts, paragraphs, edges, accent and highlight (the owner's word, 16 December 2026).
+  it('tries a Plus look on rather than asking for Nib Plus: drawn and shown chosen, kept nowhere, each with its name and why', async () => {
+    const onOpenBilling = show(false)
+    await userEvent.click(group('Notes in').getByRole('radio', { name: 'Serif' }))
+    await userEvent.click(group('Pages in').getByRole('radio', { name: 'Mono' }))
+    await userEvent.click(group('Accent').getByRole('radio', { name: 'Teal' }))
+    await userEvent.click(group('Highlight').getByRole('radio', { name: 'Green' }))
+    await userEvent.click(group('Paragraphs on pages').getByRole('radio', { name: 'Indented' }))
+    await userEvent.click(group('Page edges').getByRole('radio', { name: 'Justified' }))
+    expect(onOpenBilling).not.toHaveBeenCalled()
+    expect([checked('Notes in'), checked('Pages in'), checked('Accent'), checked('Highlight'), checked('Paragraphs on pages'), checked('Page edges')]).toEqual(['Serif', 'Mono', 'Teal', 'Green', 'Indented', 'Justified'])
+    expect(chosenLook()).toMatchObject({ notesFont: 'mono', pagesFont: 'sans', accent: 'theme', highlight: 'theme', paragraphs: 'lines', align: 'ragged' })
+    expect(readTried().trials.map(({ name, reason }) => [name, reason])).toEqual([
+      ['Justified edges', 'Justified page edges are part of Nib Plus.'],
+      ['Indented paragraphs', 'Spaced or indented paragraphs on pages are part of Nib Plus.'],
+      ['Green highlight', 'Highlight colours are part of Nib Plus.'],
+      ['Teal accent', 'Accent colours are part of Nib Plus.'],
+      ['Pages in Mono', 'Serif and mono fonts for your notes and pages are part of Nib Plus.'],
+      ['Notes in Serif', 'Serif and mono fonts for your notes and pages are part of Nib Plus.'],
+    ])
+    // What they have anyway is nothing to try.
+    await userEvent.click(group('Accent').getByRole('radio', { name: 'The theme’s own' }))
+    await userEvent.click(group('Notes in').getByRole('radio', { name: 'Mono' }))
+    expect(readTried().trials).toHaveLength(4)
   })
 
   // What shows selected is what is drawn: a lapsed subscriber's serif isn't.

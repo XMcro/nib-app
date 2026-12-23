@@ -15,7 +15,7 @@ vi.mock('./platform', async (importOriginal) => ({ ...(await importOriginal<type
 const { useReminders } = await import('./reminders')
 const { asReminder, describeReminder, followedUp, followUpsOf, forget, keepReminders, nextAt, remind, ReminderError, reminderOf, reminderPlan, refreshReminders, repeatWord, setReminder, silentHere, snoozedFor, suggestedTimes, todoReminded, todoRingsOf, toLocalInput, unkept, useKeptReminders } = await import('./reminders')
 const { setFeatures, DEFAULT_FEATURES } = await import('./features')
-const { addTodo, changeTodo } = await import('./todoStore')
+const { addTodo, changeTodo, readTodos, replaceTodos } = await import('./todoStore')
 const { db } = await import('../db/db')
 const items = await import('../db/items')
 
@@ -403,6 +403,28 @@ describe('keeping in step while Nib is open', () => {
     document.dispatchEvent(new Event('visibilitychange'))
     await looked()
     state.mockRestore()
+  })
+
+  // The audit of 15 December (F5): every save read every to-do and every submission through again, to see nothing in
+  // them had changed. Their stores give a new one only when one has.
+  it('at a save, doesn’t read the to-dos through again, and still looks when one changes', async () => {
+    setFeatures({ ...DEFAULT_FEATURES, todos: true, reminders: true })
+    addTodo('Order wine')
+    const listed = library()
+    const { rerender } = renderHook(({ list }) => useKeptReminders(list, [], true), { initialProps: { list: listed } })
+    await looked()
+    await keepReminders(listed)
+    native.list.mockClear()
+    const read = vi.spyOn(JSON, 'stringify')
+    rerender({ list: [...listed] })
+    expect(read.mock.calls.filter(([value]) => value === readTodos())).toEqual([])
+    read.mockRestore()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(native.list).not.toHaveBeenCalled()
+    act(() => void addTodo('Email the bookshop'))
+    await looked()
+    replaceTodos({})
+    setFeatures(DEFAULT_FEATURES)
   })
 
   it('keeps the archive’s reminders too', async () => {

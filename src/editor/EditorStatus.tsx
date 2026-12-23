@@ -12,7 +12,7 @@ import { pageCount } from '../lib/fountain'
 import { countCharacters, countWords, describeCount } from '../lib/stats'
 import { screenplayKey } from './Screenplay'
 import { relativeTime } from '../lib/time'
-import { reasonAt, styleChecking, styleUnderlined, suggestions } from './styleCheck/plugin'
+import { reasonAt, styleChecking, styleTaste, styleUnderlined, suggestions } from './styleCheck/plugin'
 
 /**
  * A document's goal and sprints, which are Nib Plus. Passed only in the app,
@@ -91,8 +91,9 @@ export function EditorStatus({
       // text that's read-only, which can't have it. Not while the count is hidden.
       chosen: look.wordCount && !editor.state.selection.empty && (editor.isFocused || !editor.isEditable) ? wordsChosen(editor.state) : null,
       styleOn: styleChecking(editor.state),
-      // Without Nib Plus the check only counts: the count is all it shows.
+      // Without Nib Plus the check counts, and underlines only the first few (`taste`).
       count: styleChecking(editor.state) && !styleUnderlined(editor.state) ? suggestions(editor.state) : null,
+      taste: styleTaste(editor.state),
       // A touch screen can't hover an underline, so its reason shows here
       // while the caret is in it.
       reason: touchApp ? reasonAt(editor.state, editor.state.selection.from) : null,
@@ -192,12 +193,12 @@ export function EditorStatus({
               </>
             )}
           </dl>
-          {typeof watched?.count === 'number' && watched.count > 0 && goals && (
+          {typeof watched?.count === 'number' && watched.count > watched.taste && goals && (
             <button
               onClick={() => goals.onPlus('With Nib Plus, the style check underlines each suggestion in your text.')}
               className="nib-tap flex w-full cursor-pointer justify-between gap-6 py-[2px] text-left"
             >
-              <span>See them underlined</span>
+              <span>{watched.taste ? 'See the rest underlined' : 'See them underlined'}</span>
               <span className="text-muted">Plus ›</span>
             </button>
           )}

@@ -10,8 +10,8 @@ export const COPY_KEPT = 'A locked note was edited on two devices. The other edi
 export const NOTE_IN_TRASH = 'That note is in the trash.'
 export const NOTE_DELETED = 'That note was deleted.'
 
-/** A notice's one thing to do, beside Dismiss. */
-export type NoticeAction = { label: string; run: () => void }
+/** A notice's one thing to do, beside Dismiss. `primary`: a button of its own, with Dismiss beside it as the other choice (lib/onlyHere). */
+export type NoticeAction = { label: string; run: () => void; primary?: boolean }
 
 /**
  * What's being said to the writer, as words. The editor's notice can have
@@ -26,6 +26,8 @@ export type Notice = {
   docKey?: string
   /** Coins earned (lib/useWritingCoins): good news, with a coin for its sign rather than a warning's. */
   coins?: boolean
+  /** Only said, not a warning: no sign (where notes are kept, lib/onlyHere). */
+  plain?: boolean
 }
 
 /** The one notice up, if any. Most of Nib has only words to say, so `setNotice` takes those as they are. It's steady, as a state setter is: effects depend on it (lib/plus). */

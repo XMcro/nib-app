@@ -246,7 +246,9 @@ async function stopNow(now: number): Promise<void> {
       await revokeShare(share).catch((error: unknown) => (console.warn('Nib: could not stop sharing a draft', error), still.includes(one) || still.push(one)))
     }
   }
-  writeJson(LEFT_KEY, still)
+  // With those kept since it was read: one deleted for good while these were being stopped (`stopSharing`) was written
+  // over here, and its share stayed up till it expired (the audit of 15 December).
+  writeJson(LEFT_KEY, [...still, ...left().filter((one) => !waiting.some((was) => was.id === one.id && was.at === one.at))])
 }
 
 onVaultChange(() => void stopLeft())

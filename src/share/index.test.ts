@@ -374,6 +374,38 @@ describe('a locked note deleted for good with its shares still sealed', () => {
     expect(calls).toHaveLength(1)
   })
 
+  // The audit of 15 December (C2): the list was read, the shares stopped over the network, and the list written back as
+  // read: one kept meanwhile was written over, and its share stayed up till it expired.
+  it('keeps one deleted while the others are being stopped, and stops it at the next look', async () => {
+    const [first, second] = [ref(), ref()]
+    const body = { type: 'doc', content: [{ type: 'paragraph' }] }
+    await vault.openVault('harbour lights', [])
+    const sealedOf = async (id: string, share: typeof first) => {
+      const sealed = await vault.seal(id, body)
+      return { id, kind: 'note' as const, body, version: 1, createdAt: 1, updatedAt: 1, deletedAt: 2, vault: sealed, sealedLinks: await vault.sealLinks(id, { shares: [share] }, sealed.salt) }
+    }
+    const [diary, letters] = [await sealedOf('diary', first), await sealedOf('letters', second)]
+    vault.closeVault()
+    const calls = stopped()
+    let answer = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (calls.push(`${init?.method} ${String(url).replace(/^.*(?=\/v1\/)/, '')}`), new Promise<Response>((resolve) => (answer = () => resolve(new Response('{}')))))))
+    stopSharing([diary])
+    await vault.openVault('harbour lights', [{ id: 'diary', vault: diary.vault }])
+    await vi.waitFor(() => expect(calls).toEqual([`DELETE /v1/shares/${first.slug}`]))
+    // The first is on its way to the server. The vault shut again, the second is deleted for good, its shares only sealed.
+    vault.closeVault()
+    stopSharing([letters])
+    answer()
+    await stopLeft()
+    expect(JSON.parse(stored.get('nib-shares-left') ?? '[]').map((one: { id: string }) => one.id)).toEqual(['letters'])
+    await vault.openVault('harbour lights', [{ id: 'letters', vault: letters.vault }])
+    await vi.waitFor(() => expect(calls).toHaveLength(2))
+    answer()
+    await stopLeft()
+    expect(calls[1]).toBe(`DELETE /v1/shares/${second.slug}`)
+    expect(JSON.parse(stored.get('nib-shares-left') ?? '[]')).toEqual([])
+  })
+
   it('stops the ones in the clear at once, as ever, and keeps nothing for them', async () => {
     const share = ref()
     const calls = stopped()

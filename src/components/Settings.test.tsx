@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from 'react'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { resetLook, setLook } from '../lib/look'
+import { putBack, readTried } from '../lib/trying'
 import type { Notice } from '../lib/notices'
 import type { Sync } from '../sync'
 import { Settings } from './Settings'
@@ -48,6 +49,7 @@ const openPlace = async (name: string) => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  act(() => putBack())
   resetLook()
 })
 
@@ -81,12 +83,59 @@ describe('Settings', () => {
     expect(onThemeChange).toHaveBeenCalledWith('midnight-blue')
   })
 
-  it('leads a Plus theme to Billing without Plus, and chooses it with', async () => {
+  // Tried on rather than asked for (the owner's word, 16 December 2026): one line says so, with the way back and the way to keep it.
+  it('tries a Plus theme on without Plus: shown chosen, never chosen, and said in a line at the foot of Look', async () => {
+    const { onThemeChange } = setup()
+    await openPlace('Look')
+    expect(screen.queryByRole('group', { name: 'A Nib Plus look, tried on' })).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: /Alien Pink/ }))
+    expect(onThemeChange).not.toHaveBeenCalled()
+    expect(screen.getByText('Appearance')).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Alien Pink/ }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('button', { name: 'System' }).getAttribute('aria-pressed')).toBe('false')
+    const line = within(screen.getByRole('group', { name: 'A Nib Plus look, tried on' }))
+    expect(line.getByRole('status').textContent).toBe('Trying Alien Pink')
+    expect(localStorage.getItem('nib-theme')).toBeNull()
+
+    await userEvent.click(line.getByRole('button', { name: 'Put back' }))
+    expect(screen.queryByRole('group', { name: 'A Nib Plus look, tried on' })).toBeNull()
+    expect(screen.getByRole('radio', { name: /Alien Pink/ }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('button', { name: 'System' }).getAttribute('aria-pressed')).toBe('true')
+    // Asked nothing.
+    expect(screen.queryByRole('heading', { name: 'Nib Plus' })).toBeNull()
+  })
+
+  it('names on Look’s tile the theme that is on, tried or chosen, as its picture shows it and as the style beside it is (the review of 16 December)', async () => {
+    setup()
+    await openPlace('Look')
+    await userEvent.click(screen.getByRole('radio', { name: /Alien Pink/ }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('button', { name: /^Look,/ }).textContent).toContain('Alien Pink, Plain')
+    act(() => putBack())
+    expect(screen.getByRole('button', { name: /^Look,/ }).textContent).toContain('System, Plain')
+  })
+
+  it('opens Nib Plus only at Keep, saying why of the last tried, the look still on', async () => {
+    setup()
+    await openPlace('Look')
+    await userEvent.click(screen.getByRole('radio', { name: /Alien Pink/ }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Wallpaper' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Fern, Nib Plus' }))
+    const line = within(screen.getByRole('group', { name: 'A Nib Plus look, tried on' }))
+    expect(line.getByRole('status').textContent).toBe('Trying 2 looks')
+    expect(screen.queryByRole('heading', { name: 'Nib Plus' })).toBeNull()
+    await userEvent.click(line.getByRole('button', { name: 'Keep' }))
+    expect(screen.getByRole('heading', { name: 'Nib Plus' })).toBeTruthy()
+    expect(screen.getByText('Fern is one of the Nib Plus wallpapers.')).toBeTruthy()
+    expect(readTried().trials).toHaveLength(2)
+  })
+
+  it('chooses a free theme over one tried on', async () => {
     const { onThemeChange } = setup()
     await openPlace('Look')
     await userEvent.click(screen.getByRole('radio', { name: /Alien Pink/ }))
-    expect(onThemeChange).not.toHaveBeenCalled()
-    expect(screen.queryByText('Appearance')).toBeNull()
+    await userEvent.click(screen.getByRole('radio', { name: /Cream Soda/ }))
+    expect(onThemeChange).toHaveBeenCalledWith('cream-soda')
   })
 
   it('leads one’s own theme to Billing without Plus, and chooses it with', async () => {
@@ -127,6 +176,39 @@ describe('Settings', () => {
 
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
     expect(screen.getByRole('button', { name: /^Look,/ })).toBeTruthy()
+  })
+
+  // Sent to Nib Plus by something of Plus's: it says what that was (copy draft §40). Opened from its own tile, it says nothing more.
+  it('says on Nib Plus why a row marked Plus sent you there, and not when its tile is opened', async () => {
+    setup()
+    await openPlace('Look')
+    await userEvent.click(screen.getByRole('tab', { name: 'Colour' }))
+    await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Accent' })).getByRole('radio', { name: 'Blue' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(screen.getByRole('heading', { name: 'Nib Plus' })).toBeTruthy()
+    expect(screen.getByText('Accent colours are part of Nib Plus.')).toBeTruthy()
+
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Nib Plus,/ }))
+    expect(screen.getByRole('heading', { name: 'Nib Plus' })).toBeTruthy()
+    expect(screen.queryByText('Accent colours are part of Nib Plus.')).toBeNull()
+  })
+
+  // In a browser Nib has no Plus to sell, so what asks for it opens Nib Plus here (App askPlus): saying why, as the sheet would.
+  it('says why it was opened at Nib Plus from elsewhere', () => {
+    setup({ openTo: { view: 'billing', at: 1, reason: 'Sprints are part of Nib Plus, with a calendar of your writing days.' } })
+    expect(screen.getByRole('heading', { name: 'Nib Plus' })).toBeTruthy()
+    expect(screen.getByText('Sprints are part of Nib Plus, with a calendar of your writing days.')).toBeTruthy()
+  })
+
+  // A browser's library is this browser's alone, but Nib Plus isn't sold there: Settings says nothing of it (copy draft §40).
+  it('says nothing of where notes are kept in a browser', async () => {
+    setup()
+    await openPanel()
+    expect(screen.getByRole('button', { name: /^Sync & backup,/ }).textContent).toContain('Sync off')
+    await userEvent.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
+    expect(screen.queryByText(/Your notes are only on this/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Back up with Nib Plus' })).toBeNull()
   })
 
   // "Nib Plus is sold in the Nib app…", and no way there (the audit of 2026-12-12).
@@ -299,7 +381,37 @@ describe('Settings', () => {
     expect(await screen.findByText('react 19.2.8 (MIT)')).toBeTruthy()
     expect(fetch).toHaveBeenCalledWith('/licences.txt')
     await userEvent.click(screen.getByRole('button', { name: 'Help & about' }))
-    expect(screen.getByRole('switch', { name: 'Inkwell' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Acknowledgements' })).toBeTruthy()
+  })
+
+  // Inkwell's switch is Features', with every other one. Help & about had it too, the same switch twice (the owner's
+  // word on build 77, 16 December): there it's gone, and the tile says Nib's version where it said Inkwell on or off.
+  it('keeps Inkwell’s switch in Features alone: Help & about has none, and its tile says Nib’s version', async () => {
+    setup()
+    await openPanel()
+    expect(screen.getByRole('button', { name: `Help & about, Nib ${__APP_VERSION__}` })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: /^Help & about,/ }))
+    expect(screen.getByRole('button', { name: 'Acknowledgements' })).toBeTruthy()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Settings' }).textContent).not.toMatch(/Inkwell/)
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    const toggle = screen.getByRole('switch', { name: 'Inkwell' })
+    const was = toggle.getAttribute('aria-checked')
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe(was === 'true' ? 'false' : 'true')
+    expect(localStorage.getItem('nib-buddy')).toBe(was === 'true' ? 'off' : 'on')
+    await userEvent.click(toggle)
+    localStorage.removeItem('nib-buddy')
+  })
+
+  it('says whose copyright Nib is, under its version', async () => {
+    setup()
+    await openPlace('Help & about')
+    const version = screen.getByText('Version').parentElement!
+    const copyright = screen.getByText('Copyright').parentElement!
+    expect(copyright.textContent).toBe('Copyright© 2027 Andrew Neitsch')
+    expect(version.nextElementSibling).toBe(copyright)
   })
 
   it('shares Nib with a friend from Help & about, where the app can', async () => {
@@ -338,7 +450,7 @@ describe('Settings', () => {
     expect(await screen.findByText('This copy of Nib was built without its notices.')).toBeTruthy()
   })
 
-  it('shows the page as it will read, on Look’s tile and at the head of Look and Writing, as the look changes', async () => {
+  it('shows the page as it will read, on Look’s tile and at the head of Look, as the look changes', async () => {
     setup()
     await openPanel()
     const tilePage = () => within(screen.getByRole('button', { name: /^Look,/ })).getByText('Chapter one').closest<HTMLElement>('[aria-hidden]')!
@@ -347,12 +459,132 @@ describe('Settings', () => {
     expect(tilePage().style.fontSize).toBe('16px')
     expect(tilePage().style.fontFamily).toBe('var(--nib-serif)')
 
-    await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Look,/ }))
     const page = screen.getByText('Chapter one').closest<HTMLElement>('[aria-hidden]')!
     expect(page.style.fontSize).toBe('17.5px')
     act(() => setLook({ spacing: 'airy', width: 'narrow' }))
     expect(page.style.lineHeight).toBe('1.9')
     expect(page.firstElementChild!.getAttribute('style')).toContain('max-width: 78%')
+  })
+
+  // Look as one screen (the owner's pick of 16 December): the page, and under it a part of the look at a time.
+  describe('Look’s tray', () => {
+    const PARTS = { Theme: 'Themes', Style: 'Styles', Wallpaper: 'Wallpapers', Colour: 'Accent', Text: 'Line spacing' }
+
+    it('shows one part at a time under the page, Theme first, and the page whichever it is', async () => {
+      setup()
+      await openPlace('Look')
+      const tabs = within(screen.getByRole('tablist', { name: 'Look' })).getAllByRole('tab')
+      expect(tabs.map((tab) => tab.textContent)).toEqual(Object.keys(PARTS))
+      for (const [name, group] of Object.entries(PARTS)) {
+        if (name !== 'Theme') await userEvent.click(screen.getByRole('tab', { name }))
+        expect(screen.getByRole('tab', { name, selected: true })).toBeTruthy()
+        // Only its own choices can be reached: the others are there, hidden.
+        expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
+        expect(screen.getByRole('tabpanel', { name })).toBeTruthy()
+        for (const other of Object.values(PARTS)) expect(screen.queryByRole('radiogroup', { name: other }) !== null).toBe(other === group)
+        expect(screen.getByText('Chapter one')).toBeTruthy()
+        // What goes for the whole look is under every part.
+        expect(screen.getByRole('button', { name: /^Saved looks/ })).toBeTruthy()
+        expect(screen.getByRole('button', { name: 'Reset to default' })).toBeTruthy()
+      }
+    })
+
+    // A style is the shape of cards and a wallpaper is behind them: the page shows little of either (step 3, 16 December 2026).
+    it('shows a style and a wallpaper on a small library, the wallpaper behind its notes, and the rest on the page: only to look at', async () => {
+      setup({ subscription: { active: true }, plus: true })
+      await openPlace('Look')
+      const stage = () => document.querySelector<HTMLElement>('[data-stage]')!
+      expect(stage().dataset.stage).toBe('page')
+      for (const [name, on] of [['Style', 'library'], ['Wallpaper', 'library'], ['Colour', 'page'], ['Text', 'page'], ['Theme', 'page']]) {
+        await userEvent.click(screen.getByRole('tab', { name }))
+        expect(stage().dataset.stage).toBe(on)
+      }
+      const library = stage().querySelector<HTMLElement>('.nib-library-preview')!
+      expect(library.getAttribute('aria-hidden')).toBe('true')
+      expect(library.hasAttribute('inert')).toBe(true)
+      // The library's own card, so a style draws it; none of them a stop for the keyboard.
+      const cards = [...library.querySelectorAll<HTMLElement>('.nib-card > button:first-child')]
+      expect(cards).toHaveLength(3)
+      for (const card of cards) expect(card.tabIndex).toBe(-1)
+      expect(library.querySelector('.nib-wallpaper')).toBeNull()
+      await userEvent.click(screen.getByRole('tab', { name: 'Wallpaper' }))
+      await userEvent.click(screen.getByRole('radio', { name: 'Fern' }))
+      expect(library.querySelector('.nib-wallpaper')).not.toBeNull()
+      await userEvent.click(screen.getByRole('radio', { name: 'None' }))
+      expect(library.querySelector('.nib-wallpaper')).toBeNull()
+    })
+
+    it('answers each choice with a new ring on the page, and has none as Look opens or as its parts are turned to', async () => {
+      setup()
+      await openPlace('Look')
+      const ring = () => document.querySelector('[data-stage] .nib-look-set')
+      expect(ring()).toBeNull()
+      await userEvent.click(screen.getByRole('tab', { name: 'Text' }))
+      expect(ring()).toBeNull()
+      await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Line spacing' })).getByRole('radio', { name: 'Airy' }))
+      const first = ring()
+      expect(first).not.toBeNull()
+      await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Line spacing' })).getByRole('radio', { name: 'Tight' }))
+      expect(ring()).not.toBeNull()
+      expect(ring()).not.toBe(first)
+      // The same again changes nothing, and answers with nothing new.
+      const second = ring()
+      await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Line spacing' })).getByRole('radio', { name: 'Tight' }))
+      expect(ring()).toBe(second)
+      // One tried on of Nib Plus's answers as one chosen does.
+      await userEvent.click(screen.getByRole('tab', { name: 'Theme' }))
+      await userEvent.click(screen.getByRole('radio', { name: /Alien Pink/ }))
+      expect(ring()).not.toBe(second)
+    })
+
+    it('moves between its parts with the arrow keys, round the ends', async () => {
+      setup()
+      await openPlace('Look')
+      screen.getByRole('tab', { name: 'Theme' }).focus()
+      await userEvent.keyboard('{ArrowLeft}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Text', selected: true }))
+      await userEvent.keyboard('{ArrowRight}{ArrowRight}')
+      expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Style', selected: true }))
+      // One stop for the keyboard: the part that's open.
+      expect(screen.getAllByRole('tab').filter((tab) => tab.tabIndex === 0)).toEqual([screen.getByRole('tab', { name: 'Style' })])
+    })
+
+    it('has the letters, which were Writing’s, and Writing has neither them nor the page', async () => {
+      setup()
+      await openPlace('Look')
+      await userEvent.click(screen.getByRole('tab', { name: 'Text' }))
+      for (const name of ['Size', 'Width', 'Line spacing', 'Notes in', 'Pages in', 'Paragraphs on pages', 'Page edges']) expect(screen.getByRole('radiogroup', { name })).toBeTruthy()
+      await userEvent.click(within(screen.getByRole('radiogroup', { name: 'Line spacing' })).getByRole('radio', { name: 'Airy' }))
+      expect(screen.getByText('Chapter one').closest<HTMLElement>('[aria-hidden]')!.style.lineHeight).toBe('1.9')
+
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+      await userEvent.click(screen.getByRole('button', { name: /^Writing, Full motion/ }))
+      expect(screen.getByRole('radiogroup', { name: 'Motion' })).toBeTruthy()
+      expect(screen.queryByRole('radiogroup', { name: 'Line spacing' })).toBeNull()
+      expect(screen.queryByText('Chapter one')).toBeNull()
+    })
+
+    it('is opened at the part a search names, and points to the one row', async () => {
+      setup()
+      await openPanel()
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'line spacing')
+      const result = within(screen.getByRole('group', { name: 'Found in Settings' })).getByRole('button', { name: /^Line spacing/ })
+      expect(result.textContent).toContain('Look, text')
+      await userEvent.click(result)
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Text', selected: true })).toBeTruthy())
+      // The first of its own three, not of the seven rows' first.
+      await waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole('radiogroup', { name: 'Line spacing' })).getByRole('radio', { name: 'Tight' })))
+    })
+
+    it('is opened at Wallpaper by a search for it', async () => {
+      setup()
+      await openPanel()
+      await userEvent.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'wallpaper')
+      await userEvent.click(within(screen.getByRole('group', { name: 'Found in Settings' })).getByRole('button', { name: /^Wallpaper/ }))
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Wallpaper', selected: true })).toBeTruthy())
+      expect(screen.getByRole('radiogroup', { name: 'Wallpapers' })).toBeTruthy()
+    })
   })
 
   it('finds a setting by name, opens its place, and points to it', async () => {
@@ -500,6 +732,47 @@ describe('Settings', () => {
     expect(localStorage.getItem('nib-spelling')).toBeNull()
   })
 
+  // The owner's word on build 76 (16 December): a new feature's switch is in Settings → Features, with the others.
+  // The ribbon's was in Writing and the letters' in Help & about, where nobody looked for them.
+  it('has the letters’ switch in Features, under From Nib, on till it’s turned off, and Help & about has none', async () => {
+    localStorage.removeItem('nib-letters')
+    setup()
+    await openPlace('Features')
+    const group = screen.getByRole('heading', { name: 'From Nib' }).closest('section')!
+    expect(within(group).getAllByRole('switch').map((one) => one.getAttribute('aria-label') ?? one.textContent)).toHaveLength(2)
+    const toggle = within(group).getByRole('switch', { name: 'A letter when Nib updates', description: 'What’s new, waiting in your mailbox.' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(localStorage.getItem('nib-letters')).toBe('off')
+    await userEvent.click(toggle)
+    expect(localStorage.getItem('nib-letters')).toBe('on')
+    // What the switches are kept on is said once, under the last group, which is this one.
+    expect(group.textContent).toContain('These switches are for this device.')
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Help & about,/ }))
+    expect(screen.getByRole('button', { name: 'Acknowledgements' })).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'A letter when Nib updates' })).toBeNull()
+  })
+
+  it('turns the ribbon on for every new note in Features, under From Nib, off till then, and off again, on this device; Writing has no switch for it', async () => {
+    localStorage.removeItem('nib-ribbon')
+    setup()
+    await openPlace('Writing')
+    expect(screen.queryByRole('switch', { name: 'A ribbon on new notes' })).toBeNull()
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    expect(within(screen.getByRole('heading', { name: 'From Nib' }).closest('section')!).getByRole('switch', { name: 'A ribbon on new notes' })).toBeTruthy()
+    const toggle = screen.getByRole('switch', { name: 'A ribbon on new notes', description: 'A ribbon at the top of each new note: tap it for an idea to begin with.' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+    expect(localStorage.getItem('nib-ribbon')).toBe('on')
+    await userEvent.click(toggle)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(localStorage.getItem('nib-ribbon')).toBeNull()
+  })
+
   // A browser never shows + Screenplay, on or off: the line sent the writer looking for it (the audit of 2026-12-12, N12).
   // VoiceOver heard "Lock Nib, switch, dimmed" without the line saying why (the audit of 2026-12-12).
   it('ties each switch’s line to it, to be read with it', async () => {
@@ -529,8 +802,9 @@ describe('Settings', () => {
     await userEvent.click(switches[2])
     expect(switches.map((toggle) => toggle.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true'])
     expect(JSON.parse(localStorage.getItem('nib-features')!)).toMatchObject({ manuscripts: true, screenplays: false, todos: true, stamps: false })
-    // Stamps are the app's, as voice notes and writing groups are: a browser has no switch for them.
-    expect(screen.getAllByRole('switch').map((toggle) => toggle.getAttribute('aria-label') ?? toggle.textContent)).toHaveLength(6)
+    // Stamps are the app's, as voice notes and writing groups are: a browser has no switch for them. The six, and From
+    // Nib's two (the ribbon, the letters), which no kind of writer counts: the tile's "4 on" is of the six.
+    expect(screen.getAllByRole('switch').map((toggle) => toggle.getAttribute('aria-label') ?? toggle.textContent)).toHaveLength(8)
     for (const name of ['Stamps', 'Voice notes', 'Writing groups']) expect(screen.queryByRole('switch', { name: new RegExp(`^${name}`) })).toBeNull()
 
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: 'Settings' }))

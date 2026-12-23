@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 vi.mock('../lib/platform', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/platform')>()), nativeApp: true }))
@@ -30,6 +30,13 @@ describe('How do you write?', () => {
     expect(screen.getAllByRole('group').map((one) => one.getAttribute('aria-label'))).toEqual(['What you write', 'While you write', 'Keeping going', 'Sharing'])
   })
 
+  // The owner's word, 14 December: All-rounder no longer turns Inkwell on, and says so.
+  // And Stamps, which no kind turns on (lib/features): the owner's word, 14 December, after the round.
+  it('says All-rounder is every feature, and Inkwell and Stamps their own choice', () => {
+    render(<WriterType />)
+    expect(kind('All-rounder').textContent).toBe('All-rounderEvery feature on. Inkwell and Stamps are their own choice.')
+  })
+
   it('for a writer from before, shows what they have, as Custom, the fifth, and stamps off', () => {
     render(<WriterType />)
     expect(screen.getAllByRole('radio').filter((one) => one.getAttribute('aria-checked') === 'true').map((one) => one.textContent)).toEqual(['CustomYour own mix of what’s below.'])
@@ -39,18 +46,24 @@ describe('How do you write?', () => {
     expect(chip('To-dos').getAttribute('aria-checked')).toBe('false')
   })
 
-  it('turns on what a kind of writer starts with, and keeps it, Inkwell with it', () => {
+  // Only Inkwell's own question turns it on or off (the owner's word, 14 December): a kind leaves it as it was.
+  it('turns on what a kind of writer starts with, and keeps it, leaving Inkwell as it was', () => {
     render(<WriterType />)
     fireEvent.click(kind('Note-taker'))
     expect(kind('Note-taker').getAttribute('aria-checked')).toBe('true')
-    expect(on()).toEqual(['To-dos', 'Voice notes', 'Templates', 'Tabs and side by side', 'Reminders and expiry dates', 'Share a draft'])
+    expect(on()).toEqual(['To-dos', 'Voice notes', 'Templates', 'Reminders and expiry dates', 'Share a draft'])
     expect(stored()).toEqual(TYPE_FEATURES.notes)
-    expect(buddyOn()).toBe(false)
-    expect(buddyAsked()).toBe(true)
+    expect(buddyAsked()).toBe(false)
 
+    fireEvent.click(kind('Author'))
+    expect(buddyAsked()).toBe(false)
+    act(() => setBuddy(true))
+    fireEvent.click(kind('Note-taker'))
+    expect(buddyOn()).toBe(true)
     fireEvent.click(kind('Author'))
     expect(on()).toEqual(['Books', 'Templates', 'Inkwell', 'Read aloud', 'Style check', 'Notes to self', 'Focus sounds', 'Sprints and goals', 'Tabs and side by side', 'Daily goal', 'Share a draft', 'Writing groups', 'Submissions'])
     expect(buddyOn()).toBe(true)
+    expect(kind('Author').getAttribute('aria-checked')).toBe('true')
     expect(screen.getByText('Author: what’s on is below. Change anything you like.')).toBeTruthy()
   })
 
@@ -67,11 +80,12 @@ describe('How do you write?', () => {
     expect(kind('Screenwriter').getAttribute('aria-checked')).toBe('true')
     // Back to a kind's start, there's no Custom to show.
     expect(screen.getAllByRole('radio')).toHaveLength(4)
-    // Inkwell is one of them, kept where it always was (lib/buddy).
+    // Inkwell's switch is there, kept where it always was (lib/buddy), and no kind's say.
+    fireEvent.click(chip('Inkwell'))
+    expect(buddyOn()).toBe(true)
+    expect(kind('Screenwriter').getAttribute('aria-checked')).toBe('true')
     fireEvent.click(chip('Inkwell'))
     expect(buddyOn()).toBe(false)
-    expect(kind('Screenwriter').getAttribute('aria-checked')).toBe('false')
-    act(() => setBuddy(true))
     expect(kind('Screenwriter').getAttribute('aria-checked')).toBe('true')
   })
 
@@ -130,18 +144,24 @@ describe('How do you write?', () => {
 })
 
 describe('How do you write?, asked once of a writer from before', () => {
-  it('says the switches are theirs, and closes with Done', () => {
+  it('says the switches are theirs, and is answered with Done', () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const onDone = vi.fn()
     const onClose = vi.fn()
-    render(<WriterTypeSheet collector={false} onClose={onClose} />)
+    render(<WriterTypeSheet collector={false} onDone={onDone} onClose={onClose} />)
     const sheet = within(screen.getByRole('dialog', { name: 'How do you write?' }))
     expect(sheet.getByText(/^Nib now has only what you pick\./)).toBeTruthy()
     expect(sheet.queryByText(/Stamps are off to begin with/)).toBeNull()
+    // Past its first second, in which a tap on it reaches nothing (components/Sheet).
+    vi.advanceTimersByTime(1000)
     fireEvent.click(sheet.getByRole('button', { name: 'Done' }))
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(onDone).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('tells a collector of stamps where theirs went', () => {
-    render(<WriterTypeSheet collector onClose={vi.fn()} />)
+    render(<WriterTypeSheet collector onDone={vi.fn()} onClose={vi.fn()} />)
     expect(screen.getByText(/Stamps are off to begin with, and yours are kept: turn Stamps on under Keeping going to have them back\.$/)).toBeTruthy()
   })
 })

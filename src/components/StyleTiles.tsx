@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { FREE_WALLPAPERS, setLook, STYLE_NAMES, STYLES, useLook, WALLPAPER_NAMES, WALLPAPERS, type Style } from '../lib/look'
+import { FREE_WALLPAPERS, setLook, STYLE_NAMES, STYLES, tryLook, useLook, WALLPAPER_NAMES, WALLPAPERS, type Style } from '../lib/look'
 import { styleCoinsOf, STYLE_PRICE } from '../lib/market'
 import type { StampMarket } from '../lib/marketActions'
 import { Wallpaper } from './Wallpaper'
@@ -64,6 +64,13 @@ const HINTS: Record<Style, { card: CSSProperties; name?: CSSProperties }> = {
   pixel: { card: { boxShadow: PIXEL }, name: { fontFamily: "'Silkscreen', monospace", fontSize: 11.5 } },
 }
 
+/**
+ * A grid as a row to swipe along on a phone, out to the screen's edges, each tile stopping at the left one.
+ * Settings → Look's tray (themes, styles, wallpapers): the page above it stays in view.
+ */
+export const SWIPE =
+  'phone:-mx-5 phone:grid-flow-col phone:grid-cols-none phone:snap-x phone:scroll-px-5 phone:overflow-x-auto phone:overscroll-x-contain phone:px-5 phone:pb-1 phone:[scrollbar-width:none] phone:*:snap-start'
+
 const Lock = () => (
   <svg role="img" aria-label="Nib Plus" width="9" height="11" viewBox="0 0 9 11" fill="none" className="shrink-0 text-muted">
     <path d="M2 4.6V3a2.5 2.5 0 0 1 5 0v1.6" stroke="currentColor" strokeWidth="1" />
@@ -76,8 +83,13 @@ const Lock = () => (
  * theme is their colour. Plain is free; the rest are Nib Plus, or kept for good
  * one at a time with the coins that buy Plus's days (lib/market STYLE_PRICE),
  * in the app, where there are coins. What shows chosen is what is drawn.
+ * One of Plus's tapped without it is tried on (lib/trying): drawn till Nib
+ * closes, with the coins' offer under the tiles where there are coins.
  */
-export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: boolean; market?: StampMarket; /** Stamps are on (lib/features): off, a style kept is still kept, and none is offered for coins. */ buying?: boolean; onPlus: () => void }) {
+/** Why Nib Plus opened, for one of its styles. */
+const stylePlus = (style: Style) => `${STYLE_NAMES[style]} is one of the Nib Plus styles.`
+
+export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: boolean; market?: StampMarket; /** Stamps are on (lib/features): off, a style kept is still kept, and none is offered for coins. */ buying?: boolean; /** Nib Plus, saying why (copy draft §40). */ onPlus: (reason: string) => void }) {
   const shown = useLook().style
   const kept = market?.styles ?? []
   const [asking, setAsking] = useState<Style | null>(null)
@@ -93,8 +105,8 @@ export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: bool
 
   return (
     <>
-      <h3 className="mt-6 mb-2 ml-1 text-[13px] font-semibold text-muted">Style</h3>
-      <div role="radiogroup" aria-label="Styles" className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,9.375rem),1fr))] gap-2">
+      {/* On a phone, two rows to swipe along, so the page above them stays in view (Settings → Look). */}
+      <div role="radiogroup" aria-label="Styles" className={`grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,9.375rem),1fr))] gap-2 ${SWIPE} phone:auto-cols-[min(100%,9.375rem)] phone:grid-rows-2`}>
         {STYLES.map((style) => {
           const locked = style !== 'plain' && !plus && !kept.includes(style)
           return (
@@ -108,10 +120,12 @@ export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: bool
                 if (!locked) {
                   setAsking(null)
                   setLook({ style })
-                } else if (market && buying) {
+                } else {
+                  tryLook('style', style, STYLE_NAMES[style], stylePlus(style))
+                  if (!market || !buying) return
                   setAsking(style)
                   setAsked((was) => was + 1)
-                } else onPlus()
+                }
               }}
               className={`nib-tap flex cursor-pointer items-center gap-2.5 rounded-lg border bg-paper px-3 py-2.5 text-left pointer-coarse:min-h-11 ${style === shown || style === asking ? 'border-accent' : 'border-line'}`}
             >
@@ -147,7 +161,7 @@ export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: bool
             >
               Keep it · {STYLE_PRICE.toLocaleString()}
             </button>
-            <button onClick={onPlus} className="nib-tap cursor-pointer rounded-md border border-line px-2.5 py-1 text-[12px] hover:bg-paper">
+            <button onClick={() => onPlus(stylePlus(asking))} className="nib-tap cursor-pointer rounded-md border border-line px-2.5 py-1 text-[12px] hover:bg-paper">
               Nib Plus
             </button>
             <button onClick={() => setAsking(null)} className="nib-tap cursor-pointer text-[12px] text-muted hover:text-ink">
@@ -163,14 +177,14 @@ export function StyleTiles({ plus, market, buying = true, onPlus }: { plus: bool
 /**
  * Settings' wallpapers (lib/look), under the styles: each tile the picture
  * itself, small, in the theme in use. None and Ridgeline are free; the rest
- * are Nib Plus. What shows chosen is what is drawn.
+ * are Nib Plus, and tried on without it (lib/trying). What shows chosen is
+ * what is drawn.
  */
-export function WallpaperTiles({ plus, onPlus }: { plus: boolean; onPlus: () => void }) {
+export function WallpaperTiles({ plus }: { plus: boolean }) {
   const shown = useLook().wallpaper
   return (
     <>
-      <h3 className="mt-6 mb-2 ml-1 text-[13px] font-semibold text-muted">Wallpaper</h3>
-      <div role="radiogroup" aria-label="Wallpapers" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.375rem),1fr))] gap-2">
+      <div role="radiogroup" aria-label="Wallpapers" className={`grid grid-cols-[repeat(auto-fill,minmax(min(100%,9.375rem),1fr))] gap-2 ${SWIPE} phone:auto-cols-[min(100%,9.375rem)]`}>
         {WALLPAPERS.map((wallpaper) => {
           const locked = !plus && !FREE_WALLPAPERS.includes(wallpaper)
           return (
@@ -179,7 +193,7 @@ export function WallpaperTiles({ plus, onPlus }: { plus: boolean; onPlus: () => 
               role="radio"
               aria-checked={wallpaper === shown}
               aria-label={`${WALLPAPER_NAMES[wallpaper]}${locked ? ', Nib Plus' : ''}`}
-              onClick={() => (locked ? onPlus() : setLook({ wallpaper }))}
+              onClick={() => (locked ? tryLook('wallpaper', wallpaper, WALLPAPER_NAMES[wallpaper], `${WALLPAPER_NAMES[wallpaper]} is one of the Nib Plus wallpapers.`) : setLook({ wallpaper }))}
               className={`nib-tap flex cursor-pointer flex-col gap-1.5 rounded-lg border bg-paper p-1.5 text-left ${wallpaper === shown ? 'border-accent' : 'border-line'}`}
             >
               {/* Drawn three times the tile's size and shrunk, so it looks as on a small window: its moons and stamps have a smallest size, too big for a tile. */}

@@ -35,6 +35,8 @@ vi.mock('../lib/keychain', () => ({
 }))
 
 const { useSync } = await import('./index')
+const { expectLibrary, useSwitchOnWhatArrives } = await import('../lib/madeWith')
+const { readFeatures, setFeatures, TYPE_FEATURES } = await import('../lib/features')
 
 const DAY = 86_400_000
 const NO_PLUS = { active: false }
@@ -97,6 +99,29 @@ describe('joining with a code, in the app, without a subscription of its own', (
     expect(verify).not.toHaveBeenCalled()
   })
 
+  // The owner's word, 14 December: a new device, joined, has the switches on for what its library was made with,
+  // once all of it is here (lib/madeWith), as the app has it (App).
+  it('switches on what the library brought, once it’s all here', async () => {
+    await iphone()
+    const k = await recordKey(keys, 'item', 'iphone-script')
+    const v = { id: 'iphone-script', kind: 'page', screenplay: true, body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'INT. FERRY - NIGHT' }] }] }, createdAt: Date.now(), updatedAt: Date.now(), version: 1 }
+    await httpApi('', keys).push([{ k, b: 0, p: await seal(keys, k, { t: 'item', v, n: Date.now() }) }])
+    localStorage.clear()
+    setFeatures(TYPE_FEATURES.notes)
+    const { result } = renderHook(() => {
+      const sync = useSync(NO_PLUS, () => {})
+      useSwitchOnWhatArrives(sync.status)
+      return sync
+    })
+    await waitFor(() => expect(result.current.known).toBe(true))
+    await result.current.join(code)
+    expectLibrary()
+    await waitFor(() => expect(result.current.status.state).toBe('synced'))
+    await waitFor(() => expect(readFeatures().screenplays).toBe(true))
+    expect(readFeatures()).toEqual({ ...TYPE_FEATURES.notes, screenplays: true })
+    expect(localStorage.getItem('nib-features-arriving')).toBe('false')
+  })
+
   // As a browser's does: the code is taken, and sync says it waits for Nib Plus; nothing is sent.
   it('joins a library no longer paid for, and says sync is paused', async () => {
     await iphone()
@@ -108,6 +133,50 @@ describe('joining with a code, in the app, without a subscription of its own', (
     expect(keychain.get('nib-sync-code')).toBe(code)
     await waitFor(() => expect(result.current.status).toMatchObject({ state: 'inactive', message: 'Nib Plus is not active for this library.' }))
     expect(await db.items.get('iphone-note')).toBeUndefined()
+  })
+
+  // The owner's word, 14 December: a join that lapses keeps its library on its way. Paid for again from this device,
+  // with nothing written here meanwhile, the library comes, and what it was made with is switched on as it does.
+  it('switches on what the library brought when a lapsed join is paid for again, nothing written here meanwhile', async () => {
+    await iphone()
+    const k = await recordKey(keys, 'item', 'iphone-script')
+    const v = { id: 'iphone-script', kind: 'page', screenplay: true, body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'INT. FERRY - NIGHT' }] }] }, createdAt: Date.now(), updatedAt: Date.now(), version: 1 }
+    await httpApi('', keys).push([{ k, b: 0, p: await seal(keys, k, { t: 'item', v, n: Date.now() }) }])
+    const library = [...libraries.values()].find((held) => held.exists())!
+    library.revoke(await sha256('o'), Date.now())
+    localStorage.clear()
+    setFeatures(TYPE_FEATURES.notes)
+    let plus: { active: boolean; jws?: string } = NO_PLUS
+    const { result, rerender } = renderHook(() => {
+      const sync = useSync(plus, () => {})
+      useSwitchOnWhatArrives(sync.status)
+      return sync
+    })
+    await waitFor(() => expect(result.current.known).toBe(true))
+    await result.current.join(code)
+    expectLibrary()
+    await waitFor(() => expect(result.current.status.state).toBe('inactive'))
+    // Subscribed on this device: its own receipt, a transaction of its own.
+    verify.mockResolvedValueOnce({ productId: 'p', originalTransactionId: 'this-device', expiresAt: Date.now() + 30 * DAY, purchasedAt: Date.now(), environment: 'Production' })
+    plus = { active: true, jws: 'this device’s receipt' }
+    rerender()
+    await waitFor(() => expect(result.current.status.state).toBe('synced'), { timeout: 5000 })
+    await waitFor(() => expect(readFeatures().screenplays).toBe(true))
+    expect(localStorage.getItem('nib-features-arriving')).toBe('false')
+  })
+
+  it('expects no library once sync is turned off', async () => {
+    await iphone()
+    const library = [...libraries.values()].find((held) => held.exists())!
+    library.revoke(await sha256('o'), Date.now())
+    const { result } = renderHook(() => useSync(NO_PLUS, () => {}))
+    await waitFor(() => expect(result.current.known).toBe(true))
+    await result.current.join(code)
+    expectLibrary()
+    await waitFor(() => expect(result.current.status.state).toBe('inactive'))
+    expect(localStorage.getItem('nib-features-arriving')).toBe('true')
+    await result.current.turnOff()
+    expect(localStorage.getItem('nib-features-arriving')).toBe('false')
   })
 
   it('still can’t start a library', async () => {

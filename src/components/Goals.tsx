@@ -28,6 +28,9 @@ const dayOf = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(un
  * (lib/writingStats): its days every device's, its books, folders and hours
  * this device's, which is all that's known of them.
  */
+/** Why Nib Plus opened, from Words each day, and your year’s stats. */
+export const CALENDAR_PLUS = 'A calendar of your words each day, and your year’s stats, are part of Nib Plus.'
+
 export function Goals({
   goal,
   onGoalChange,
@@ -134,20 +137,32 @@ export function Goals({
 /**
  * The year's card, offered once a year in December without being asked
  * (lib/feedback askDue): drawn as it comes up, as the picture is the offer.
- * It's in Goals all month.
+ * It's in Goals all month. Answered by its own buttons, Not now and Share… or
+ * Save…: closed any other way, a tap outside or Escape, it's offered again at a
+ * later launch (the owner's word, 14 December).
  */
-export function YearCardOffer({ onDone }: { onDone: () => void }) {
+export function YearCardOffer({ onAnswer, onDone }: { onAnswer: (came: number) => void; onDone: () => void }) {
+  // Answered as of when it came up: after midnight on New Year's Eve, it's the year it was offered in that's kept.
+  const [came] = useState(Date.now)
   const [calendar] = useState(() => calendarEverywhere(readCalendar()))
   const [sums] = useState(() => summarize(calendar, readFolders(), readHours(), Date.now()))
   const heading = useId()
   return (
-    <Sheet aria-labelledby={heading} onClose={onDone} z="z-[57]" top="pt-[6vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
+    <Sheet aria-labelledby={heading} onClose={onDone} unasked z="z-[57]" top="pt-[6vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
       {/* Not the card's own title, which is just below. */}
       <h2 id={heading} className="text-[14px] font-medium">
         Your {sums.year}, as a card
       </h2>
       <p className="mt-2 text-[14px] leading-[1.5] text-muted">Made from what you wrote on all your devices, to save or share. You’ll find it in Settings, under Goals, all December.</p>
-      <YearCard sums={sums} calendar={calendar} onClose={onDone} />
+      <YearCard
+        sums={sums}
+        calendar={calendar}
+        onHand={() => onAnswer(came)}
+        onClose={() => {
+          onAnswer(came)
+          onDone()
+        }}
+      />
     </Sheet>
   )
 }
@@ -155,9 +170,9 @@ export function YearCardOffer({ onDone }: { onDone: () => void }) {
 /**
  * The year's card (components/yearCard): drawn when asked for, shown, then
  * saved on the Mac or shared on iPhone and iPad. `onClose`: offered, drawn
- * at once, and closing closes the offer.
+ * at once, and closing closes the offer. `onHand`: saved or shared, from the offer.
  */
-function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record<string, number>; onClose?: () => void }) {
+function YearCard({ sums, calendar, onClose, onHand }: { sums: Summary; calendar: Record<string, number>; onClose?: () => void; onHand?: () => void }) {
   const [card, setCard] = useState<Card | null>(null)
   const [message, setMessage] = useState('')
   const title = cardTitle(calendar, sums.year)
@@ -177,6 +192,7 @@ function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record
   }
 
   async function hand(made: Card) {
+    onHand?.()
     setMessage('')
     try {
       await download(made.png, `${made.title} ${sums.year}.png`, 'image/png')
@@ -189,7 +205,7 @@ function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record
     <div className="mt-3">
       {!card && onClose ? (
         // The card's own shape, till it's drawn.
-        <div className="aspect-[4/5] w-full rounded-md border border-line" />
+        !message && <div className="aspect-[4/5] w-full rounded-md border border-line" />
       ) : !card ? (
         <button
           onClick={() => void show()}
@@ -221,6 +237,12 @@ function YearCard({ sums, calendar, onClose }: { sums: Summary; calendar: Record
         <p role="alert" className="mt-1.5 text-[13px] leading-[1.4] text-ink">
           {message}
         </p>
+      )}
+      {/* Offered and not drawn, it can still be answered: with no button it came back every launch, holding back the rest. */}
+      {!card && onClose && message && (
+        <button onClick={onClose} className="nib-tap mt-1.5 cursor-pointer text-[13px] text-muted hover:text-ink">
+          Not now
+        </button>
       )}
     </div>
   )

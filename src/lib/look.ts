@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { formatById } from '../editor/formats'
 import { DEFAULT_OWN, isColor, OWN_EXTRAS, readable, type OwnColors } from './ownTheme'
+import { leaveOff, onTried, readTried, tryOn, type TryPart } from './trying'
 
 /**
  * How Nib looks beyond its theme, chosen in Settings → Look and Writing and kept on
@@ -251,9 +252,11 @@ let shown = shownLook(chosen, plus, kept)
 const listeners = new Set<() => void>()
 
 function update() {
-  shown = shownLook(chosen, plus, kept)
+  // Over it, what's tried on of Nib Plus without it (lib/trying): drawn, and never kept.
+  shown = { ...shownLook(chosen, plus, kept), ...(plus.known && !plus.active && readTried().look) }
   listeners.forEach((listener) => listener())
 }
+onTried(update)
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -269,6 +272,8 @@ export const useLook = () => useSyncExternalStore(subscribe, () => shown)
 export const useChosenLook = () => useSyncExternalStore(subscribe, () => chosen)
 
 export function setLook(change: Partial<Look>) {
+  // A part chosen is no longer a part tried on.
+  leaveOff(Object.keys(change))
   chosen = parseLook({ ...chosen, ...change })
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(chosen))
@@ -278,7 +283,18 @@ export function setLook(change: Partial<Look>) {
   update()
 }
 
+/**
+ * One part of Nib Plus's half tried on without it (lib/trying), under `name` in its line, with why Nib Plus opens
+ * if it's kept. The same as is drawn anyway (Plain, the theme's own accent, a style kept with coins) is nothing to try:
+ * that part is as it was.
+ */
+export function tryLook<Part extends TryPart>(part: Part, value: Look[Part], name: string, reason: string) {
+  if (shownLook(chosen, plus, kept)[part] === value) leaveOff([part])
+  else tryOn({ part, name, reason }, { [part]: value })
+}
+
 export function resetLook() {
+  leaveOff(Object.keys(DEFAULT_LOOK))
   chosen = DEFAULT_LOOK
   try {
     localStorage.removeItem(STORAGE_KEY)

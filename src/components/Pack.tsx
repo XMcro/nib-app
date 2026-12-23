@@ -310,6 +310,8 @@ export function PackOpening({
         overlay="z-[56] flex flex-col overflow-x-hidden overflow-y-auto bg-ink/30 p-4"
         focus={offered ? dialog : sealedButton}
         focusOnTouch={offered}
+        // A tap outside in its first second reaches nothing, as the coins before it (the owner's word, 14 December).
+        unasked={offered}
         onClick={() => phase === 'showing' && setPhase('done')}
         className="relative m-auto flex w-full max-w-[380px] flex-col items-center text-center"
       >

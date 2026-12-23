@@ -411,7 +411,8 @@ export function useOpenDocument({
     timer.current = setTimeout(() => latest.current.flush(), SAVE_DELAY)
   }
 
-  async function select(id: string) {
+  /** `typing`: opened to type into, as `typeInDraft` opens a draft. */
+  async function select(id: string, { typing = false } = {}) {
     const selection = ++selections.current
     // Awaited: the body read below has to include what was just typed.
     await flush()
@@ -435,6 +436,9 @@ export function useOpenDocument({
       leaving.current = was === null ? null : { key: keyRef.current, id: was, version: versionRef.current ?? undefined, wasLocked: seededLocked.current, kind: kindRef.current }
       setId(id)
       seat(item, readable)
+      // Ready to type this once: opened again later, at the same version, it waits to be tapped like any other.
+      setTypingKey(typing && readable ? editorKey.at(item.id, item.version) : null)
+      if (typing && readable) aboutToType()
     } catch (error) {
       console.error('Nib: could not open item', error)
       // Not a save that failed: said as what it is, and the words on screen, if any, are as they were.

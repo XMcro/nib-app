@@ -10,7 +10,7 @@ import { emptyFiles, type FileStore } from './files'
 import { Group, groupRequests, Invite, inviteRequests, retireGroup, type GroupEffects, type GroupRequests, type InviteRequests } from './group'
 import { handleGroups } from './groups'
 import { apns } from './apns'
-import { fromHere, sha256 } from './http'
+import { fromHere, sha256, within } from './http'
 import { verifySigned, verifyTransaction } from './jws'
 import { Library, libraryRequests, retireLibrary, type LibraryRequests, type Region, type Sql } from './library'
 import { handlePost } from './inbox'
@@ -237,7 +237,7 @@ export class GroupObject extends DurableObject<Env> {
     // second, it stops no one: every request of the group waits on it.
     limited: async (member) => {
       const counted = this.env.GROUP_LIMIT?.limit({ key: await sha256(`${this.ctx.id} ${member}`) }).catch(() => null)
-      return (await Promise.race([counted, new Promise<null>((resolve) => setTimeout(resolve, 1000, null))]))?.success === false
+      return (await within(1000, counted))?.success === false
     },
   }
   private send = this.env.APNS_KEY && this.env.APNS_KEY_ID && this.env.APNS_TEAM_ID ? apns({ key: this.env.APNS_KEY, keyId: this.env.APNS_KEY_ID, teamId: this.env.APNS_TEAM_ID }) : null

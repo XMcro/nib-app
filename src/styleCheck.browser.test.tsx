@@ -73,21 +73,37 @@ describe('the style check', () => {
     await waitFor(() => expect(document.querySelectorAll('.ProseMirror .nib-style').length).toBe(0))
   })
 
-  it('without Plus, runs and shows the count, underlining nothing, and the count asks for Plus', async () => {
+  it('without Plus, runs and shows the count, with the first three underlined as a taste; the rest ask for Plus', async () => {
     subscriber.active = false
     await act(async () => void render(<App />))
     await newNote()
-    await write('It was very quickly written.')
+    await write('It was very quickly written. She ran slowly. He sat sadly.')
     await userEvent.keyboard('{Meta>}k{/Meta}')
     await userEvent.click(await screen.findByRole('button', { name: /^Check style$/ }))
     const line = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find((button) => /words?/.test(button.textContent ?? ''))!
-    // "very" is filler, "quickly" an adverb, "was … written" passive.
-    await waitFor(() => expect(line().textContent).toMatch(/ · 3 suggestions$/))
-    expect(document.querySelectorAll('.ProseMirror .nib-style')).toHaveLength(0)
-    expect(document.querySelector('.ProseMirror [title]')).toBeNull()
+    // "very" is filler, "quickly" an adverb, "was … written" passive; then two more adverbs.
+    await waitFor(() => expect(line().textContent).toMatch(/ · 5 suggestions$/))
+    const underlined = () => [...document.querySelectorAll('.ProseMirror .nib-style')].map((span) => span.textContent).join('')
+    await waitFor(() => expect(underlined()).toBe('was very quickly written'))
+    expect(document.querySelector<HTMLElement>('.ProseMirror .nib-style-adverb')!.title).toMatch(/^Adverb/)
 
     await userEvent.click(line())
-    await userEvent.click(await screen.findByRole('button', { name: /See them underlined/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /See the rest underlined/ }))
     expect(await screen.findByText('With Nib Plus, the style check underlines each suggestion in your text.')).toBeTruthy()
+  })
+
+  it('without Plus, with three suggestions or fewer all are underlined, and nothing asks for Plus', async () => {
+    subscriber.active = false
+    await act(async () => void render(<App />))
+    await newNote()
+    await write('She ran slowly. He sat sadly.')
+    await userEvent.keyboard('{Meta>}k{/Meta}')
+    await userEvent.click(await screen.findByRole('button', { name: /^Check style$/ }))
+    const line = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find((button) => /words?/.test(button.textContent ?? ''))!
+    await waitFor(() => expect(line().textContent).toMatch(/ · 2 suggestions$/))
+    await waitFor(() => expect([...document.querySelectorAll('.ProseMirror .nib-style')].map((span) => span.textContent)).toEqual(['slowly', 'sadly']))
+    await userEvent.click(line())
+    expect(await screen.findByText('Characters')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /underlined/ })).toBeNull()
   })
 })

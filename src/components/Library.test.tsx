@@ -193,6 +193,18 @@ describe('a search that finds nothing', () => {
     expect(screen.getByText('No matches.')).toBeTruthy()
   })
 
+  // Copy draft §40: fewer words only where there were more than one, as search finds what has them all.
+  it('suggests fewer words for a search of more than one that found nothing', () => {
+    render(<Library {...props({ searching: true, query: 'lamp oil' })} />)
+    expect(screen.getByText('No matches. Try fewer words: Nib finds only what has them all.')).toBeTruthy()
+  })
+
+  // In a browser, as on a Mac: Click (lib/emptyLists).
+  it('says how to start one in an empty library', () => {
+    render(<Library {...props()} />)
+    expect(screen.getByText('No notes yet. Click New note to jot one down.')).toBeTruthy()
+  })
+
   it('says only that, searching the archive itself', () => {
     render(<Library {...props({ searching: true, archived: 2, trash: [item('t', 'Old', { deletedAt: 1 })], place: { archive: true } })} />)
     expect(screen.getByText('No matches.')).toBeTruthy()

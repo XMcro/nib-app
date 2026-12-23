@@ -18,7 +18,22 @@ type Login = { step: number; coins: number }
  * `onClose(true)`, and only Done brings it. Collected on another device
  * first, it goes as it is.
  */
-export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { login: Login | null; points: number; subscribed: boolean; onCollect: () => number | null; onClose: (putOff?: boolean) => void }) {
+export function DailyCoins({
+  login,
+  points,
+  subscribed,
+  offered = false,
+  onCollect,
+  onClose,
+}: {
+  login: Login | null
+  points: number
+  subscribed: boolean
+  /** Come up of its own accord (lib/useUnprompted), not opened from beside the way back: a tap outside in its first second reaches nothing. */
+  offered?: boolean
+  onCollect: () => number | null
+  onClose: (putOff?: boolean) => void
+}) {
   // As it came up: once collected, there's none to collect.
   const [day] = useState(login)
   const [collected, setCollected] = useState(false)
@@ -68,6 +83,7 @@ export function DailyCoins({ login, points, subscribed, onCollect, onClose }: { 
       label="Today’s coins"
       data-collected={collected || undefined}
       onClose={leave}
+      unasked={offered}
       focusOnTouch
       overlay="z-[56] flex flex-col overflow-y-auto bg-ink/30 p-4"
       // On a screen as short as a phone's on its side, closer together and the coin smaller: 412 points tall, it ran

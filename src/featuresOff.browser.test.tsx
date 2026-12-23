@@ -110,12 +110,12 @@ describe('every feature a switch', () => {
     }
   })
 
-  it('starts a kind of writer with its own: the Note-taker has reminders and tabs, and no sprints, groups or blog', async () => {
+  it('starts a kind of writer with its own: the Note-taker has reminders, and no tabs, sprints, groups or blog', async () => {
     setFeatures(TYPE_FEATURES.notes)
     await opened()
     const names = await rows()
-    for (const label of ['Remind me…', 'New tab', 'Share a draft…', 'Save as template']) expect(has(names, label), label).toBe(true)
-    for (const label of ['Start a sprint…', 'Set a goal for this…', 'Writing groups…', 'Send to your blog', 'Check style', 'Focus sounds…', 'All submissions…']) expect(has(names, label), label).toBe(false)
+    for (const label of ['Remind me…', 'Share a draft…', 'Save as template']) expect(has(names, label), label).toBe(true)
+    for (const label of ['New tab', 'Start a sprint…', 'Set a goal for this…', 'Writing groups…', 'Send to your blog', 'Check style', 'Focus sounds…', 'All submissions…']) expect(has(names, label), label).toBe(false)
   })
 
   it('keeps the way to what’s already there: a reminder set, a date to expire, a goal', async () => {
@@ -187,7 +187,8 @@ describe('Settings, with features off', () => {
     fireEvent.click(home.getByRole('radio', { name: /^Note-taker/ }))
     expect(home.getByRole('switch', { name: /^Writing groups/ }).getAttribute('aria-checked')).toBe('false')
     expect(home.getByRole('switch', { name: /^Voice notes/ }).getAttribute('aria-checked')).toBe('true')
-    expect(home.getByRole('switch', { name: /^Inkwell/ }).getAttribute('aria-checked')).toBe('false')
+    // Inkwell left as it was: only its own question turns it on or off (the owner's word, 14 December).
+    expect(home.getByRole('switch', { name: /^Inkwell/ }).getAttribute('aria-checked')).toBe('true')
     // One switch changed: their own mix.
     fireEvent.click(home.getByRole('switch', { name: /^Books/ }))
     expect(home.getAllByRole('radio').filter((one) => one.getAttribute('aria-checked') === 'true').map((one) => one.textContent)).toEqual(['CustomYour own mix of what’s below.'])

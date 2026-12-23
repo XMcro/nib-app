@@ -1,4 +1,6 @@
 import { RULES } from '../editor/styleCheck/rules'
+import { LETTERS_SWITCH } from './letters'
+import { RIBBON_SWITCH } from './ribbon'
 import { SWITCH_NAMES, switchGroups, type Switch } from './featureList'
 import type { Feature } from './features'
 import { STYLE_NAMES, STYLES, WALLPAPER_NAMES, WALLPAPERS } from './look'
@@ -49,7 +51,7 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
   const look = at('look', 'Look')
   const theme = at('look', 'Look, theme')
   const writing = at('writing', 'Writing')
-  const text = at('writing', 'Writing, text')
+  const text = at('look', 'Look, text')
   const features = at('features', 'Features')
   const goals = at('goals', 'Goals')
   const plus = at('billing', 'Nib Plus')
@@ -62,15 +64,15 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
   const on = (feature: Feature) => !has.off?.includes(feature)
 
   return [
-    look('Look', { where: 'Colours, shape and the app icon', place: true }),
-    writing('Writing', { where: 'How the page reads while you write', place: true }),
+    look('Look', { where: 'Colours, shape and letters', place: true }),
+    writing('Writing', { where: 'What shows around the words while you write', place: true }),
     features('Features', { where: 'What you write, and everything Nib has for it, on or off', place: true, words: 'writer type kind profile features switches defaults' }),
     ...when(has.app && has.goals !== false, goals('Goals', { where: 'Words each day, reminders, your year', place: true })),
     plus('Nib Plus', { where: 'More themes and styles, sync and more', place: true, words: 'subscription plus' }),
     backup('Sync & backup', { where: 'Your library on your other devices, and copies of it', place: true }),
     data('Import & export', { where: 'Bring writing in, take it out', place: true }),
     ...when(has.app, privacy('Privacy', { where: 'Who can open Nib, and what leaves this device', place: true })),
-    help('Help & about', { where: 'Inkwell, feedback, sharing and rating Nib, and the small print', place: true }),
+    help('Help & about', { where: 'Feedback, sharing and rating Nib, and the small print', place: true }),
 
     look('Appearance', { where: 'Look', words: 'light dark system mode night' }),
     ...['Light', 'Dark', 'System'].map((mode) => at('look', 'Look, appearance')(mode, { words: 'mode appearance' })),
@@ -106,8 +108,11 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     ...when(has.app && on('styleCheck'), at('writing', 'Writing')('Style check', { words: 'grammar check' }), ...RULES.map((rule) => at('writing', 'Writing, style check')(rule.label, { words: 'style check grammar' }))),
     ...when(has.mac, writing('Open Nib at login', { words: 'startup login mac' })),
 
-    // Each switch this copy has (lib/featureList). Inkwell's is found in Help, where it has always been too.
-    ...switchGroups(has.app).flatMap((group) => group.switches).filter((one) => one !== 'inkwell').map((one) => features(SWITCH_NAMES[one], { words: `${SWITCH_WORDS[one]} feature switch turn on off hide` })),
+    // Each switch this copy has (lib/featureList), Inkwell's with them: Help & about no longer has it too.
+    ...switchGroups(has.app).flatMap((group) => group.switches).map((one) => features(SWITCH_NAMES[one], { words: `${SWITCH_WORDS[one]} feature switch turn on off hide` })),
+    // Features' last group, From Nib: each a switch of its own (lib/featureList).
+    features(RIBBON_SWITCH, { words: 'ribbon bookmark idea ideas inspiration prompt prompts start starter begin blank empty new note' }),
+    features(LETTERS_SWITCH, { words: 'letter letters mail mailbox post parcel envelope update updates what’s new whats new news changes release notes' }),
 
     ...when(
       has.app,
@@ -157,12 +162,12 @@ export function settingsIndex(has: SettingsHas): SettingsEntry[] {
     ),
     ...when(has.voice, at('privacy', 'Privacy, voice notes')('Before you record', { words: 'voice note recording record meeting permission consent reminder' })),
 
-    help('Inkwell', { words: 'buddy assistant help ask' }),
     ...when(has.feedback, help('Send feedback', { words: 'contact tell idea' }), help('Report a bug', { words: 'bug crash broken problem issue' })),
     ...when(has.share, help('Share Nib with a friend', { words: 'invite recommend tell friend free gift app store' })),
     ...when(has.rate, help('Rate Nib on the App Store', { words: 'review write a review stars rating app store' })),
     help('Acknowledgements', { words: 'licences licenses open source' }),
     help('Version', { words: 'about version' }),
+    help('Copyright', { words: 'about maker makes made developer andrew neitsch who nib' }),
   ]
 }
 

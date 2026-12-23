@@ -5,7 +5,8 @@ import type { JSONContent } from '@tiptap/react'
 import type { Item, Kind } from '../db/db'
 import { buildExport } from './export'
 import { DOC_BUDGET, MAX_BYTES } from './image'
-import { htmlToBody, markdownToBody } from './import'
+import { htmlToBody, markdownToBody, markdownToHtml } from './import'
+import { wrapWidth, wrapsAt, type End } from './wraps'
 import { IMPORT_ACCEPT, importedWords, readImportFile, type Imported } from './importApps'
 import { md5 } from './md5'
 import { colornoteOf } from './colornoteOf'
@@ -2140,7 +2141,7 @@ describe('what an import used to lose', () => {
   it('reads a .txt’s paragraphs whole: a poem keeps its lines, and prose wrapped to fit a window comes back as the paragraphs it was', async () => {
     const poem = 'The rain fell.\nThe boats came in.\n\nAnd then the night.'
     expect(lines((await read(file(poem, 'poem.txt'))).documents[0])).toEqual(['The rain fell.', 'The boats came in.', 'And then the night.'])
-    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets.'
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
     const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
     const prose = `${wrapped(words, 70).join('\n')}\n\n${wrapped('Second paragraph, short.', 70).join('\n')}`
     expect(lines((await read(file(prose, 'novel.txt'))).documents[0])).toEqual([words, 'Second paragraph, short.'])
@@ -2150,7 +2151,7 @@ describe('what an import used to lose', () => {
 
   // The longest line always ends where the next word wouldn't fit: one long line in a poem or a list isn't a wrap.
   it('keeps the lines of a .txt with a long line or two in it, which no editor wrapped', async () => {
-    const poem = 'Rain.\nThe boats came in under a sky the colour of old pewter, slowly.\nNight.\nAnd then the lamps along the harbour wall, one by one,\nwent out.'
+    const poem = 'Rain.\nThe boats came in under a sky the colour of old pewter, slowly.\nNight.\nAnd then the lamps along the harbour wall, one by one,\nwent out.\nNo one on the quay but the gulls and the man who mends the nets,\nasleep.\nThe tide went down the steps it had come up by in the afternoon\nand left them wet.'
     const [read_] = (await read(file(poem, 'poem.txt'))).documents
     expect(read_.body.content).toHaveLength(1)
     expect(read_.body.content![0].content!.filter((part) => part.type === 'text').map((part) => part.text)).toEqual(poem.split('\n'))
@@ -2161,6 +2162,628 @@ describe('what an import used to lose', () => {
     expect(lines(marked)).toEqual(['Heading', 'bold and link', 'item'])
     expect((await read(file('---\ntitle: Groceries\n---\nEggs', 'g.txt'))).documents.map(lines)).toEqual([['Groceries', 'Eggs']])
     expect((await read(zip({ 'Notes/n.txt': 'Plain words with a [link](https://example.com) in.' }))).documents.map(lines)).toEqual([['Plain words with a link in.']])
+  })
+
+  // The audit of 15 December (E1): a heading, a bold word or a link made a .txt Markdown, and its lines ran together unsaid.
+  it('keeps the lines of a .txt that is plainly Markdown, as a list under a heading, and runs on only prose wrapped to a width', async () => {
+    expect(lines((await read(file('# Shopping\nMilk\nEggs\nBread', 'shopping.txt'))).documents[0])).toEqual(['Shopping', 'Milk', 'Eggs', 'Bread'])
+    expect(lines((await read(file('Call **Ann** today\nMilk\nEggs', 'bold.txt'))).documents[0])).toEqual(['Call Ann today', 'Milk', 'Eggs'])
+    expect(lines((await read(zip({ 'Notes/n.txt': '# List\nMilk\nEggs' }))).documents[0])).toEqual(['List', 'Milk', 'Eggs'])
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    expect(lines((await read(file(`# Night\n\n${wrapped(words, 70).join('\n')}\n\n${wrapped(words, 70).join('\n')}`, 'night.txt'))).documents[0])).toEqual(['Night', words, words])
+  })
+
+  // The break test of the audit's fixes (15 December): the width was the longest line of all, so one long line typed by
+  // hand, or a list longer than the prose, made wrapped prose look unwrapped, and it came in a line break at every wrap.
+  it('still runs on prose wrapped to a width in a Markdown .txt that also has a longer line, a list, a wrapped list item or code', async () => {
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const prose = wrapped(words, 72).join('\n')
+    const link = 'See [the whole of the novel online](https://www.gutenberg.org/files/1234/1234-h/1234-h.htm#link2HCH0001) here.'
+    expect(lines((await read(file(`# Night\n\n${prose}\n\n${link}`, 'link.txt'))).documents[0])).toEqual(['Night', words, 'See the whole of the novel online here.'])
+    expect(lines((await read(zip({ 'Notes/link.txt': `# Night\n\n${prose}\n\n${link}` }))).documents[0])).toEqual(['Night', words, 'See the whole of the novel online here.'])
+    const items = ['Milk', 'Eggs', 'Bread', 'Tea', 'Salt', 'Rice', 'Oats', 'Butter', 'Stamps', 'Candles', 'Soap', 'Matches']
+    expect(lines((await read(file(`# Night\n\n${prose}\n\n${items.map((item) => `- ${item}`).join('\n')}`, 'list.txt'))).documents[0])).toEqual(['Night', words, ...items])
+    const item = wrapped(`- ${words}`, 72).join('\n  ')
+    expect(lines((await read(file(`# Night\n\n${item}\n- Milk\n- Eggs\n- Bread\n- Tea`, 'item.txt'))).documents[0])).toEqual(['Night', words, 'Milk', 'Eggs', 'Bread', 'Tea'])
+    const code = '```\nlet a = 1\nlet b = 2\nlet c = 3\nlet d = 4\nlet e = 5\n```'
+    expect(lines((await read(file(`# Night\n\n${prose}\n\n${code}`, 'code.txt'))).documents[0]).slice(0, 2)).toEqual(['Night', words])
+    // And lines typed one to a line are still kept beside wrapped prose's fewer.
+    expect(lines((await read(file(`# Night\n\nMilk\nEggs\nBread\nTea\nSalt\nRice\nOats\n\n${wrapped(words, 72).slice(0, 2).join('\n')}`, 'mostly.txt'))).documents[0]).slice(0, 8)).toEqual(['Night', 'Milk', 'Eggs', 'Bread', 'Tea', 'Salt', 'Rice', 'Oats'])
+  })
+
+  // The break tests of the audit's fixes (15 December). Each rule a wrap is told by was added for lines that ran
+  // together without it, and each has its lines here: taken out of `wrapWidth`, its own line of this test fails.
+  it('keeps lines that were typed, however alike in length, in a .txt read as Markdown and in a plain one', async () => {
+    const taken = async (text: string, name: string) => lines((await read(file(text, name))).documents[0])
+    const kept = async (rows: string[]) => {
+      expect(await taken(rows.join('\n'), 'plain.txt')).toEqual(rows)
+      // Markdown reads a run of spaces as one.
+      expect(await taken(`# Notes\n${rows.join('\n')}`, 'markdown.txt')).toEqual(['Notes', ...rows.map((row) => row.replace(/ +/g, ' '))])
+    }
+    // Two lines, and four: one line's end is always a wrap at its own length.
+    await kept(['Oat milk, the one in the blue carton from the corner shop', 'Eggs'])
+    await kept(['Walked to the harbour before the shops had opened.', 'Bought bread and a paper on the way back up the hill', 'Wrote until noon, then the rain came in off the sea.', 'Slept badly.'])
+    // Five ends or more: these four agree on a width, in small letters and of four lengths.
+    await kept(['walked down to the harbour before the shops were open', 'bought bread and a paper on the way back up the hill', 'wrote until noon and then the rain came in off the sea', 'rang the plumber about the tap in the kitchen again', 'posted the pages to london by the afternoon collection'])
+    // Three in four: five of these agree, and three as long don't.
+    await kept(['walked down to the harbour before the shops were open', 'bought bread and a paper on the way back up the hill', 'wrote until noon and then the rain came in off the sea', 'rang the plumber about the tap in the kitchen again', 'posted the pages to london by the afternoon collection', 'slept badly and woke at four with the window open', 'ann came by with the proofs, stayed an hour', 'the boiler man is coming on thursday, be in', 'pay the rent and the gas before the weekend'])
+    // Lines of WRAP letters or more: these are a little under it, and six of them agree.
+    await kept(['swim at seven and then on to the office', 'the dentist at half past four, again', 'write the chapter today, take no calls', 'lunch with ann at the harbour, twelve', 'post the pages off, then pay the rent', 'market early, then out to the garden', 'nothing at all, read the paper in bed'])
+    // A ragged edge: a table's rows, set out with spaces, are of one length.
+    await kept(['oat milk, two cartons of the blue one      3.60', 'eggs, a dozen from the market stall        3.20', 'sourdough loaf, the seeded one             4.50', 'butter, salted, two packs for baking       4.20', 'coffee beans, the dark roast, a kilo       9.00', 'sea salt, the flaky kind in the tin        1.25', 'olive oil, the green bottle, a litre      11.75'])
+    // A sentence going on: a week's plans and a log begin each line with a capital or a figure.
+    await kept(['Monday: swim at seven, then the office', 'Tuesday: the dentist at half past four', 'Wednesday: write the chapter, no calls', 'Thursday: lunch with Ann at the harbour', 'Friday: post the pages, pay the rent', 'Saturday: market early, then the garden', 'Sunday: nothing at all, read in bed'])
+    await kept(['Monday: swim at seven, then into the office', 'Tuesday: the dentist at half past four today', 'Wednesday: write the chapter, take no calls', 'Thursday: lunch with Ann down at the harbour', 'Friday: post the pages off and pay the rent', 'Saturday: market early, then out in the garden', 'Sunday: nothing at all, read the paper in bed'])
+    await kept(['10:22:31 server started on port 8080, pid 4410', '10:22:31 database opened, 14 tables, 2 MB used', '10:22:32 cache is cold, warming it from the disk', '10:22:35 cache warm, 2,104 entries kept in all', '10:23:01 GET /notes 200 in 12 ms, 4 kB returned', '10:23:01 GET /pages 200 in 9 ms, 11 kB returned', '10:23:07 POST /sync 500 in 31 ms, will retry it'])
+    // A first word too long to tell by: links, and Japanese, a sentence to a line.
+    await kept(['https://www.gutenberg.org/files/1234/1234-h/1234-h.htm', 'https://en.wikipedia.org/wiki/Paul_Clifford_(novel)', 'https://archive.org/details/paulclifford00lyttgoog', 'https://www.bartleby.com/essay/It-Was-a-Dark-and-Stormy', 'https://standardebooks.org/ebooks/edward-bulwer-lytton', 'https://www.bulwer-lytton.com/the-contest/winners-2026', 'https://openlibrary.org/works/OL1234567W/Paul_Clifford'])
+    await kept(['今日は朝からとても寒かったので、いつものように駅まで歩くのをやめて、バスに乗ることにしました。', '帰りは雪になり、道がすべるのでゆっくり歩いて帰りました。', '夕飯のあとで手紙を書きはじめましたが、なかなか言葉が出てこなくて困りました。', '明日は図書館に行って、借りていた本を返してこようと思います。', '母から電話があって、来月こちらに来ると言っていました。うれしい。', '猫は一日じゅう窓のそばで眠っていて、ときどき外の雪を見ていました。', 'もう遅いので、今日はここまでにして寝ることにします。'])
+    // A writing with no capitals: each line closes its sentence, so none goes on into the next.
+    const hebrew = ['הלכתי לנמל בבוקר לפני שהחנויות נפתחו ושתיתי קפה.', 'קניתי לחם ועיתון בדרך חזרה במעלה הגבעה הארוכה.', 'כתבתי עד הצהריים ואז הגשם הגיע מכיוון הים הפתוח.', 'התקשרתי לשרברב בעניין הברז במטבח שוב פעם אחת.', 'שלחתי את הדפים ללונדון באיסוף של אחר הצהריים.', 'ישנתי רע והתעוררתי בארבע כשהחלון פתוח לרווחה.']
+    await kept(hebrew)
+    // And the same words wrapped at a width do run on: a letter of such a writing begins a line as a small one does.
+    const wrappedHebrew = [hebrew.join(' '), hebrew.join(' ')].join(' ').split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 60 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    expect(wrappedHebrew.length).toBeGreaterThan(8)
+    expect(await taken(wrappedHebrew.join('\n'), 'plain.txt')).toHaveLength(1)
+  })
+
+  // The third break test (15 December): once a width was found a .txt read as Markdown ran every line on, an address
+  // and a signature with the prose; and to spare them, a list or an address beside the prose left it a break at every wrap.
+  it('runs on the wraps and only the wraps, beside lines that were typed', async () => {
+    const taken = async (text: string, name: string) => lines((await read(file(text, name))).documents[0])
+    const both = async (rows: string[], wanted: string[]) => {
+      expect(await taken(rows.join('\n'), 'plain.txt')).toEqual(wanted)
+      expect(await taken(`# Notes\n\n${rows.join('\n')}`, 'markdown.txt')).toEqual(['Notes', ...wanted])
+    }
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const own = 'Thank you for the pages, which came on Friday. I read them twice over the weekend, the second time aloud, and I think the opening is the best thing you have done; my few notes are under your own words below.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const prose = wrapped(words, 72)
+    // A letter: its address, its greeting and its close keep their lines.
+    const address = ['12 Harbour Street', 'Portsmouth PO1 2AB', '14 December 2026']
+    await both([...address, '', 'Dear Ann,', '', ...prose, '', ...wrapped(own, 72), '', 'Yours ever,', 'Tom'], [...address, 'Dear Ann,', words, own, 'Yours ever,', 'Tom'])
+    // A list with no marks to it, longer than the prose it stands between: lines half the width and under aren't counted against it.
+    const list = ['Milk', 'Eggs and bread', 'Tea, the loose kind', 'Salt', 'Rice for Friday', 'Oats', 'Butter', 'A lemon', 'Stamps', 'Candles', 'Soap', 'Matches', 'String', 'Ink']
+    await both([...prose, '', ...list, '', ...prose], [words, ...list, words])
+    // A reply: the quote runs on under its own marks, never into the words above it.
+    const quote = wrapped(words, 70).map((row) => `> ${row}`)
+    expect(await taken([...wrapped(own, 72), ...quote].join('\n'), 'plain.txt')).toEqual([own, `> ${words}`])
+    expect(await taken(`# Re: the night\n\n${[...wrapped(own, 72), '', ...quote].join('\n')}`, 'reply.txt')).toEqual(['Re: the night', own, words])
+    // Nor where the words above end on a full line, and the quote's first word wouldn't have fitted after it.
+    const above = prose.slice(0, 3)
+    expect(await taken([...above, ...quote].join('\n'), 'plain.txt')).toEqual([above.join(' '), `> ${words}`])
+    expect(await taken(`# Re: the night\n\n${[...above, ...quote].join('\n')}`, 'reply.txt')).toEqual(['Re: the night', above.join(' '), words])
+    // In Markdown: code set in by four spaces isn't lines of words, and a line break its writer put in, two spaces or a backslash, stays.
+    const code = Array.from({ length: 30 }, (_, i) => `    let a${i} = ${i}`).join('\n')
+    expect((await taken(`# Night\n\n${prose.join('\n')}\n\n${code}`, 'indented.txt')).slice(0, 2)).toEqual(['Night', words])
+    const [first, second, ...rest] = prose
+    expect(await taken(`# Night\n\n${prose.join('\n')}\n\n${first}  \n${second}\\\n${rest.join('\n')}`, 'breaks.txt')).toEqual(['Night', words, first, second, rest.join(' ')])
+  })
+
+  // The fourth break test (15 December): to run the wraps on, a .txt read as Markdown was written out again with its
+  // lines joined, by guesses at what Markdown would make of each. Wrong guesses lost a table's row, a line of code, a
+  // list's item. Markdown says what each line is now, and only its own runs of words are looked at.
+  it('runs wraps on only inside what Markdown reads as words', async () => {
+    const taken = async (text: string, name: string) => lines((await read(file(text, name))).documents[0])
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const prose = wrapped(words, 72).join('\n')
+    const under = async (markdown: string) => (await taken(`# Notes\n\n${prose}\n\n${markdown}`, 'notes.txt')).slice(2)
+    // A table with no bars at its sides: its second row was run into the first one's last cell, and lost.
+    expect(await under('Chapter | Status | Notes\n--- | --- | ---\nOne | Done | Nothing left to do on this one, it went off on Friday ok\nTwo | Draft | The ending wants another pass')).toEqual(['Chapter', 'Status', 'Notes', 'One', 'Done', 'Nothing left to do on this one, it went off on Friday ok', 'Two', 'Draft', 'The ending wants another pass'])
+    // Code set in under a heading, with no empty line between.
+    expect(await under('## Setup\n    npm install --save-dev vitest @vitest/browser playwright jsdom ok\n    npm run build')).toEqual(['Setup', 'npm install --save-dev vitest @vitest/browser playwright jsdom ok', 'npm run build', ''])
+    // A list inside a quote, and a quote inside a quote.
+    expect(await under('> the rain fell in torrents, except at occasional intervals, when it was\n> - milk\n> - eggs')).toEqual(['the rain fell in torrents, except at occasional intervals, when it was', 'milk', 'eggs'])
+    expect(await under('> On Monday, Ann wrote back with the notes she promised, and said:\n> > the second chapter is the best thing you have done in years')).toEqual(['On Monday, Ann wrote back with the notes she promised, and said:', 'the second chapter is the best thing you have done in years'])
+    // A heading by the line of signs under it.
+    expect(await under('A heading of about seventy letters, set over a line of signs, here ok\n-\nnext')).toEqual(['A heading of about seventy letters, set over a line of signs, here ok', 'next'])
+    // A list's item wrapped at the width runs on, and never into the next item: under a heading and in a plain file.
+    const items = ['- Ring the printer about the proofs of the second chapter, and ask after', '  the cover, which was meant to be ready by the end of last week, and', '  whether the paper they chose for the inside is the cream one we saw in', '- Pay the rent', '- Buy stamps']
+    const first = 'Ring the printer about the proofs of the second chapter, and ask after the cover, which was meant to be ready by the end of last week, and whether the paper they chose for the inside is the cream one we saw in'
+    expect(await under(items.join('\n'))).toEqual([first, 'Pay the rent', 'Buy stamps'])
+    expect(await taken(`${prose}\n\n${items.join('\n')}`, 'plain.txt')).toEqual([words, `- ${first}`, '- Pay the rent', '- Buy stamps'])
+    // In a plain file a quote within a quote keeps its own lines and marks.
+    const nested = ['> On Monday, Ann wrote back with the notes she promised, and said:', '> > the second chapter is the best thing you have done in years', '> > and I would not change a word of it.']
+    expect(await taken(`${prose}\n\n${nested.join('\n')}`, 'plain.txt')).toEqual([words, ...nested])
+    // And an empty line of a quote stays one, under a line as long as the width.
+    const parted = ['> the rain fell in torrents, except at occasional intervals, when it was', '>', '> A new paragraph of the quote.']
+    expect(await taken(`${prose}\n\n${parted.join('\n')}`, 'plain.txt')).toEqual([words, ...parted])
+    // A quote's marks and an item's are part of its lines' length: these end two letters short of where the words do.
+    const short = 'she said that the second chapter was the best thing I had done'
+    expect(short).toHaveLength(62)
+    expect(await under(`> ${short}\n> although the ending wants another pass.`)).toEqual([`${short} although the ending wants another pass.`])
+    expect(await under(`- ${short}\n  although the ending wants another pass.\n- Buy stamps`)).toEqual([`${short} although the ending wants another pass.`, 'Buy stamps'])
+    // A line end that isn't a break of its own, inside a link's address: the lines after it are still told apart.
+    const link = ['See [the notes that Ann sent on Friday about the second chapter of it](', ...wrapped(`https://example.com/notes) and ${words.slice(0, 310)}`, 72), 'Yours ever,', 'Tom']
+    expect((await taken(`# Notes\n\n${prose}\n\n${link.join('\n')}`, 'link.txt')).slice(-2)).toEqual(['Yours ever,', 'Tom'])
+  })
+
+  // The fifth break test of the audit's fixes (15 December): a line was measured by adding a quote's two letters and an
+  // item's mark to what Markdown kept of it, and a paragraph with a line end in a link's name or title kept every wrap.
+  it('measures a line of Markdown as it stands in the file, and counts every line end a link has', async () => {
+    const taken = async (text: string, name: string) => lines((await read(file(text, name))).documents[0])
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const prose = wrapped(words, 72).join('\n')
+    const under = async (markdown: string) => (await taken(`# Notes\n\n${prose}\n\n${markdown}`, 'notes.txt')).slice(2)
+    const first = 'Ring the printer about the proofs of the second chapter, and ask after the cover, which was meant to be ready by the end of last week, and whether the paper they chose for the inside is the cream one we saw in'
+    // A task's box is part of its line: this one is typed, three letters past the width.
+    const task = '- [ ] Ring the printer about the proofs of the second chapter and the cover'
+    expect(task).toHaveLength(75)
+    expect(await under(`${task}\n  then the bank`)).toEqual([task.slice(6), 'then the bank'])
+    // And a task wrapped at the width runs on, as does an item whose next lines aren't set in under it.
+    const boxed = wrapped(`[ ] ${first}`, 70).map((row, i) => (i ? `  ${row}` : `- ${row}`))
+    expect(await under([...boxed, '- [ ] Pay the rent'].join('\n'))).toEqual([first, 'Pay the rent'])
+    const loose = wrapped(`- Do ${first}`, 72)
+    expect(loose[2]).toHaveLength(71)
+    expect(await under([...loose, '- Pay the rent'].join('\n'))).toEqual([`Do ${first}`, 'Pay the rent'])
+    // An item set in under another has its own lines: the same words end at the width above, and two past it here.
+    const item = `${task.slice(6)}s`
+    expect(item).toHaveLength(70)
+    expect(await under(`- ${item}\n  then the bank\n  - ${item}\n    then the bank`)).toEqual([`${item} then the bank`, item, 'then the bank'])
+    // A quote's mark with no space after it is one letter, not two.
+    const tight = wrapped(`So ${words}`, 71).map((row) => `>${row}`)
+    expect(tight[0]).toHaveLength(72)
+    expect(await under(tight.join('\n'))).toEqual([`So ${words}`])
+    // A line end in a link's name, in its title, in code, and in words leaned over: the paragraph still runs on.
+    const within = async (mark: string, ends: RegExp, width: number, tail = '') => {
+      const rows = wrapped(words.replace('a violent gust of wind which swept up the streets', mark), width)
+      expect(rows.some((row) => ends.test(row))).toBe(true)
+      return taken(`# Notes\n\n${rows.join('\n')}${tail}`, 'notes.txt')
+    }
+    expect(await within('a violent very very very gust, as Ann [wrote][the notes from Ann], of wind', /\[the notes from$/, 60, '\n\n[the notes from Ann]: https://example.com/n')).toHaveLength(2)
+    expect(await within('a violent gust of wind, as Ann [wrote](/n "The notes that Ann sent on Friday about the second chapter and its ending"), which swept', /"The notes[^"]*$/, 72)).toHaveLength(2)
+    expect(await within('a violent gust, as `npm install --save-dev vitest playwright jsdom` has it, of wind', /`npm$/, 72)).toHaveLength(2)
+    expect(await within('a violent gust of *wind which swept up the streets and the lanes and the squares of the town*', /\*wind$/, 72)).toHaveLength(2)
+    // In a plain file too a quote's marks are part of its line, a quote within a quote is another quote, and a list's
+    // next item is one by a dot or a number as by a dash: each of these ends at the width.
+    const short = 'she said that the second chapter was the best thing I had done'
+    expect(await taken(`${prose}\n\n> ${short}\n> although the ending wants another pass.`, 'plain.txt')).toEqual([words, `> ${short} although the ending wants another pass.`])
+    for (const typed of [
+      ["> On Monday, Ann wrote back with the notes she'd promised, and she said:", '> > the second chapter is the best thing you have done in years'],
+      ['• Ring the printer about the proofs of the second chapter and the cover', '• Pay the rent'],
+      ['1. Ring the printer about the proofs of the second chapter and a cover', '2. Pay the rent'],
+    ]) {
+      expect(typed[0].length).toBeGreaterThanOrEqual(70)
+      expect(typed[0].length).toBeLessThanOrEqual(72)
+      expect(await taken(`${prose}\n\n${typed.join('\n')}`, 'plain.txt')).toEqual([words, ...typed])
+    }
+  })
+
+  // The fifth break test: a first word of up to 24 letters was let tell of a width, to spare German its long words,
+  // and a list of links ran together, and notes in Thai and Japanese, whose lines have few spaces or none.
+  it('keeps typed lines whose next begins with a link, an address, or a phrase with no spaces in it', async () => {
+    const taken = async (rows: string[], name = 'plain.txt') => lines((await read(file(rows.join('\n'), name))).documents[0])
+    const links = ['Toni Morrison on her working day, from the Paris Review in 1993', 'https://t.co/q7XbL2mN4e', 'How Ursula Le Guin revised her novels, in a long letter of 1985', 'https://t.co/Hk3sV9pQ1z', 'A short history of the semicolon and the people who hate it so', 'https://t.co/Zr8wY5tN0c', 'Why the second draft is where a novel is really written by most', 'https://t.co/Lm2dF6gJ7a', 'The notebooks of Patricia Highsmith, and what they tell us now', 'https://t.co/Bc9xK4hR3w', 'Ten small habits of writers who finish the books they begin', 'https://t.co/Pt5nQ1vS8y']
+    expect(await taken(links)).toEqual(links)
+    expect(await taken(['# To read', '', ...links], 'read.txt')).toEqual(['To read', ...links])
+    const people = ['Ann Miller, who reads every chapter before anyone else', 'ann.miller@gmail.com', 'Tom Harbour, the printer, for proofs and for the cover', 'tom@harbourbooks.co.uk', 'Mary Okafor at the agency, about the rights in France', 'mary.okafor@agency.fr', 'Peter Lindqvist, who set the type for the last book', 'peter@lindqvist-type.se', 'Susan Wray at the paper, for the review in the spring', 'susan.wray@thepaper.org']
+    expect(await taken(people)).toEqual(people)
+    const thai = ['เช้านี้ไปตลาดกับแม่มา ซื้อผักและปลามาทำกับข้าวเย็นกินกัน', 'ฝนตกหนักตั้งแต่บ่ายสอง เลยไม่ได้ออกไปเดินเล่นที่สวนเลย', 'เขียนบทที่สามได้ครึ่งบท พรุ่งนี้จะเขียนต่อให้จบทั้งบทเลย', 'โทรหาช่างเรื่องท่อในครัว เขาบอกว่าจะมาวันศุกร์ตอนเช้า', 'ส่งต้นฉบับไปแล้วเมื่อเช้า รอคำตอบภายในสัปดาห์หน้านี้เอง', 'เมื่อคืนนอนไม่ค่อยหลับ ตื่นมาตอนตีสี่เพราะเสียงฝนตกหนัก', 'เพื่อนเก่าแวะมาที่บ้าน นั่งคุยกันจนเกือบสองทุ่มครึ่งพอดี', 'จ่ายค่าเช่าและค่าไฟแล้ว เหลือเงินไม่มากสำหรับเดือนนี้เลย', 'อ่านหนังสือใหม่ได้สามบท ชอบตัวละครหลักมากทีเดียวเชียว', 'พรุ่งนี้ต้องไปธนาคารเช้า แล้วค่อยกลับมาเขียนงานต่อให้จบ']
+    expect(await taken(thai)).toEqual(thai)
+  })
+
+  // The fifth break test: a sentence was closed by the marks of a few writings, and by a bracket or a quote's mark
+  // after them only of ours. A journal in Amharic, a sentence a line, ran together, and speech in Japanese.
+  it('keeps a sentence a line where the sentence closes in its own writing’s way', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0])
+    const amharic = ['ዛሬ ጠዋት በማለዳ ተነስቼ ወደ ወደቡ ሄድኩ እና ሱቆቹ ከመከፈታቸው በፊት ቡና ጠጣሁ።', 'በመመለሻዬ ላይ ትኩስ ዳቦ እና የዛሬውን ጋዜጣ ከትንሹ ሱቅ በኮረብታው ላይ ዛሬ ገዛሁ።', 'እስከ ቀትር ድረስ በጠረጴዛዬ ላይ ጻፍኩ ከዚያም ዝናቡ ከባሕሩ በኩል በድንገት መጣ።', 'ስለ ወጥ ቤቱ የተሰበረ ቧንቧ ለቧንቧ ሠራተኛው ዛሬ ከሰዓት በኋላ እንደገና ደወልኩለት።', 'የመጨረሻዎቹን ገጾች በከሰዓት በኋላው ፖስታ ወደ ለንደን በጊዜ ላክኋቸው እና ተመለስኩ።', 'ትናንት ሌሊት መጥፎ እንቅልፍ ተኛሁ እና በአራት ሰዓት መስኮቱ በድንገት ተከፍቶ ነቃሁ።', 'አን የሁለተኛውን ምዕራፍ ማስረጃዎች ይዛ መጣች እና ለአንድ ሰዓት ከእኔ ጋር ቆየች።', 'የቤት ኪራዩን እና የጋዙን ሂሳብ ከሳምንቱ መጨረሻ በፊት በባንክ በኩል ከፈልኩ።']
+    expect(await taken(amharic)).toEqual(amharic)
+    const japanese = ['「朝から雨が降っていたので、駅まで歩くのをやめてバスに乗ることにしたけれど、バスもなかなか来なかった。」', 'と妹は言って黙っていた。', '「それなら最初から傘を持って歩けばよかったのに、どうしていつもそうやって面倒なほうを選ぶのかしらね。」', 'と母は笑いながら答えた。', '「歩くのは嫌いじゃないけれど、あの坂道は雨の日になるとすべりやすくて、去年も一度ころんだことがあるの。」', 'と妹は小さな声で言った。', '「来週は天気がよくなるそうだから、みんなで港まで出かけて、新しくできた店で昼ごはんを食べましょう。」', 'と父が新聞から顔を上げた。', '「それはいい考えだと思うけれど、土曜日は原稿の締め切りがあるから、日曜日にしてもらえるとありがたい。」', 'と私は言ってお茶を飲んだ。', '「日曜日でもかまわないよ、どうせ店は一日じゅう開いているのだし、急ぐ理由なんてどこにもないのだから。」', 'と父は言ってまた読み始めた。']
+    expect(await taken(japanese)).toEqual(japanese)
+    const said = ['"I shall not go down to the harbour again this week."', 'said Ann, and she put the kettle back on the stove.', '"Then I shall have to carry the proofs there myself."', 'said Tom, and he looked about the room for his hat.', '"You might ask the boy next door to take them down."', 'said Ann, who had no wish to see him go out in rain.', '"He is at school until four, and the post goes at 3."', 'said Tom, but he sat down again and took up his pen.']
+    expect(await taken(said)).toEqual(said)
+  })
+
+  // The sixth break test of the audit's fixes (15 December): a line marked had respaced wasn't found again, and that
+  // run and every one after it in its block kept their wraps; a line said twice was measured as the first of the two.
+  it('finds a line of Markdown again whatever marked made of its spaces, and each line as itself', async () => {
+    const taken = async (text: string, name: string) => lines((await read(file(text, name))).documents[0])
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = (text: string, width: number) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= width ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const prose = wrapped(words, 72).join('\n')
+    const under = async (markdown: string) => {
+      const rows = (await taken(`# Notes\n\n${prose}\n\n${markdown}`, 'notes.txt')).filter(Boolean)
+      return rows.slice(rows.findIndex((row) => row.endsWith('his solitary way.')) + 1)
+    }
+    const first = 'Ring the printer about the proofs of the second chapter, and ask after the cover, which was meant to be ready by the end of last week, and whether the paper they chose for the inside is the cream one we saw in'
+    // An item as an editor wraps it at 72: its first line with its mark, the rest set in under it, a tab four wide.
+    const item = (lead: string, set: string) => {
+      const [head] = wrapped(`${lead}${first}`, 72)
+      return [head, ...wrapped(first.slice(head.length - lead.length + 1), 72 - (set === '\t' ? 4 : set.length)).map((row) => `${set}${row}`)].join('\n')
+    }
+    // Lines set in by a tab, a tab inside a line, and a task with two spaces after its box.
+    expect(await under(`${item('- ', '\t')}\n${item('- ', '\t')}\n- Pay the rent`)).toEqual([first, first, 'Pay the rent'])
+    const tabbed = await under(`${item('- ', '  ').replace('week, and', 'week,\tand')}\n${item('- ', '  ')}\n- Pay the rent`)
+    expect(tabbed.map((row) => row.replace(/\s+/g, ' '))).toEqual([first, first, 'Pay the rent'])
+    expect(await under(`${item('- [ ]  ', '  ')}\n\n${item('- [ ]  ', '  ')}`)).toEqual([first, first])
+    // A run that can't be found, a line set in far under its item here, doesn't keep the next from running on.
+    const [head, ...rest] = item('- ', '  ').replace('Ring', 'Call').split('\n')
+    expect((await under(`${[head, `    ${rest[0]}`, ...rest.slice(1)].join('\n')}\n${item('- ', '  ')}\n- Pay the rent`)).slice(-2)).toEqual([first, 'Pay the rent'])
+    // Nor does one at the end of its block, with fewer lines under it than marked says it has.
+    // Its own lines are left as they were read, not measured as whatever lines stand where the looking began.
+    expect(await under(`${item('- ', '  ')}\n${[head, `    ${rest[0]}`, ...rest.slice(1)].join('\n')}`)).toEqual([first, head.slice(2), ...rest.map((row) => row.trim())])
+    // A space left at the end of a line isn't of its length: the one line that reaches the width is still a wrap.
+    const rows = prose.split('\n')
+    const widest = rows.findIndex((row) => row.length === 72)
+    expect(widest).toBeGreaterThan(0)
+    expect(await taken(`# Notes\n\n${rows.map((row, i) => (i === widest ? `${row} ` : row)).join('\n')}`, 'notes.txt')).toEqual(['Notes', words])
+    // The same line twice in a block, behind marks of two widths: the task's ends where a wrap would, the item's
+    // four letters sooner, where "then" would have fitted.
+    const twice = 'Ring the printer about the proofs of the second chapter at one'
+    expect(twice).toHaveLength(62)
+    expect(await under(`- [x] ${twice}\n- [x] then the bank\n- ${twice}\n  then the bank`)).toEqual([twice, 'then the bank', twice, 'then the bank'])
+    // And under code that says the same, set in too far to be a wrap: the words are measured as themselves.
+    const same = 'Ring the printer about the proofs of the second chapter and so on,'
+    expect(same).toHaveLength(66)
+    expect(await under(`- Proofs\n\n          ${same}\n          then the bank\n\n  ${same}\n  then the bank`)).toEqual(['Proofs', `    ${same}`, '    then the bank', `${same} then the bank`])
+    // A heading of two lines is looked for too, and left as it was typed.
+    const title = 'Ring the printer about the proofs of the second chapter and so on to'
+    expect(title).toHaveLength(68)
+    expect(await under(`${title}\nthen the bank\n===`)).toEqual([title, 'then the bank'])
+  })
+
+  // The sixth break test: the looking for each run among its block's lines began again at every line, seconds for a
+  // table's rows, which aren't looked for, with a paragraph under them. And the seventh: the limit that mended it was
+  // one count for the whole block, which this very paragraph used up without being found, and no test said so.
+  it('passes a long table by its lines, and finds the paragraph under it in a moment', async () => {
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = words.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const table = `# x\n\n> h | a\n> --|--\n${Array.from({ length: 30_000 }, () => '> 1 | a').join('\n')}\n>\n${wrapped.map((row) => `> ${row}`).join('\n')}`
+    const began = performance.now()
+    const html = markdownToHtml(table, 'unwrapped')
+    expect(performance.now() - began).toBeLessThan(1000)
+    expect(html.match(/<tr>/g)).toHaveLength(30_001)
+    expect(html).toContain(`<p>${words}</p>`)
+  })
+
+  // The seventh break test: a run that isn't found was looked for to the end of its block, each one. Here none is
+  // found, 10,000 items each with a line set in far (marked reads a row into those that the file hasn't).
+  it('looks no further than a few lines for a run it cannot find', () => {
+    const far = `# x\n\n${Array.from({ length: 10_000 }, (_, i) => `- Call the printer about proof ${i}\n      of the second chapter\n  and ask after the cover`).join('\n')}`
+    const began = performance.now()
+    markdownToHtml(far, 'unwrapped')
+    expect(performance.now() - began).toBeLessThan(1000)
+  })
+  // The eighth break test. What has no words of its own is passed by its count of lines, empty lines and rules too:
+  // fifty-two empty lines in a quote hid the paragraphs under them, and every wrap in the file was kept.
+  it('passes empty lines, rules and a table to the run under them, and fifty lines of runs it cannot find', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(`# Notes\n\n${rows.map((row) => `> ${row}`.trimEnd()).join('\n')}`, 'notes.txt'))).documents[0]).filter((row) => /\w/.test(row)).slice(1)
+    const text = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness.'
+    const at70 = (words: string) => words.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 70 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const para = (n: number) => text.replace('dark', ['dark', 'wild', 'cold'][n])
+    const whole = [para(0), para(1), para(2)]
+    expect(await taken([...at70(para(0)), ...Array.from({ length: 52 }, () => ''), ...at70(para(1)), '', ...at70(para(2))])).toEqual(whole)
+    expect(await taken([...at70(para(0)), '', ...Array.from({ length: 30 }, () => ['---', '']).flat(), ...at70(para(1)), '', ...at70(para(2))])).toEqual(whole)
+    // A list right under a table: the table's lines are counted to its last and no further.
+    const item = (n: number) => at70(`- ${para(n)}`).map((row, i) => (i ? `  ${row}` : row))
+    expect((await taken(['| a | b |', '|---|---|', '| 1 | 2 |', ...item(0), ...item(1), ...item(2)])).slice(-3)).toEqual(whole)
+    // Where the fifty lines end: sixteen items that can't be found are forty-eight lines, and a heading closed by
+    // its marks one more each.
+    const lost = (n: number) => [...Array.from({ length: 16 }, (_, i) => [`- Call the printer about proof ${i}`, '      of the second chapter', '  and ask after the cover']).flat(), '', ...Array.from({ length: n }, (_, i) => `## Part ${i} ##`)]
+    const under = async (n: number) => (await taken([...at70(para(0)), '', ...at70(para(1)), '', ...lost(n), ...at70(para(2))])).slice(2 + 48 + n)
+    expect(await under(2)).toEqual([para(2)])
+    expect(await under(3)).toEqual(at70(para(2)))
+  })
+  // Line ends were taken off a run's words by looking for them at every place in it: two seconds for 80,000 empty
+  // lines inside code (the eighth break test).
+  it('reads code with empty lines in it in a moment', () => {
+    const code = `# x\n\n\`\`\`\na\n${'\n'.repeat(80_000)}b\n\`\`\`\n`
+    const began = performance.now()
+    markdownToHtml(code, 'unwrapped')
+    expect(performance.now() - began).toBeLessThan(1000)
+  })
+
+  // The sixth break test: a link or an address of 16 letters or fewer still told of a width, and a list of them ran
+  // together more often than in the released code. Each pair apart from the next here, a title and what is under it:
+  // nothing but the link itself tells it from a paragraph of two wrapped lines.
+  it('keeps a title and the link or address under it, however short', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0]).filter(Boolean)
+    const titles = ['Toni Morrison on her working day, from the Paris Review in 1993', 'How Ursula Le Guin revised her novels, in a long letter of 1985', 'A short history of the semicolon and the people who hate it so', 'Why the second draft is where a novel is really written by most', 'The notebooks of Patricia Highsmith, and what they tell us now', 'Ten small habits of writers who finish the books they begin']
+    const under = (links: string[]) => titles.flatMap((title, i) => [title, links[i]])
+    const apart = (rows: string[]) => rows.flatMap((row, i) => (i % 2 ? [row, ''] : [row]))
+    for (const links of [
+      ['t.co/q7XbL2mN4e', 't.co/Hk3sV9pQ1z', 't.co/Zr8wY5tN0c', 't.co/Lm2dF6gJ7a', 't.co/Bc9xK4hR3w', 't.co/Pt5nQ1vS8y'],
+      ['ann@gmail.com', 'tom@harbour.uk', 'mary@agency.fr', 'peter@type.se', 'susan@paper.org', 'ann@harbour.uk'],
+      ['www.parisrev.org', 'www.leguin.com', 'www.semicolon.io', 'www.drafts.co.uk', 'www.highsmith.ch', 'www.habits.blog'],
+      // Seventeen letters each: one past the longest word that tells of a width.
+      ['chapter-seven.txt', 'chapter-eight.txt', 'chapter-three.txt', 'the-last-page.txt', 'second-draft.docx', 'notes-on-ann.docx'],
+    ]) {
+      expect(Math.max(...links.map((link) => link.length))).toBeLessThanOrEqual(17)
+      expect(await taken(apart(under(links)))).toEqual(under(links))
+    }
+    // A word of sixteen does tell, and so does a word with a slash in a sentence: the wraps before them run on.
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const wrapped = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    for (const word of ['responsibilities', 'and/or']) {
+      const text = words.replace('rattling', word)
+      expect(wrapped(text).some((row) => row.startsWith(word))).toBe(true)
+      expect(await taken(wrapped(text))).toEqual([text])
+    }
+  })
+
+  // Found measuring the sixth break test's fixes: a title with one small word under it, a file's name or a few words,
+  // and no empty line before the next title. The titles' ends agreed on a width, and a file in three ran together,
+  // in the released code one in ten.
+  it('keeps a title and the short line under it, whatever it says, where more comes under that', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0]).filter(Boolean)
+    const titles = ['Toni Morrison on her working day, from the Paris Review in 1993', 'How Ursula Le Guin revised her novels, in a long letter of 1985', 'A short history of the semicolon and the people who hate it so', 'Why the second draft is where a novel is really written by most', 'The notebooks of Patricia Highsmith, and what they tell us now', 'Ten small habits of writers who finish the books they begin']
+    for (const short of [
+      ['chapter-one.txt', 'chapter-two.txt', 'the-harbour.txt', 'last-page.txt', 'ann-letter.txt', 'night-notes.txt'],
+      ['interviews', 'revision', 'punctuation', 'drafting', 'notebooks', 'habits'],
+      // Under half the width, over a quarter of it.
+      ['from the long interview', 'in her letters to an editor', 'a history told in marks', 'what the first one is for', 'kept over forty years', 'together with a few more'],
+    ]) {
+      const rows = titles.flatMap((title, i) => [title, short[i]])
+      expect(await taken(rows)).toEqual(rows)
+      // And read as Markdown, under a heading.
+      expect((await lines((await read(file(`# To read\n\n${rows.join('\n')}`, 'notes.txt'))).documents[0])).filter(Boolean).slice(1)).toEqual(rows)
+    }
+    // Nor do the titles' ends tell of a width for other lines: three typed long, under the list, stay three.
+    const typed = ['we walked down to the harbour in the rain and watched the boats', 'come in one by one under the lights until it was quite dark and', 'then home again by the long road over the hill with the wind up']
+    const list = titles.flatMap((title, i) => [title, ['interviews', 'revision', 'punctuation', 'drafting', 'notebooks', 'habits'][i]])
+    expect(await taken([...list, '', ...typed])).toEqual([...list, ...typed])
+    // And under three wrapped paragraphs, which do tell of a width the first title's end would be a wrap at: the
+    // paragraphs run on, the two pairs keep their lines.
+    const para = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const paras = [para, para.replace('dark and stormy', 'wild and bitter'), para.replace('a violent gust', 'one great gust')]
+    const at72 = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const both = [...paras.flatMap((text) => [...at72(text), '']), ...list.slice(0, 4)]
+    expect(await taken(both)).toEqual([...paras, ...list.slice(0, 4)])
+    expect((await lines((await read(file(`# To read\n\n${both.join('\n')}`, 'notes.txt'))).documents[0])).filter(Boolean).slice(1)).toEqual([...paras, ...list.slice(0, 4)])
+    // Typed lines right under a wrapped paragraph whose last line reaches the width: the paragraph doesn't run into them.
+    const words = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way home, by the long road and the hill'
+    const wrapped = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    expect(wrapped(words).at(-1)!.length).toBeGreaterThan(55)
+    expect(await taken([...wrapped(words), 'Ann Miller', '12 Harbour Road', 'London'])).toEqual([words, 'Ann Miller', '12 Harbour Road', 'London'])
+    // And a short line that closes its sentence, with the next paragraph set in right under it, is a paragraph's last:
+    // the wrap before it runs on.
+    const closed = `${words}.`
+    expect(await taken([...wrapped(closed), ...wrapped(`    ${closed}`)])).toEqual([closed, `    ${closed}`])
+    // Read as Markdown, a paragraph's last wrap isn't judged by the first line of the paragraph under it.
+    const one = words.replace(' home, by the long road and the hill', '.')
+    expect((await lines((await read(file(`# Notes\n\n${wrapped(one).join('\n')}\n\nTo do\nMilk\nEggs and bread`, 'notes.txt'))).documents[0])).filter(Boolean)).toEqual(['Notes', one, 'To do', 'Milk', 'Eggs and bread'])
+    // Nor is it in the telling of the width: five paragraphs of two lines, a short list under each, are five wraps.
+    const five = ['We went down to the harbour on Monday to see the boats come in, and it rained all the way there.', 'The printer says the proofs of the second chapter will be ready by the end of the week at last.', 'Ann has read every page of the first draft and thinks the ending comes a little too soon for her.', 'There is a shop by the station that sells the cream paper we saw, though not in the larger size.', 'Nobody has heard from the agency in France since the spring, so I shall write to them again soon.']
+    for (const sentence of five) expect(wrapped(sentence)).toHaveLength(2)
+    expect((await lines((await read(file(`# Notes\n\n${five.map((sentence) => `${wrapped(sentence).join('\n')}\n\nTo do\nMilk\nEggs and bread`).join('\n\n')}`, 'notes.txt'))).documents[0])).filter(Boolean).slice(1)).toEqual(five.flatMap((sentence) => [sentence, 'To do', 'Milk', 'Eggs and bread']))
+    // The same in plain text, where no test noticed the paragraphs told as one run of lines (the seventh break test).
+    expect(await taken(five.flatMap((sentence) => [...wrapped(sentence), '', 'To do', 'Milk', 'Eggs and bread', '']))).toEqual(five.flatMap((sentence) => [sentence, 'To do', 'Milk', 'Eggs and bread']))
+    const short = words.replace(' home, by the long road and the hill', '.')
+    expect(wrapped(short).at(-1)!.length).toBeLessThan(30)
+    expect(await taken([...wrapped(short), ...wrapped(`    ${short}`)])).toEqual([short, `    ${short}`])
+  })
+
+  // The sixth break test: German closes a quote with the mark we open ours with; and the marks no test had noticed.
+  it('keeps a sentence a line where it closes with a quote mark of German’s, three dots, or a space after its stop', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0])
+    const german = ['„Ich gehe diese Woche nicht mehr zum Hafen hinunter.“', 'sagte Anna und stellte den Kessel wieder auf den Herd.', '„Dann muss ich die Druckfahnen wohl selbst hintragen.“', 'sagte Tom und sah sich im Zimmer nach seinem Hut um.', '„Du kannst doch den Jungen von nebenan damit schicken.“', 'sagte Anna, die ihn nicht im Regen gehen sehen wollte.', '„Er ist bis vier in der Schule, die Post geht um drei.“', 'sagte Tom, setzte sich wieder und nahm die Feder auf.']
+    expect(await taken(german)).toEqual(german)
+    const trailing = ['and then the rain came in from the sea all at once…', 'we waited in the doorway of the shop for an hour…', 'she never did say what was in the second letter…', 'the harbour lights went out one by one that night…', 'nobody came for the proofs, so there they stayed…', 'he said he would write, and perhaps he will yet…', 'the kettle boiled dry while we stood and talked…', 'and so home again, by the long road and the hill…']
+    expect(await taken(trailing)).toEqual(trailing)
+    const said = ['"I shall not go down to the harbour again this week."', 'said Ann, and she put the kettle back on the stove.', '"Then I shall have to carry the proofs there myself."', 'said Tom, and he looked about the room for his hat.', '"You might ask the boy next door to take them down."', 'said Ann, who had no wish to see him go out in rain.', '"He is at school until four, and the post goes at 3."', 'said Tom, but he sat down again and took up his pen.']
+    expect((await taken(said.map((row) => `${row} `))).map((row) => row.trimEnd())).toEqual(said)
+    const curly = said.map((row) => row.replace(/^"/, '“').replace(/"$/, '”'))
+    expect(await taken(curly)).toEqual(curly)
+  })
+
+  // The seventh break test. The sixth's two rules, a link alone on its line and a short line with more under it, took
+  // line ends out of the telling of the width as well as out of the wraps: a file of typed lines that the count had
+  // kept was told a width, and ran together where the fifth round's code had left it.
+  it('is told no width by the lines it leaves as they were typed', async () => {
+    const taken = async (rows: string[], name = 'plain.txt') => lines((await read(file(rows.join('\n'), name))).documents[0]).filter(Boolean)
+    // Seven tasks and an address under the last: the address's line end counted against a width, and still does.
+    const tasks = ['and tell them the fourth one will be late, as it always is with me now', 'then find the notes from the last reading, which are in the blue box', 'Buy the cream paper, two packs, and a new ribbon for the old machine', 'and copy it to Susan, who asked for it twice in the spring already', 'Send the invoice for the reading in March to the festival office', 'Find the letter from the editor about the title and answer it at last', 'Write to Tom at the bank about the payment', 'tom@harbour.uk']
+    expect(await taken(tasks)).toEqual(tasks)
+    // Nine lines, a day's name under the first: the line over the name isn't a wrap, and isn't left out of the share
+    // of line ends a sentence goes on over, either.
+    const week = ['Check the second chapter for the names that changed in the last draft', 'Sunday', 'Pay the agency in France for the translation of the first three books', 'then find the notes from the last reading, which are in the blue box', 'Look out the photographs for the cover and send the best three to Ann', 'Take the old drafts to the attic and the new ones to the study shelf', 'Look out the photographs for the cover and send the best three to Ann', 'Book the train for Thursday and the room by the station for two nights', 'and that we can stay at the house by the harbour for the whole week']
+    expect(await taken(week)).toEqual(week)
+    expect(await taken(['# Plans', '', ...week], 'plans.txt')).toEqual(['Plans', ...week])
+    // Six tasks, each begun with a capital, then four people and their addresses. No sentence goes on over a wrap:
+    // the addresses begin with small letters, and their lines' ends aren't wraps to count for that.
+    const people = ['Buy the cream paper, two packs, and a new ribbon for the old machine', 'Send the invoice for the reading in March to the festival office now', 'Find the letter from the editor about the title and answer it at last', 'Take the old drafts to the attic and the new ones to the study shelf', 'Book the train for Thursday and the room by the station for two nights', 'Look out the photographs for the cover and send the best three to Ann', 'Ann Miller, who reads every chapter before anyone else has seen it', 'ann@gmail.com', 'Tom Harbour, the printer, for the proofs and for the cover as well', 'tom@harbour.uk', 'Mary Okafor at the agency, about the rights in France and in Spain', 'mary@agency.fr', 'Peter Lindqvist, who set the type for the last book and the first', 'peter@type.se']
+    expect(await taken(people)).toEqual(people)
+    // The eighth break test. Tasks of a little under forty letters, addresses under two of them. A line that short
+    // is never a wrap, an address under it or not, and its end counts against a width as it always did.
+    const short = ['Ring the printer about the proofs for the book', 'and ask him when the cover will be ready at last', 'Pay the invoice from the framers in the old town', 'then find the notes from the reading in March', 'Write to Ann about the second chapter again', 'and ask her when the agent can see us in June', 'Send the contract to the agent in Paris', 'mary@agency.fr', 'Ask the bank about the cheque from Lyon', 'tom@harbour.uk']
+    expect(await taken(short)).toEqual(short)
+    expect(await taken(['# Tasks', '', ...short], 'tasks.txt')).toEqual(['Tasks', ...short])
+    // And a note set in under one task of nine: its line end counts in the telling as any other.
+    const noted = ['Check the second chapter for the names that changed', 'Ring the printer about the proofs for the book', 'Call the bank about the payment from the festival', 'and whether they want the new book or the old one', '\tor the week after', 'Water the plants on the landing before we go away', 'and ask her when the agent can see us in June', 'Renew the library books, or take them back at last', 'then find the notes from the reading in March']
+    expect(await taken(noted)).toEqual(noted)
+    expect(await taken(['# Tasks', '', ...noted], 'tasks.txt')).toEqual(['Tasks', ...noted.map((row) => row.trim())])
+  })
+  // The claim the seventh and eighth break tests each proved false as it then stood, kept true by search: for the
+  // same line ends, a width is told only where the fifth break test's rule told the same one, and no end is run on
+  // that it kept. That rule is written out here as it was (7ee2e31), without `typed` and without the line under.
+  it('is told a width only where the rule before `typed` and the line under was told the same one', () => {
+    const fits = ({ from, to }: End, width: number) => from <= width && width <= to
+    const before = (ends: End[]) => {
+      const voting = ends.filter(({ from, to }) => from >= 40 && to >= from)
+      const edges = voting.flatMap(({ from, to }) => [[from, 1], [to + 1, -1]])
+      edges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      let [now, most, width] = [0, 0, 0]
+      for (const [at, step] of edges) if ((now += step) > most) [most, width] = [now, at]
+      const wraps = voting.filter((end) => fits(end, width))
+      const of = ends.filter(({ from, to }) => to >= from && from * 2 >= width).length
+      return wraps.length >= 5 && wraps.length * 4 >= of * 3 && new Set(wraps.map(({ from }) => from)).size >= 3 && wraps.filter(({ flows }) => flows).length * 3 >= wraps.length ? width : 0
+    }
+    let seed = 1
+    const random = () => {
+      let t = (seed += 0x6d2b79f5)
+      t = Math.imul(t ^ (t >>> 15), t | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+    }
+    const int = (from: number, to: number) => from + Math.floor(random() * (to - from + 1))
+    let [told, wrong] = [0, 0]
+    for (let n = 0; n < 150_000; n++) {
+      const width = int(40, 90)
+      const ends = Array.from({ length: int(3, 16) }, (): End | null => {
+        if (random() < 0.12) return null
+        const kind = random()
+        const from = kind < 0.6 ? width - int(0, 9) : kind < 0.8 ? int(1, width) : int(30, 45)
+        const word = int(1, 22)
+        const closes = random() < 0.3
+        return { from, to: word > 16 ? -1 : from + word, flows: !closes && random() < 0.5, closes, typed: ([false, false, false, false, false, false, false, 'address', 'set in', 'set in'] as const)[int(0, 9)] }
+      })
+      const now = wrapWidth(ends)
+      if (!now) continue
+      told++
+      if (now !== before(ends.filter((end) => end !== null))) wrong++
+      ends.forEach((end, i) => { if (end && wrapsAt(end, now, ends[i + 1]) && !fits(end, now)) wrong++ })
+    }
+    expect(told).toBeGreaterThan(1000)
+    expect(wrong).toBe(0)
+  })
+  // The share of ends a sentence goes on over is of the ends of lines of forty letters or more: a shorter line's end
+  // fits a width without ever being a wrap at it. Six wraps at 44 here, a sentence going on over two, and one line of
+  // 36 letters before a long word.
+  it('weighs the ends a sentence goes on over against those of lines long enough to be wraps', async () => {
+    const rows = ['The proofs came back from the printer today', 'and Ann read them through the night for us.', 'Tom wanted the cover changed and the title', 'set larger, which the printer had refused.', 'Mary wrote from Paris about the translation', 'Peter set the type again for the final time.', 'We paid the framers on the Wednesday', 'afternoon, and nothing was settled there.']
+    expect(lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0])).toEqual([rows.join(' ')])
+  })
+
+  // What that mustn't cost: a line over a link that would be a wrap at the width counts neither for a width nor
+  // against one. Counted against, two wrapped paragraphs over six titles and their links kept every line break.
+  // The links apart from the next title here, so only the link itself keeps its title's line; and in capitals too.
+  it('runs wrapped paragraphs on over a list of titles and their links', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0]).filter(Boolean)
+    const para = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness.'
+    const paras = [para, para.replace('dark and stormy', 'wild and bitter')]
+    const at72 = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const titles = ['Toni Morrison on her working day, from the Paris Review in 1993', 'How Ursula Le Guin revised her novels, in a long letter of 1985', 'A short history of the semicolon and the people who hate it so', 'Why the second draft is where a novel is really written by most', 'The notebooks of Patricia Highsmith, and what they tell us now', 'Ten small habits of writers who finish the books they begin']
+    for (const links of [
+      ['t.co/q7XbL2mN4e', 't.co/Hk3sV9pQ1z', 't.co/Zr8wY5tN0c', 't.co/Lm2dF6gJ7a', 't.co/Bc9xK4hR3w', 't.co/Pt5nQ1vS8y'],
+      ['WWW.PARISREV.ORG', 'WWW.LEGUIN.COM', 'WWW.SEMICOLON.IO', 'WWW.DRAFTS.CO.UK', 'WWW.HIGHSMITH.CH', 'WWW.HABITS.BLOG'],
+    ]) {
+      const pairs = titles.flatMap((title, i) => [title, links[i]])
+      expect(await taken([...paras.flatMap((text) => [...at72(text), '']), ...titles.flatMap((title, i) => [title, links[i], ''])])).toEqual([...paras, ...pairs])
+      // With no empty line between the pairs the link is a short line with a title under it. Its title's end still
+      // counts neither way: it is the address that is short, where under a set-in line it would be a note.
+      expect(await taken([...paras.flatMap((text) => [...at72(text), '']), ...pairs])).toEqual([...paras, ...pairs])
+    }
+  })
+
+  // The seventh break test, in the looking for a run's lines among its block's (a `.txt` read as Markdown).
+  it('finds a paragraph under code, a comment, a closed heading, a fence and a rule', async () => {
+    const taken = async (text: string) => lines((await read(file(text, 'notes.txt'))).documents[0]).filter(Boolean)
+    const para = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness.'
+    const paras = [para, para.replace('dark and stormy', 'wild and bitter'), para.replace('a violent gust', 'one great gust')]
+    const at72 = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const quote = (rows: string[]) => rows.map((row) => `> ${row}`.trimEnd()).join('\n')
+    // Marked leaves a line's end after code and after HTML in a quote. Counted as a line of theirs, the paragraph
+    // right under was begun a line late, not found, and kept its wraps.
+    expect(await taken(`# Re: proofs\n\n${quote([...at72(paras[0]), '', '    Ann Miller, 12 Harbour Road', ...at72(paras[1]), '', ...at72(paras[2])])}`)).toEqual(['Re: proofs', paras[0], 'Ann Miller, 12 Harbour Road', paras[1], paras[2]])
+    expect(await taken(`# Re: proofs\n\n${quote([...at72(paras[0]), '', '<!-- from Ann -->', ...at72(paras[1]), '', ...at72(paras[2])])}`)).toEqual(['Re: proofs', ...paras])
+    // A heading closed by its marks wasn't found, and forty of those used up the looking for the whole block.
+    const sections = Array.from({ length: 60 }, (_, k) => para.replace('dark', `dark${k}`))
+    expect(await taken(`# Book\n\n${quote(sections.flatMap((text, k) => [`## Part ${k + 1} ##`, '', ...at72(text), '']))}`)).toEqual(['Book', ...sections.flatMap((text, k) => [`Part ${k + 1}`, text])])
+    // Between two runs lie lines with no words of their own: a fence's, a rule's.
+    const got = await taken(`# Notes\n\n${quote([...at72(paras[0]), '', '```', 'npm test', '```', '', '---', '', '***', '', ...at72(paras[1])])}`)
+    expect([got[1], got[2], got.at(-1)]).toEqual([paras[0], 'npm test', paras[1]])
+  })
+
+  // What the sixth round's tests of the looking didn't notice when it was taken out (the seventh break test): a run
+  // found from the line after the last one's first, and a heading or HTML not looked for and passed. All inside one
+  // quote: each block of the file is looked through by itself.
+  it('measures each run of lines as itself, under a paragraph, a heading or HTML that says the same', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(`# Notes\n\n${rows.map((row) => `> ${row}`.trimEnd()).join('\n')}`, 'notes.txt'))).documents[0]).filter(Boolean).slice(3)
+    const para = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness.'
+    const at70 = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 70 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const head = [...at70(para), '', ...at70(para.replace('dark and stormy', 'wild and bitter')), '']
+    // A task's two lines say what the last two of the paragraph over it say. In the paragraph the first of them is
+    // short enough to be a wrap; in the task, its box before it, it is too long, and the task keeps its two lines.
+    const [first, last] = ['which was meant to be ready by the end of last week, and then the bank', 'about the rent']
+    expect([`> ${first}`.length, `> - [ ] ${first}`.length]).toEqual([72, 78])
+    expect(await taken([...head, 'Ring the printer about the proofs and ask after the cover,', first, last, '', `- [ ] ${first}`, `  ${last}`])).toEqual(['Ring the printer about the proofs and ask after the cover,', `${first} ${last}`, first, last])
+    // Three lines alike under a heading, or under HTML, that says the same: each of their ends is a wrap. Measured a
+    // line early, the first of them was the heading's or the HTML's own line, too long to be one.
+    const alike = 'and so on and on down the long road to the harbour in the falling rain'
+    const run = `${alike} ${alike} ${alike}`
+    expect(await taken([...head, `## ${alike}`, alike, alike, alike])).toEqual([alike, run])
+    expect((await taken([...head, `<div>${alike}`, alike, alike, '</div>', '', alike, alike, alike])).at(-1)).toBe(run)
+  })
+
+  // The seventh break test: where a short line counts as having more under it. Half the width is not short; and a
+  // line break its writer put in (two spaces, a backslash) is still a line under, where it was taken for the
+  // paragraph's end, and a name ran on into "write to me at".
+  it('takes a line of half the width for wrapped words, and a line under a writer’s line break for typed', async () => {
+    const taken = async (text: string, name = 'plain.txt') => lines((await read(file(text, name))).documents[0]).filter(Boolean).slice(2)
+    const para = 'It was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness.'
+    const at72 = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    const head = `${at72(para).join('\n')}\n\n${at72(para.replace('dark and stormy', 'wild and bitter')).join('\n')}\n\n`
+    const title = 'Toni Morrison on her working day, from the Paris Review in 1993, part'
+    const under = (line: string) => taken(`${head}${title}\n${line}\nMilk`)
+    const [short, half, more] = ['again and the long way home in rain', 'again and the long way home in rains', 'again and the long way home in the rains']
+    expect([short.length, half.length, more.length]).toEqual([35, 36, 40])
+    expect(await under(short)).toEqual([title, short, 'Milk'])
+    expect(await under(half)).toEqual([`${title} ${half}`, 'Milk'])
+    expect(await under(more)).toEqual([`${title} ${more}`, 'Milk'])
+    const lead = 'If the proofs come back before the end of this month, do write to me at'
+    expect(lead.length).toBe(71)
+    for (const mark of ['  ', '\\']) expect((await taken(`# Letter\n\n${head}${lead}\nAnn Miller${mark}\n12 Harbour Road${mark}\nLondon`, 'letter.txt')).slice(1)).toEqual([lead, 'Ann Miller', '12 Harbour Road', 'London'])
+    // Nor do such lines count against a width: five of a poem, each broken by its writer, under two wrapped paragraphs.
+    const poem = ['The harbour lights went out one by one that night', 'and nobody came down for the proofs at all', 'so there they stayed until the morning came', 'and with it the rain from over the hill again', 'and the boats, one by one, under the lights']
+    expect((await lines((await read(file(`# Letter\n\n${head}${poem.join('  \n')}`, 'letter.txt'))).documents[0])).filter(Boolean)).toEqual(['Letter', para, para.replace('dark and stormy', 'wild and bitter'), ...poem])
+  })
+
+  // The seventh break test, an older fault: paragraphs with no empty line between them, each begun set in. Where one
+  // ended at the width, the next ran on into it: a file in four, in the released code too.
+  it('begins a paragraph at a line set in further than the one over it', async () => {
+    const taken = async (rows: string[]) => lines((await read(file(rows.join('\n'), 'plain.txt'))).documents[0])
+    const words = 'the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in London that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness. Through one of the obscurest quarters of London, and among haunts little loved by the gentlemen of the police, a man, evidently of the lowest orders, was wending his solitary way.'
+    const at72 = (text: string) => text.split(' ').reduce<string[]>((rows, word) => (rows.length && rows.at(-1)!.length + 1 + word.length <= 72 ? [...rows.slice(0, -1), `${rows.at(-1)} ${word}`] : [...rows, word]), [])
+    // Four whole lines of each, so every paragraph ends at the width, with room only for less than the next one's first word.
+    const paras = ['Afterwards', 'Meanwhile', 'Nevertheless', 'Presently', 'Thereupon'].map((first) => at72(`    ${first} ${words}`).slice(0, 4))
+    for (const rows of paras) expect(rows.at(-1)!.length).toBeGreaterThan(62)
+    expect(await taken(paras.flat())).toEqual(paras.map((rows) => rows.join(' ')))
+    // Of three lines each: the ends over the set-in lines count neither way, or two wraps in three were too few.
+    const three = paras.map((rows) => rows.slice(0, 3))
+    for (const rows of three) expect(rows.at(-1)!.length).toBeGreaterThan(62)
+    expect(await taken(three.flat())).toEqual(three.map((rows) => rows.join(' ')))
+    // Set in by one space is set in. And inside a quote, where the marks come before the spaces.
+    const byOne = ['Afterwards', 'Meanwhile', 'Nevertheless', 'Presently', 'Thereupon'].map((first) => at72(` ${first} ${words}`).slice(0, 4))
+    expect(await taken(byOne.flat())).toEqual(byOne.map((rows) => rows.join(' ')))
+    expect(await taken(paras.flat().map((row) => `> ${row}`))).toEqual(paras.map((rows) => `> ${rows.join(' ')}`))
+    // Read as Markdown too, under a heading (the eighth break test: one line for the five).
+    const under = [at72(`Afterwards ${words}`).slice(0, 4), ...paras.slice(1)]
+    const chapter = async (paras: string[][]) => lines((await read(file(`# Chapter one\n\n${paras.flat().join('\n')}`, 'chapter.txt'))).documents[0]).filter(Boolean).slice(1)
+    expect(await chapter(under)).toEqual(under.map((rows) => rows.map((row) => row.trim()).join(' ')))
+    // The first a letter shorter, for a third length of line: the ends over the set-in lines are no wraps to count.
+    const underByOne = [at72(`Afterward ${words}`).slice(0, 4), ...byOne.slice(1)]
+    expect(new Set(underByOne.flatMap((rows) => rows.slice(0, 3).map((row) => row.length))).size).toBe(3)
+    expect(await chapter(underByOne)).toEqual(underByOne.map((rows) => rows.map((row) => row.trim()).join(' ')))
+    // An item's lines set in under its mark still run on.
+    const items = ['Afterwards', 'Meanwhile', 'Nevertheless'].map((first) => at72(`${first} ${words}`.slice(0, 200).trim()).map((row, i) => (i ? `  ${row}` : `- ${row}`)))
+    expect(await taken(items.flat())).toEqual(items.map((rows) => rows.map((row) => row.trim()).join(' ')))
+  })
+
+  // (T5) Each line run on read the whole of the line so far again: four seconds for 40,000 lines in one paragraph.
+  it('runs a long paragraph on in a moment', async () => {
+    const words = 'it was a dark and stormy night; the rain fell in torrents, except at occasional intervals, when it was checked by a violent gust of wind which swept up the streets (for it is in london that our scene lies), rattling along the housetops, and fiercely agitating the scanty flame of the lamps that struggled against the darkness.'
+    const rows: string[] = []
+    for (const word of Array.from({ length: 8_000 }, () => words).join(' ').split(' ')) {
+      if (rows.length && rows[rows.length - 1].length + 1 + word.length <= 72) rows[rows.length - 1] += ` ${word}`
+      else rows.push(word)
+    }
+    expect(rows.length).toBeGreaterThan(35_000)
+    const began = performance.now()
+    const [doc] = (await read(file(rows.join('\n'), 'long.txt'))).documents
+    expect(performance.now() - began).toBeLessThan(1500)
+    expect(lines(doc)).toHaveLength(1)
+  })
+
+  // The audit of 15 December (C1): each `[` on a line with no `]` was read to the line's end, a second's wait at 40,000 of them and four times it at each doubling.
+  it('decides whether a .txt is Markdown in a moment, however many brackets are on a line', async () => {
+    const began = performance.now()
+    const [doc] = (await read(file('[a'.repeat(200_000), 'brackets.txt'))).documents
+    expect(performance.now() - began).toBeLessThan(2000)
+    expect(plainText(doc.body)).toHaveLength(400_000)
   })
 
   it('takes a long .txt it took before: four MB of wrapped prose, and a hundred thousand short lines', async () => {

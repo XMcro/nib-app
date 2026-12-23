@@ -15,13 +15,15 @@ import { check, type Rule } from './rules'
  * stops, and never mid-composition (IME, Scribble). A whole document is
  * checked in slices, so a long one never holds up typing.
  *
- * With Nib Plus the flags are underlined. Without it they're only counted
- * (`suggestions`), and nothing is drawn.
+ * With Nib Plus the flags are underlined. Without it they're counted
+ * (`suggestions`), and only the first few are drawn (`underline` as a
+ * number, App's STYLE_TASTE): a taste of it (the owner's word, 16 December
+ * 2026). With `underline` false, none.
  */
 
 type Range = { from: number; to: number }
 type Meta = { recheck: true } | { rules: ReadonlySet<Rule> }
-type State = { decorations: DecorationSet; dirty: Range[]; rules: ReadonlySet<Rule>; underline: boolean }
+type State = { decorations: DecorationSet; dirty: Range[]; rules: ReadonlySet<Rule>; underline: boolean | number }
 
 export const styleCheckKey = new PluginKey<State>('styleCheck')
 
@@ -30,16 +32,37 @@ export const DEBOUNCE_MS = 300
 /** The most one slice of checking takes, so typing is never kept waiting. */
 const SLICE_MS = 10
 
-// Code isn't prose, and headings are short labels.
-const checked = (node: ProseMirrorNode) => node.isTextblock && node.type.name !== 'codeBlock' && node.type.name !== 'heading'
+// Code isn't prose, nor is a formula on its own lines (both are `code`), and headings are short labels.
+const checked = (node: ProseMirrorNode) => node.isTextblock && !node.type.spec.code && node.type.name !== 'heading'
 
 /** Paragraphs checked so far, for tests to see that only changed ones are. */
 export const checks = { count: 0 }
 
+/** A flag over a piece: how far back from the piece it begins, and how far it runs from there. */
+type Over = { back: number; width: number; rule: Rule; reason: string }
+/**
+ * What a piece carries: its reason, how many suggestions begin in it (each is counted once, there), and every flag over it.
+ * Flags over the very same stretch are one suggestion: "really" is filler and an adverb both, with one underline and
+ * one reason to read, so it's one of the count and one of a taste's three (the owner's word, 17 December 2026).
+ */
+type Spec = { reason: string; starts: number; over: Over[] }
+
+/** One piece of the drawing: every rule over it, and the reason of the narrowest, so "quickly" inside a passive says it's an adverb. */
+function piece(from: number, to: number, over: Over[]): Decoration {
+  const narrowest = over.reduce((best, flag) => (flag.width < best.width ? flag : best))
+  const classes = ['nib-style', ...new Set(over.map((flag) => `nib-style-${flag.rule}`))].join(' ')
+  return Decoration.inline(from, to, { class: classes, title: narrowest.reason }, { reason: narrowest.reason, starts: new Set(over.filter((flag) => flag.back === 0).map((flag) => flag.width)).size, over } satisfies Spec)
+}
+
 function decorate(node: ProseMirrorNode, pos: number, rules: ReadonlySet<Rule>): Decoration[] {
   checks.count++
-  // A picture, footnote or line break counts as one character, as it does as a position.
-  const text = node.textBetween(0, node.content.size, undefined, '\ufffc')
+  // Each place in the paragraph is one character here, so a flag's place in the text is its place in the document:
+  // a picture, footnote or line break is one, and a formula is as many as it takes up, its two ends with its letters
+  // (read as its letters alone, every underline after it sat two to the left: the break check of 17 December 2026).
+  // What's written in a formula is LaTeX, not prose, and is never flagged. It reads as one word, a letter by itself
+  // among those places, so "is k squared" is no passive and a long sentence counts it once.
+  let text = ''
+  node.forEach((child) => (text += child.isText ? child.text : child.nodeSize > 2 ? `\ufffcx${'\ufffc'.repeat(child.nodeSize - 2)}` : '\ufffc'.repeat(child.nodeSize)))
   const flags = check(text, rules)
   // ProseMirror merges overlapping decorations into one span with one title,
   // and which title wins isn't up to us. So overlaps are cut into pieces
@@ -51,11 +74,13 @@ function decorate(node: ProseMirrorNode, pos: number, rules: ReadonlySet<Rule>):
     const [from, to] = [points[i], points[i + 1]]
     const covering = flags.filter((flag) => flag.from <= from && flag.to >= to)
     if (!covering.length) continue
-    const narrowest = covering.reduce((best, flag) => (flag.to - flag.from < best.to - best.from ? flag : best))
-    const classes = ['nib-style', ...new Set(covering.map((flag) => `nib-style-${flag.rule}`))].join(' ')
-    // Each flag is counted once, in the piece it begins in.
-    const starts = covering.filter((flag) => flag.from === from).length
-    decorations.push(Decoration.inline(pos + 1 + from, pos + 1 + to, { class: classes, title: narrowest.reason }, { reason: narrowest.reason, starts }))
+    decorations.push(
+      piece(
+        pos + 1 + from,
+        pos + 1 + to,
+        covering.map((flag) => ({ back: from - flag.from, width: flag.to - flag.from, rule: flag.rule, reason: flag.reason })),
+      ),
+    )
   }
   return decorations
 }
@@ -101,7 +126,62 @@ function recheck(doc: ProseMirrorNode, state: State): State {
   return { ...state, decorations: state.decorations.remove(remove).add(doc, add), dirty: left }
 }
 
-export function styleCheck(rules: ReadonlySet<Rule>, { underline = true }: { underline?: boolean } = {}): Plugin<State> {
+/**
+ * The first `few` suggestions of a set, by where they begin, each drawn whole
+ * (every flag over its stretch, so a word two rules flag is drawn as both), and
+ * nothing of the ones after them: a later flag inside one of them (the adverb
+ * in a long sentence) has neither its underline nor its reason, or a sentence
+ * of six adverbs showed them all (the review of 16 December). Kept for the
+ * set, which a state has again and again as it's drawn.
+ */
+const firsts = new WeakMap<DecorationSet, DecorationSet>()
+function firstFew(all: DecorationSet, doc: ProseMirrorNode, few: number): DecorationSet {
+  let found = firsts.get(all)
+  if (found) return found
+  // Looked for from the top, a stretch at a time: a long page's thousands aren't all read for its first three.
+  for (let to = 2000; ; to *= 4) {
+    const drawn: Decoration[] = []
+    const first = new Set<string>()
+    const taken = new Set<string>()
+    let left = few
+    let reach = -1
+    let done = false
+    for (const each of all.find(0, to).sort((a, b) => a.from - b.from)) {
+      const { over } = each.spec as Spec
+      const name = (flag: Over) => `${each.from - flag.back} ${flag.width} ${flag.rule}`
+      for (const flag of over) {
+        if (flag.back !== 0) continue
+        const stretch = `${each.from} ${flag.width}`
+        if (!taken.has(stretch)) {
+          if (left === 0) continue
+          left--
+          taken.add(stretch)
+        }
+        first.add(name(flag))
+        reach = Math.max(reach, each.from + flag.width)
+      }
+      if (left === 0 && each.from >= reach) {
+        done = true
+        break
+      }
+      const theirs = over.filter((flag) => first.has(name(flag)))
+      if (theirs.length === over.length) drawn.push(each)
+      else if (theirs.length) drawn.push(piece(each.from, each.to, theirs))
+    }
+    if (!done && to < doc.content.size) continue
+    found = DecorationSet.create(doc, drawn)
+    firsts.set(all, found)
+    return found
+  }
+}
+
+/** What is drawn: every flag with Nib Plus, the first few as a taste of it, or none. */
+function drawn(value: State, doc: ProseMirrorNode): DecorationSet | undefined {
+  if (value.underline === true) return value.decorations
+  return value.underline === false ? undefined : firstFew(value.decorations, doc, value.underline)
+}
+
+export function styleCheck(rules: ReadonlySet<Rule>, { underline = true }: { underline?: boolean | number } = {}): Plugin<State> {
   return new Plugin<State>({
     key: styleCheckKey,
     state: {
@@ -127,7 +207,8 @@ export function styleCheck(rules: ReadonlySet<Rule>, { underline = true }: { und
       decorations: (state) => {
         const value = styleCheckKey.getState(state)
         // Looked up by paragraph as it's drawn, not read through for each (../indexedSet).
-        return value?.underline ? indexedOf(value.decorations) : undefined
+        const shown = value && drawn(value, state.doc)
+        return shown && indexedOf(shown)
       },
     },
     view(view) {
@@ -164,18 +245,23 @@ export const withRules = (rules: ReadonlySet<Rule>) => ({ rules }) satisfies Met
 /** The reason for an underline at `pos`, if any: for the status line, where there's no hover. */
 export function reasonAt(state: EditorState, pos: number): string | null {
   const value = styleCheckKey.getState(state)
-  if (!value?.underline) return null
-  const found = value.decorations.find(pos, pos)
+  const found = (value && drawn(value, state.doc))?.find(pos, pos)
   return (found?.[0]?.spec as { reason?: string } | undefined)?.reason ?? null
 }
 
 export const styleChecking = (state: EditorState) => styleCheckKey.getState(state) !== undefined
 
-/** How many flags the check has found so far, underlined or not. */
+/** How many suggestions the check has found so far, underlined or not: flags over the same stretch are one. */
 export function suggestions(state: EditorState): number {
   const found = styleCheckKey.getState(state)?.decorations.find() ?? []
   return found.reduce((total, decoration) => total + ((decoration.spec as { starts?: number }).starts ?? 0), 0)
 }
 
-/** Whether the flags are underlined (Nib Plus) or only counted. */
+/** How many of the suggestions are underlined as a taste, the first: 0 with Nib Plus, which underlines them all, and when none are. */
+export function styleTaste(state: EditorState): number {
+  const underline = styleCheckKey.getState(state)?.underline
+  return typeof underline === 'number' ? underline : 0
+}
+
+/** Whether every flag is underlined (Nib Plus): not when they're only counted, or only the first few are drawn. */
 export const styleUnderlined = (state: EditorState) => styleCheckKey.getState(state)?.underline === true

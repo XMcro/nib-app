@@ -1,36 +1,53 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { FEATURES_HERE } from '../lib/featureList'
+import { FEATURES, setFeatures, startAs, useFeatures, type Features } from '../lib/features'
 import { IMPORT_ACCEPT } from '../lib/importApps'
+import { readJson, writeJson } from '../lib/jsonStorage'
+import { LETTERS_OFF_LINE, LETTERS_SWITCH, LETTERS_WELCOME_LINE, setLetters, useLetters } from '../lib/letters'
 import { lock, type LockStatus } from '../lib/lock'
 import { motion } from '../lib/motion'
-import { macApp, nativeApp } from '../lib/platform'
-import { markWriterTypeAsked } from '../lib/writerTypeAsked'
-import { NibMark } from './NibMark'
+import { keptHere, yoursHere } from '../lib/onlyHere'
+import { nativeApp } from '../lib/platform'
+import { markWriterTypeAsked, writerTypeAsked } from '../lib/writerTypeAsked'
+import { MailboxIcon } from './Mailbox'
+import { Switch } from './SettingsParts'
 import { Sheet } from './Sheet'
 import { WriterType } from './WriterType'
 
 /**
  * The first thing a new device sees (App: an empty library with sync off):
- * three pages to swipe through, each drawn as it comes into view: what Nib
- * is, what kind of writer this is (components/WriterType: each kind's start,
- * and every switch of lib/features to change there), and that the writing is
- * yours alone.
- * The three ways in stay below them all: a new note, the writing from another
+ * two pages to swipe through, each drawn as it comes into view: what kind of
+ * writer this is (components/WriterType: each kind's start, and every switch
+ * of lib/features to change there), with Skip to a note at once; then what
+ * Nib is, yours on this device (copy draft §40).
+ * The three ways in stay below them both: a new note, the writing from another
  * device, or another app's notes. Full screen on a phone; on a wider screen,
  * each page's picture on one side and its words on the other. Once only
  * (lib/newDevice).
  */
 
+/** The switches as the device had them, and as the welcome started them (a note-taker's): `toSync`'s. */
+type Start = { before: Features; after: Features }
+const START = 'nib-welcome-start'
+
 /** Each part rises in turn (index.css .nib-hello), this long after its page is shown. */
 const after = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
-function unlockLine(status: LockStatus | null): string {
-  if (!status) return 'Lock Nib, and share only what you choose.'
+/** The Private point's last words: the lock as the device has it. Nothing till the device has said. */
+function lockLine(status: LockStatus | null): string {
+  if (!status) return ''
   const secret = status.device === 'Mac' ? 'your password' : 'your passcode'
   const biometry = { faceID: 'Face ID', touchID: 'Touch ID', opticID: 'Optic ID', none: secret }[status.biometry]
-  return `Lock Nib with ${biometry}. Share only what you choose.`
+  return ` Lock it with ${biometry}.`
 }
 
-type Point = { title: string; line: string; icon: ReactNode }
+type Point = {
+  title: string
+  line: string
+  icon: ReactNode
+  /** A switch at the row's end, and what's said under the row while it's off. */
+  toggle?: { on: boolean; set: (on: boolean) => void; off: string }
+}
 
 const card =
   'rounded-xl bg-paper px-[15px] py-4 shadow-[0_0_0_1px_rgba(0,0,0,0.05),0_14px_30px_rgba(24,68,118,0.14)] dark:bg-item-active dark:shadow-[0_0_0_1px_rgba(255,255,255,0.06),0_14px_30px_rgba(0,0,0,0.45)]'
@@ -55,8 +72,33 @@ export function Welcome({
   // Pages drawn so far: each one's picture plays the first time it's shown.
   const [shown, setShown] = useState<number[]>([0])
 
+  const features = useFeatures()
+  const letters = useLetters()
+  // A new device starts as a note-taker: ticked on the first page on every device, and what Skip leaves on (the owner's
+  // word, 14 December). Nib as it was, nearly everything on, was no kind's start: Custom. Inkwell is left unasked, off
+  // as a note-taker has it, to be offered later as ever. Once: should the welcome come back before it was left, what
+  // was picked stays. And seen, the kinds aren't asked again in a sheet of their own (lib/writerTypeAsked).
+  // Kept on the device, not in memory: iOS may end Nib mid-welcome, and the welcome opened again still knows them.
+  const startPlain = useEffectEvent(() => {
+    if (!writerTypeAsked()) {
+      const start: Start = { before: features, after: startAs('notes', features, FEATURES_HERE) }
+      writeJson(START, start)
+      setFeatures(start.after)
+    }
+    markWriterTypeAsked()
+  })
+  // Syncing from another device, a writer isn't starting out: the switches go back to how this device had them, unless
+  // they've picked since, and what their library was made with is turned on as it comes (components/SyncPanel,
+  // lib/madeWith). Not a note-taker's start (the owner's word, 14 December).
+  function toSync() {
+    const start = readJson<Start | null>(START, null)
+    if (start && FEATURES.every((feature) => features[feature] === start.after[feature])) setFeatures(start.before)
+    onSync()
+  }
+
   useEffect(() => {
     if (nativeApp) void lock.status().then(setUnlock, () => {})
+    startPlain()
   }, [])
 
   // Next goes on the last page; if it had focus, the welcome keeps it, or the arrow keys and Escape would stop.
@@ -64,12 +106,7 @@ export function Welcome({
     if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus()
   }, [current])
 
-  // Whether the button below leads to the page about what they write: before it, till it's been seen. Past it unseen, by the last dot, they've chosen to.
-  const leading = current < TYPE_PAGE && !shown.includes(TYPE_PAGE)
-
   function show(page: number) {
-    // The kinds of writer, seen: not asked again in a sheet of its own (lib/writerTypeAsked).
-    if (page === TYPE_PAGE) markWriterTypeAsked()
     setCurrent(page)
     setShown((pages) => (pages.includes(page) ? pages : [...pages, page]))
   }
@@ -103,39 +140,41 @@ export function Welcome({
     show(next)
   }
 
-  const pages: { title: string; line: string; points: Point[]; /** In place of points: the kinds of writer (components/WriterType). */ body?: ReactNode; art: ReactNode }[] = [
+  const pages: {
+    title: string
+    line: string
+    points: Point[]
+    /** In place of points: the kinds of writer (components/WriterType). */
+    body?: ReactNode
+    art: ReactNode
+    /** On a phone, a smaller picture: all its points in view on a standard iPhone, without scrolling (the owner's word, 14 December), the letters' row too (1.20.0). */
+    smallArt?: boolean
+  }[] = [
     {
       title: 'Welcome to Nib',
-      line: 'A quiet place to write. No account to make, and nothing to set up.',
-      points: [
-        {
-          title: 'Notes and pages',
-          line: 'Jot it down in Notes. Write it out in Pages.',
-          icon: <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4" />,
-        },
-        {
-          title: 'Room to think',
-          line: 'Focus mode clears away everything but the words.',
-          icon: <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 12h6" />,
-        },
-      ],
-      art: <PageAndNote />,
-    },
-    {
-      title: 'How do you write?',
-      line: 'Pick where to start. Everything under it is yours to turn on or off, here and later in Settings → Features.',
+      line: 'How do you write? Pick where to start. Everything under it is yours to turn on or off, here and later in Settings → Features.',
       points: [],
       body: <WriterType />,
       art: <Kinds />,
     },
     {
-      title: 'Yours alone',
-      // Every way it can leave, as Settings says them: it named two, and no writing group (the audit of 2026-11-29).
-      line: `Your writing stays on ${macApp ? 'this Mac' : 'this device'}. It leaves only if you share a draft, turn on sync, post it to a writing group, send it to your blog or back it up to a folder elsewhere.`,
+      title: yoursHere(),
+      line: 'A quiet place to write, with nothing to set up.',
       points: [
         {
-          title: 'Locked when you like',
-          line: unlockLine(unlock),
+          title: 'No account',
+          line: 'Nothing to sign up for. Open Nib and write.',
+          icon: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
+        },
+        {
+          title: 'Works offline',
+          line: 'Writing, saving and searching need no connection.',
+          icon: <path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.6 4.25 4.25 0 0 0 7 18zM4 4l16 16" />,
+        },
+        {
+          title: 'Private',
+          // Every way it can leave, as Settings says them (the audit of 2026-11-29).
+          line: `Your writing leaves only if you share a draft, turn on sync, post it to a writing group, send it to your blog or back it up to a folder elsewhere.${lockLine(unlock)}`,
           icon: (
             <>
               <rect x="5" y="11" width="14" height="9" rx="2" />
@@ -144,13 +183,19 @@ export function Welcome({
           ),
         },
         {
-          title: 'Free to take with you',
-          // Not "everything": a locked note stays out of an export till its lock is taken off (fileActions `exportAll`; the audit of 2026-11-29).
-          line: 'Export your writing as Markdown, free, always.',
+          ...keptHere(),
           icon: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
+        },
+        // Letters after an update, on unless turned off here (lib/letters).
+        {
+          title: LETTERS_SWITCH,
+          line: LETTERS_WELCOME_LINE,
+          icon: <MailboxIcon size={18} />,
+          toggle: { on: letters.on, set: setLetters, off: LETTERS_OFF_LINE },
         },
       ],
       art: <Locked />,
+      smallArt: true,
     },
   ]
 
@@ -191,7 +236,7 @@ export function Welcome({
                   as short as a phone's on its side, or the first iPhone SE's, a smaller picture: over them, it left
                   room only for the title, and on its side for none of it, with nothing to say the page scrolled (the
                   audit of 2026-11-29). */}
-              <div className="flex min-h-[290px] w-[330px] shrink-0 items-center justify-center bg-plus-wash [-webkit-text-size-adjust:100%] phone:mt-4 phone:min-h-[260px] phone:bg-transparent phone:[@media(max-height:600px)]:[zoom:0.75] [@media(max-width:639px)_and_(min-height:501px)]:w-full">
+              <div className={`flex min-h-[290px] w-[330px] shrink-0 items-center justify-center bg-plus-wash [-webkit-text-size-adjust:100%] phone:mt-4 phone:min-h-[260px] phone:bg-transparent ${page.smallArt ? 'phone:[zoom:0.3]' : 'phone:[@media(max-height:600px)]:[zoom:0.75]'} [@media(max-width:639px)_and_(min-height:501px)]:w-full`}>
                 {page.art}
               </div>
               {/* Upright on a screen as short as the first iPhone SE's, less room over the words and between them and the
@@ -212,22 +257,46 @@ export function Welcome({
                   {page.line}
                 </p>
                 {page.body ? (
-                  <div className="nib-hello mt-6 pb-3 phone:mt-5" style={after(300)}>
+                  <div className="nib-hello mt-6 pb-3 phone:mt-5" style={after(i === 0 ? 500 : 300)}>
                     {page.body}
                   </div>
                 ) : (
-                  <ul className="mt-7 flex flex-col gap-[18px] phone:mt-6 phone:gap-4 [@media(max-width:639px)_and_(min-height:501px)_and_(max-height:600px)]:mt-2">
+                  <ul className="mt-7 flex flex-col gap-[18px] phone:mt-4 phone:gap-3 [@media(max-width:639px)_and_(min-height:501px)_and_(max-height:600px)]:mt-2">
                     {page.points.map((point, j) => (
-                      <li key={point.title} className="nib-hello flex items-center gap-[13px]" style={after((i === 0 ? 500 : 300) + j * 60)}>
-                        <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-plus-wash text-plus-ink">
-                          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                            {point.icon}
-                          </svg>
+                      <li key={point.title} className="nib-hello flex flex-wrap items-center gap-x-[13px]" style={after((i === 0 ? 500 : 300) + j * 60)}>
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-plus-wash text-plus-ink [--nib-mailbox-face:var(--color-plus-wash)]">
+                          {point.toggle ? (
+                            point.icon
+                          ) : (
+                            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                              {point.icon}
+                            </svg>
+                          )}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="text-[14.5px] font-semibold phone:text-[15px]">{point.title}</div>
                           <div className="mt-px text-[13px] text-muted phone:text-[13.5px]">{point.line}</div>
                         </div>
+                        {point.toggle && (
+                          <>
+                            <Switch
+                              on={point.toggle.on}
+                              label={point.title}
+                              onClick={() => {
+                                const turnedOff = point.toggle?.on
+                                point.toggle?.set(!turnedOff)
+                                // Turned off, what it says under it is brought into sight: the row is the page's last, and on a phone,
+                                // where the page scrolls, the line was half cut at its foot (the hand test of 16 December).
+                                const scroller = track.current?.children[i]
+                                if (turnedOff) requestAnimationFrame(() => scroller?.scrollTo({ top: scroller.scrollHeight, behavior: motion() ? 'smooth' : 'auto' }))
+                              }}
+                            />
+                            {/* Kept in the page, empty while on, so that turning it off is read out. */}
+                            <p role="status" className={point.toggle.on ? 'sr-only' : 'mt-1 w-full pl-[49px] text-[12.5px] leading-[1.45] text-muted phone:text-[13px]'}>
+                              {point.toggle.on ? '' : point.toggle.off}
+                            </p>
+                          </>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -253,16 +322,10 @@ export function Welcome({
               <span className={`block h-1.5 rounded-full transition-all ${i === current ? 'w-4 bg-ink' : 'w-1.5 bg-line'}`} />
             </button>
           ))}
-          {/* Not beside the button below while that is Next itself. */}
-          {current < PAGES - 1 && !leading && (
-            <button onClick={() => go(current + 1)} className={`${quiet} max-lg:hidden`}>
-              Next
-            </button>
-          )}
         </div>
         <span className="flex-1 max-lg:hidden" />
         <div className="flex flex-wrap items-center justify-center max-lg:order-last phone:-mx-7">
-          <button onClick={onSync} className={quiet}>
+          <button onClick={toSync} className={quiet}>
             Sync from another device
           </button>
           <span aria-hidden="true" className="text-[13px] text-muted">
@@ -283,52 +346,26 @@ export function Welcome({
             />
           </label>
         </div>
-        {/* Till the page about what they write has been seen, it leads there: it started a note from the first page, and that page went unseen (the owner's word, 13 December). */}
-        <button
-          onClick={leading ? () => go(TYPE_PAGE) : onStart}
-          className="nib-tap h-10 cursor-pointer rounded-[10px] bg-ink px-5 text-[14px] font-semibold whitespace-nowrap text-paper max-lg:h-11 phone:h-[52px] phone:rounded-[14px] phone:text-[16px]"
-        >
-          {leading ? 'Next' : 'Start writing'}
-        </button>
+        {/* Next to the page about Nib, or Skip it to a note at once; from there, Start writing (copy draft §40). */}
+        <div className="flex items-center gap-2">
+          {current < PAGES - 1 && (
+            <button onClick={onStart} className={quiet}>
+              Skip
+            </button>
+          )}
+          <button
+            onClick={current < PAGES - 1 ? () => go(current + 1) : onStart}
+            className="nib-tap h-10 cursor-pointer rounded-[10px] bg-ink px-5 text-[14px] font-semibold whitespace-nowrap text-paper max-lg:h-11 max-lg:flex-1 phone:h-[52px] phone:rounded-[14px] phone:text-[16px]"
+          >
+            {current < PAGES - 1 ? 'Next' : 'Start writing'}
+          </button>
+        </div>
       </div>
     </Sheet>
   )
 }
 
-const PAGES = 3
-/** The page that asks what kind of writer this is. */
-const TYPE_PAGE = 1
-
-/** A page and a note, the nib writing a line under the note. */
-function PageAndNote() {
-  return (
-    <div role="img" aria-label="A page and a note in Nib, the note’s last words underlined in ink" className="relative h-[250px] w-[316px]">
-      <div className="nib-hello absolute top-[18px] left-0" style={after(50)}>
-        <div className={`h-[214px] w-[186px] -rotate-6 ${card}`}>
-          <div className={label}>Page</div>
-          <div className="mt-1.5 mb-[7px] text-[13px] font-semibold">Chapter one</div>
-          <div className="text-[9.5px] leading-[1.6] text-ink/75">
-            Every evening at six, Mara climbed the ninety-one steps with a tin of oil and a notebook. The light did not need her. It had been automatic for eleven
-            years. She went anyway.
-          </div>
-        </div>
-      </div>
-      <div className="nib-hello absolute top-[46px] left-[116px]" style={after(200)}>
-        <div className={`relative h-[170px] w-[200px] rotate-[4deg] ${card}`}>
-          <div className={label}>Note</div>
-          <div className="mt-1.5 mb-[7px] text-[13px] font-semibold">First thought</div>
-          <div className="text-[11px] leading-[1.55] text-ink/75">Everything worth keeping starts as a sentence.</div>
-          <svg aria-hidden="true" className="nib-welcome-stroke absolute top-[104px] left-[14px]" width="118" height="14" viewBox="0 0 118 14" fill="none">
-            <path d="M3 9C20 4 36 11 56 7S94 3 115 8" stroke="#2a93ff" strokeWidth="2.6" strokeLinecap="round" pathLength={1} />
-          </svg>
-          <div className="nib-hello-pen absolute top-[112px] left-[118px]">
-            <NibMark className="block h-[34px] w-[21px] origin-top -rotate-[150deg] text-ink" />
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
+const PAGES = 2
 
 /** What else there is to write: a book's chapters, a scene of a script, a list half ticked. */
 function Kinds() {

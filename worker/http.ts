@@ -88,6 +88,19 @@ export function networksOf(request: Request, secret: string | undefined, purpose
  */
 export const fromHere = (request: Request) => /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)/.test(request.headers.get('CF-Connecting-IP') ?? '')
 
+/**
+ * `answer`, or null if it hasn't come in `ms`. The wait is let go of as soon as there's an answer: left to run out,
+ * it kept a group's Durable Object awake for the rest of its second after every request (the audit of 15 December).
+ */
+export async function within<T>(ms: number, answer: Promise<T> | undefined): Promise<T | null> {
+  let wait: ReturnType<typeof setTimeout> | undefined
+  try {
+    return (await Promise.race([answer, new Promise<null>((resolve) => (wait = setTimeout(resolve, ms, null)))])) ?? null
+  } finally {
+    if (wait !== undefined) clearTimeout(wait)
+  }
+}
+
 /** A body past its route's limit: answered 413. */
 export class TooLarge extends Error {}
 

@@ -205,7 +205,7 @@ export function ManuscriptPanel({
               key={view}
               aria-pressed={view === 'cards' ? cards : view === 'cast' ? people : !cards && !people}
               onClick={() => show(view)}
-              className="nib-tap cursor-pointer rounded-[4px] px-2.5 py-0.5 text-muted aria-pressed:bg-item-active aria-pressed:text-ink"
+              className="nib-tap cursor-pointer rounded-[max(4px,calc(var(--radius-md)-1px))] px-2.5 py-0.5 text-muted aria-pressed:bg-item-active aria-pressed:text-ink"
             >
               {view === 'list' ? 'List' : view === 'cards' ? 'Cards' : 'People and places'}
               {view !== 'list' && !plus && !(view === 'cast' && hasCast) && <span className="ml-1 text-[10px] text-muted">Plus</span>}
@@ -326,7 +326,7 @@ function PrintReady({ busy, onPrint }: { busy: boolean; onPrint: (trim: Trim, dr
             key={one}
             aria-pressed={one === trim}
             onClick={() => choose({ trim: one, dropCaps })}
-            className="nib-tap cursor-pointer rounded-[4px] px-2.5 py-0.5 text-muted aria-pressed:bg-item-active aria-pressed:text-ink"
+            className="nib-tap cursor-pointer rounded-[max(4px,calc(var(--radius-md)-1px))] px-2.5 py-0.5 text-muted aria-pressed:bg-item-active aria-pressed:text-ink"
           >
             {TRIMS[one].name}
           </button>

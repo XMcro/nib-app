@@ -5,9 +5,11 @@ import { Book, Days, Devices, Look, Revise, Share } from './PlusPictures'
  * Billing's FEATURES as Settings → Nib Plus shows them: six tiles, each a
  * picture and a group, every one in it a short name and a line. `of` is the
  * line of FEATURES it stands for, each once (Billing.test), so a line added
- * there has to be placed here too.
+ * there has to be placed here too. The Plus sheet (UpgradeDialog) lists the
+ * same groups by their names alone, so `only` says where one works, where
+ * that's not everywhere: its line says so here.
  */
-export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGProps<SVGSVGElement>>; items: { name: string; line: string; of: number }[] }[] = [
+export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGProps<SVGSVGElement>>; items: { name: string; line: string; of: number; only?: string }[] }[] = [
   {
     name: 'On every device',
     line: 'Sync, encrypted backup and a vault',
@@ -18,7 +20,7 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
       { name: 'Backup to a folder', line: 'Markdown once a day, on iCloud Drive, Dropbox or a drive.', of: 2 },
       { name: 'A private vault', line: 'Chosen notes behind their own passcode.', of: 32 },
       { name: 'Files with your writing', line: 'Attachments, and pictures at full quality.', of: 5 },
-      { name: 'From the share sheet', line: 'A web page from Safari, whole or as its article, on iPhone and iPad.', of: 6 },
+      { name: 'From the share sheet', line: 'A web page from Safari, whole or as its article, on iPhone and iPad.', of: 6, only: 'on iPhone and iPad' },
       { name: 'An inbox', line: 'An address other apps can send notes to.', of: 7 },
       { name: 'A picture from a link', line: 'Paste where it is, and keep it.', of: 26 },
     ],
@@ -47,6 +49,7 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
       { name: 'To your own blog', line: 'A draft on WordPress, Ghost or Micro.blog.', of: 9 },
       { name: 'Shared drafts, fuller', line: 'Readers’ notes, a password, several at once.', of: 3 },
       { name: 'Read once, then gone', line: 'A draft that deletes itself, and a count of opens.', of: 4 },
+      { name: 'A writing group of your own', line: 'Share your pieces, and start sprints.', of: 40 },
     ],
   },
   {
@@ -54,13 +57,14 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
     line: 'Side by side, comparing versions, read aloud',
     Picture: Revise,
     items: [
-      { name: 'Side by side', line: 'A second document beside the one you’re writing, on iPad and Mac.', of: 18 },
-      { name: 'Tabs', line: 'Several documents open, on iPad and Mac.', of: 19 },
+      { name: 'Side by side', line: 'A second document beside the one you’re writing, on iPad and Mac.', of: 18, only: 'on iPad and Mac' },
+      { name: 'Tabs', line: 'Several documents open, on iPad and Mac.', of: 19, only: 'on iPad and Mac' },
       { name: 'Any version, compared', line: 'Set beside the text as it is now, and a paragraph brought back.', of: 20 },
       { name: 'Style check, underlined', line: 'Each suggestion marked in your text.', of: 31 },
       { name: 'Notes to self', line: 'Every TK and note to self in one list.', of: 25 },
       { name: 'Read aloud', line: 'A sentence at a time.', of: 21 },
       { name: 'Your book as audio', line: 'Proofread by ear, away from the screen.', of: 22 },
+      { name: 'Voice notes, any length', line: 'And the recording kept with the note.', of: 41 },
     ],
   },
   {
@@ -70,7 +74,7 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
     items: [
       { name: 'Sounds to write to', line: 'Rain, a café, a fire, typewriter keys.', of: 23 },
       { name: 'Sprints and deadlines', line: 'A calendar, and your year’s stats.', of: 27 },
-      { name: 'Widgets and Shortcuts', line: 'Your goal, streak and book on the Home Screen.', of: 28 },
+      { name: 'Widgets and Shortcuts', line: 'Your goal, streak and book on the Home Screen.', of: 28, only: 'on iPhone and iPad' },
       { name: 'Reminders that come again', line: 'Daily, weekly, monthly or yearly.', of: 24 },
       { name: 'Expiry dates', line: 'A note moves itself to the trash on the day.', of: 29 },
       { name: 'Opening where you choose', line: 'And a folder for what you write next.', of: 30 },
@@ -86,8 +90,9 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
       { name: 'Saved looks', line: 'Your fonts and colours, ready on each device.', of: 35 },
       { name: 'Folders without limit', line: 'Past the three that are free, and categories too.', of: 36 },
       { name: 'A colour and icon for each folder', line: 'Picked from Nib’s drawn set.', of: 37 },
-      { name: 'Twelve more app icons', line: 'On iPhone and iPad.', of: 38 },
+      { name: 'Twelve more app icons', line: 'On iPhone and iPad.', of: 38, only: 'on iPhone and iPad' },
       { name: 'Templates without limit', line: 'Past the one that’s free.', of: 39 },
+      { name: 'Seven more wallpapers', line: 'Behind your library.', of: 42 },
     ],
   },
 ]

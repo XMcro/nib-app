@@ -104,15 +104,18 @@ export async function handleSync(request: Request, deps: Deps): Promise<Response
   const bytes = async () => (raw ??= await readBytes(request, limit))
   /** This request, among all that might carry its signature: it may ask the library more than once. */
   const once = crypto.randomUUID()
-  // What a signed request signed (worker/signing), as this server sees it.
-  const proof = async (): Promise<Proof> => {
-    const time = Number(request.headers.get('X-Nib-Time'))
-    // A file is never read here: its hash is said in a header, signed with the rest, and checked by the store as it takes the bytes.
-    const hash = sendsFile(request) ? (request.headers.get(FILE_HASH_HEADER) ?? '') : await bodyHash(await bytes())
-    const message = signedMessage({ id: libraryId, method: request.method, path: path + url.search, time, bodyHash: hash })
-    // One that changes something is taken once (worker/library `taken`); reading again changes nothing.
-    return { message, time, signature: request.headers.get('X-Nib-Signature') ?? '', ...(request.method === 'GET' ? {} : { once }) }
-  }
+  // What a signed request signed (worker/signing), as this server sees it. Worked out once: a push asks the library
+  // twice, to be let in and to be taken, and its body, up to 16 MB, was hashed for each (the audit of 15 December).
+  let proved: Promise<Proof> | undefined
+  const proof = (): Promise<Proof> =>
+    (proved ??= (async () => {
+      const time = Number(request.headers.get('X-Nib-Time'))
+      // A file is never read here: its hash is said in a header, signed with the rest, and checked by the store as it takes the bytes.
+      const hash = sendsFile(request) ? (request.headers.get(FILE_HASH_HEADER) ?? '') : await bodyHash(await bytes())
+      const message = signedMessage({ id: libraryId, method: request.method, path: path + url.search, time, bodyHash: hash })
+      // One that changes something is taken once (worker/library `taken`); reading again changes nothing.
+      return { message, time, signature: request.headers.get('X-Nib-Signature') ?? '', ...(request.method === 'GET' ? {} : { once }) }
+    })())
   // The library, asked by the code's hash or by a signature.
   const who = async (): Promise<Asker> => authHash ?? (await proof())
   const asked = async (ask: (stub: LibraryRequests, asker: Asker) => Promise<Call>): Promise<Call> => {

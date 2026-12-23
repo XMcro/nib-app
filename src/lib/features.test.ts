@@ -48,13 +48,12 @@ describe('the features a writer picks', () => {
 
   // The owner's table of 12 December: what each kind of writer starts with.
   it('starts each kind of writer with what was approved for it, stamps in none', async () => {
-    const { FEATURES, TYPE_FEATURES, TYPE_INKWELL, WRITER_TYPES } = await import('./features')
+    const { FEATURES, TYPE_FEATURES, WRITER_TYPES } = await import('./features')
     const on = (type: (typeof WRITER_TYPES)[number]) => FEATURES.filter((feature) => TYPE_FEATURES[type][feature])
-    expect(on('notes')).toEqual(['todos', 'voiceNotes', 'templates', 'reminders', 'tabs', 'shareDraft'])
+    expect(on('notes')).toEqual(['todos', 'voiceNotes', 'templates', 'reminders', 'shareDraft'])
     expect(on('books')).toEqual(['manuscripts', 'templates', 'tabs', 'readAloud', 'styleCheck', 'notesToSelf', 'focusSounds', 'sprints', 'dailyGoal', 'shareDraft', 'groups', 'submissions'])
     expect(on('screenplays')).toEqual(['screenplays', 'templates', 'tabs', 'readAloud', 'notesToSelf', 'focusSounds', 'sprints', 'dailyGoal', 'shareDraft', 'groups', 'submissions'])
     expect(on('everything')).toEqual(FEATURES.filter((feature) => feature !== 'stamps'))
-    expect(TYPE_INKWELL).toEqual({ notes: false, books: true, screenplays: true, everything: true })
   })
 
   it('names the kind of writer a set of switches is the start of, and none once one is changed', async () => {
@@ -63,18 +62,54 @@ describe('the features a writer picks', () => {
     const features = await import('./features')
     const { result } = renderHook(() => features.useFeatures())
     // A writer from before these: their own mix.
-    expect(features.typeOf(result.current, true)).toBeNull()
+    expect(features.typeOf(result.current)).toBeNull()
     act(() => features.setFeatures(features.TYPE_FEATURES.books))
-    expect(features.typeOf(result.current, true)).toBe('books')
-    expect(features.typeOf(result.current, false)).toBeNull()
+    expect(features.typeOf(result.current)).toBe('books')
     act(() => features.setFeature('todos', true))
-    expect(features.typeOf(result.current, true)).toBeNull()
+    expect(features.typeOf(result.current)).toBeNull()
     act(() => features.setFeature('todos', false))
-    expect(features.typeOf(result.current, true)).toBe('books')
+    expect(features.typeOf(result.current)).toBe('books')
     // Kept, as Nib opens again.
     vi.resetModules()
     const reopened = await import('./features')
-    expect(reopened.typeOf(renderHook(() => reopened.useFeatures()).result.current, true)).toBe('books')
+    expect(reopened.typeOf(renderHook(() => reopened.useFeatures()).result.current)).toBe('books')
+  })
+
+  // 1.10.18's Note-taker had tabs on: a writer who picked it then is still a Note-taker, their switches as they were.
+  it('still names a Note-taker from 1.10.18, whose start had tabs, and changes none of their switches', async () => {
+    const { TYPE_FEATURES } = await import('./features')
+    const then = { ...TYPE_FEATURES.notes, tabs: true, stamps: true }
+    localStorage.clear()
+    localStorage.setItem('nib-features', JSON.stringify(then))
+    vi.resetModules()
+    const features = await import('./features')
+    const { result } = renderHook(() => features.useFeatures())
+    expect(features.typeOf(result.current)).toBe('notes')
+    expect(result.current).toEqual(then)
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toEqual(then)
+    // Tabs turned off since: today's Note-taker. On again: as they had it.
+    act(() => features.setFeature('tabs', false))
+    expect(features.typeOf(result.current)).toBe('notes')
+    act(() => features.setFeature('tabs', true))
+    expect(features.typeOf(result.current)).toBe('notes')
+    // Any other switch changed: their own mix.
+    act(() => features.setFeature('todos', false))
+    expect(features.typeOf(result.current)).toBeNull()
+  })
+
+  it('calls a Note-taker since 1.10.19 who turns tabs on their own mix, as with any switch', async () => {
+    localStorage.clear()
+    vi.resetModules()
+    const features = await import('./features')
+    const { result } = renderHook(() => features.useFeatures())
+    act(() => features.setFeatures(features.TYPE_FEATURES.notes))
+    expect(features.typeOf(result.current)).toBe('notes')
+    act(() => features.setFeature('tabs', true))
+    expect(features.typeOf(result.current)).toBeNull()
+    // Opened again later, still: what's decided is decided as Nib first opens this version.
+    vi.resetModules()
+    const reopened = await import('./features')
+    expect(reopened.typeOf(renderHook(() => reopened.useFeatures()).result.current)).toBeNull()
   })
 
   it('gives the same answer each time while nothing changes, as React asks of a store', async () => {

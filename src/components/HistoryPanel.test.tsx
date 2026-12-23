@@ -38,7 +38,7 @@ function setup(revisions: Revision[]) {
 describe('HistoryPanel', () => {
   it('says when a document has no history yet', () => {
     setup([])
-    expect(screen.getByText('No earlier versions yet.')).toBeTruthy()
+    expect(screen.getByText('No earlier versions yet. Nib keeps them as you write.')).toBeTruthy()
   })
 
   it('labels the newest revision Current and dates the rest', () => {

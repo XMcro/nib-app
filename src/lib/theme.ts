@@ -17,6 +17,9 @@ export type Mode = 'light' | 'dark' | 'system'
  * offered once Christmas Day's present (lib/rewards) has been opened, and
  * kept after, Plus or not.
  */
+/** Why Nib Plus opened, for a theme of its own (Commands, Settings → Look). */
+export const themePlus = (label: string) => `${label} is one of the Nib Plus themes.`
+
 export const NAMED = [
   { id: 'midnight-blue', label: 'Midnight Blue', dark: true, plus: false, shell: '#1c232d' },
   { id: 'clean-blue', label: 'Clean Blue', dark: false, plus: false, shell: '#e8ebf0' },

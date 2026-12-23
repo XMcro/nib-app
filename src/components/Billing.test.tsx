@@ -172,6 +172,19 @@ describe('Billing in the app', () => {
     expect(await screen.findByRole('radio', { name: /Yearly/ })).toBeTruthy()
   })
 
+  it('says why Nib Plus is there, and that free stays free', async () => {
+    setup()
+    await screen.findByRole('radio', { name: /Yearly/ })
+    expect(screen.getByText('Sync, encrypted backup and a few other features run on Nib’s servers, which cost money to keep going. Nib Plus pays for them, and it supports an independent developer. Features that are free today stay free.')).toBeTruthy()
+  })
+
+  // Sent here by something of Plus's in Settings: what it is, before the plans (copy draft §40).
+  it('says what it was opened for, above the plans', async () => {
+    render(<Billing entitlement={{ active: false }} reason="Accent colours are part of Nib Plus." onEntitlement={vi.fn()} onOpenSync={vi.fn()} />)
+    await screen.findByRole('radio', { name: /Yearly/ })
+    expect(screen.getByText('Accent colours are part of Nib Plus.')).toBeTruthy()
+  })
+
   it('shows what Plus gives as six tiles, every line of the list in one of them', async () => {
     setup()
     const tiles = within(screen.getByRole('list', { name: 'What Nib Plus gives' })).getAllByRole('button')

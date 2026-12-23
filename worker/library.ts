@@ -412,6 +412,10 @@ export class Library {
     return this.sql.transaction(() => {
       const before = this.bytes()
       let total = before
+      // Where the last record came in the library's order: read once and written once for the push, not for each of
+      // its records (the audit of 15 December).
+      const last = Number(this.get('seq') ?? 0)
+      let seq = last
       const results = records.map((record): PushResult => {
         const current = this.sql.all('SELECT seq, size FROM records WHERE k = ?', record.k)[0]
         const currentSeq = current ? Number(current.seq) : 0
@@ -424,8 +428,7 @@ export class Library {
         const next = total - Number(current?.size ?? 0) + size
         if (next > this.limit) return { k: record.k, error: 'full' }
         total = next
-        const seq = Number(this.get('seq') ?? 0) + 1
-        this.set('seq', seq)
+        seq++
         this.sql.run(
           'INSERT INTO records (k, seq, deleted, size) VALUES (?, ?, ?, ?) ON CONFLICT (k) DO UPDATE SET seq = excluded.seq, deleted = excluded.deleted, size = excluded.size, expired = 0',
           record.k,
@@ -440,6 +443,7 @@ export class Library {
         return { k: record.k, s: seq }
       })
       if (total !== before) this.set('bytes', total)
+      if (seq !== last) this.set('seq', seq)
       return results
     })
   }
@@ -683,7 +687,10 @@ export class Library {
     if (!this.entitled(now)) throw new Refused(402, 'Nib Plus is not active for this library.')
     this.expireInbox(now)
     if (this.postsToday(now) >= INBOX_DAILY) throw new Refused(429, 'This inbox has taken all it takes in a day.')
-    const waiting = this.sql.all('SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(p)), 0) AS bytes FROM inbox')[0]
+    // By its bytes, as the 20 MB are, and as each post's record says them (`octet_length`): no post is read. Its letters
+    // are counted by reading every post through, 6.6 ms for 14 posts of 1.2 MB where this is 0.01; and the bytes of a
+    // copy of each (`LENGTH(CAST(p AS BLOB))`, the audit of 15 December) still read them all, 2.2 ms (its break test).
+    const waiting = this.sql.all('SELECT COUNT(*) AS n, COALESCE(SUM(octet_length(p)), 0) AS bytes FROM inbox')[0]
     if (Number(waiting.n) >= INBOX_WAITING || Number(waiting.bytes) >= INBOX_BYTES) throw new Refused(507, 'This inbox is full. Open Nib to take in what’s waiting.')
     return key
   }

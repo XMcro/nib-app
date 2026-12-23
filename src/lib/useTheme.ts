@@ -3,9 +3,23 @@ import { flushSync } from 'react-dom'
 import { useBuddy } from './buddy'
 import { count } from './counts'
 import { nibWindow } from './keyboard'
-import { applyLook, setLookPlus, useLook } from './look'
+import { applyLook, setLook, setLookPlus, useLook } from './look'
 import { nativeApp } from './platform'
-import { applyTheme, effectiveTheme, isDark, NAMED, named, readTheme, WINTER, writeTheme, type Theme } from './theme'
+import { applyTheme, effectiveTheme, isDark, NAMED, named, readTheme, themePlus, WINTER, writeTheme, type Theme } from './theme'
+import { leaveOff, putBack, readTried, tryOn, useTried } from './trying'
+
+/**
+ * One of Nib Plus's named themes tried on without it, under its name: worn till Nib closes, never kept (lib/trying).
+ * With the cross-fade a chosen theme has (changeTheme).
+ */
+export function tryTheme(next: Theme, name: string) {
+  const swap = () => {
+    flushSync(() => tryOn({ part: 'theme', name, reason: themePlus(name) }, { theme: next }))
+    applyTheme(next)
+  }
+  if (document.startViewTransition) document.startViewTransition(swap).ready.catch(() => {})
+  else swap()
+}
 
 /** The theme and the look, put on the page; changing the theme; and the theme's rows in the palette. */
 export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyles: readonly string[] = []) {
@@ -14,7 +28,22 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
   // Lives here rather than in Settings: 'system' must keep tracking the OS
   // even while the settings panel is closed.
   // A Nib Plus theme shows only with Plus; without it, System.
-  const shownTheme = effectiveTheme(theme, plusGate)
+  // Or one of Plus's tried on without it (lib/trying): drawn till Nib closes or it's put back, and never written.
+  const triedTheme = useTried().theme
+  const trying = plusGate.known && !plusGate.active ? triedTheme : undefined
+  const shownTheme = trying ?? effectiveTheme(theme, plusGate)
+  // Nib Plus bought, or its days begun, with a look tried on: it is theirs now, kept as if chosen.
+  useEffect(() => {
+    if (!plusGate.known || !plusGate.active) return
+    const { theme: wearing, look: parts, trials } = readTried()
+    if (!trials.length) return
+    putBack()
+    if (Object.keys(parts).length) setLook(parts)
+    if (wearing) {
+      writeTheme(wearing)
+      setTheme(wearing)
+    }
+  }, [plusGate.known, plusGate.active])
   // Customize's choices: the Plus half only with Plus, like a Plus theme. Put
   // on <html> before the first paint, so a chosen size or font never shows
   // the default first.
@@ -40,7 +69,8 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
       // Plus only once the App Store has said: till then the cover keeps what
       // the last launch knew. Said as none, a launch's Inkwell went from blue
       // to the theme's ink and back to blue (the owner's recording, 13 December).
-      if (!nativeApp) return
+      // Not in a theme only tried on: the next launch would open under a cover in colours that have gone back.
+      if (!nativeApp || trying) return
       const colors = getComputedStyle(document.documentElement)
       const color = (name: string) => colors.getPropertyValue(name).trim()
       const plus = plusGate.known ? plusGate.active : undefined
@@ -49,10 +79,12 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
     apply()
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [shownTheme, look.ownTheme, inkwell, plusGate.active, plusGate.known, look.motion])
+  }, [shownTheme, trying, look.ownTheme, inkwell, plusGate.active, plusGate.known, look.motion])
 
   function changeTheme(next: Theme) {
     count('theme_changed')
+    // A theme chosen is no longer one tried on.
+    leaveOff(['theme'])
     writeTheme(next)
     // A cross-fade from the old picture to the new (index.css), with the new
     // theme on the page before the new picture is taken. Where there are no
@@ -84,7 +116,7 @@ export function useTheme(plusGate: { active: boolean; known: boolean }, keptStyl
         id: `theme-${one.id}`,
         label: `Appearance: ${one.label}`,
         searchOnly: true,
-        run: () => (one.plus && !plusGate.active ? askPlus(`${one.label} is one of the Nib Plus themes.`) : changeTheme(one.id)),
+        run: () => (one.plus && !plusGate.active ? askPlus(themePlus(one.label)) : changeTheme(one.id)),
       })),
     ],
   }

@@ -4,6 +4,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import './index.css'
 import { db } from './db/db'
 import type { Capture } from './lib/inbox'
+import { setOwn } from './lib/folderSettings'
 import { localDay } from './lib/time'
 
 /**
@@ -47,6 +48,13 @@ vi.mock('./lib/lock', async (importOriginal) => ({
   coveredNow: async () => cover.locked,
 }))
 
+// Nib Plus, for what needs it here (New screenplay): off unless a test says.
+const subscriber = vi.hoisted(() => ({ active: false }))
+vi.mock('./lib/plus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./lib/plus')>()
+  return { ...actual, usePlus: () => [{ active: subscriber.active }, () => {}, true] }
+})
+
 const { App } = await import('./App')
 const editorFocused = () => document.activeElement?.closest('.ProseMirror') != null
 const wait = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)))
@@ -63,12 +71,15 @@ beforeEach(() => {
   localStorage.setItem('nib-firsts', JSON.stringify({ done: [], away: true })) // first steps, put away: a library already here is given them (firsts.browser.test)
   cover.locked = false
   links.listening = false
+  subscriber.active = false
 })
 afterEach(() => void vi.useRealTimers())
 afterEach(cleanup)
 
 describe('in the iOS app', () => {
-  it('opens on the list, and leaves the keyboard down until the note is tapped', async () => {
+  // The pen on a phone, New note on an iPad: a new note with the keyboard up, as the welcome's Start writing (the owner's
+  // word, 14 December; till then it waited to be tapped).
+  it('opens on the list with the keyboard down, and New note opens a note with it up, ready to type', async () => {
     await page.viewport(375, 812)
     await act(async () => void render(<App />))
     await wait()
@@ -76,13 +87,69 @@ describe('in the iOS app', () => {
     expect(editorFocused()).toBe(false)
 
     await act(async () => screen.getByRole('button', { name: /New note/ }).click())
-    await wait()
-    expect(editorFocused()).toBe(false)
-
-    await userEvent.click(document.querySelector('.ProseMirror')!)
-    expect(editorFocused()).toBe(true)
+    await expect.poll(editorFocused).toBe(true)
     // With the keyboard up comes the formatting bar, as in Notes.
     expect(await screen.findByRole('toolbar', { name: 'Formatting' })).toBeTruthy()
+    await userEvent.keyboard('Typed at once')
+    await expect.poll(() => document.querySelector('.ProseMirror')!.textContent).toContain('Typed at once')
+  })
+
+  // A folder with a template of its own starts its new notes from it (lib/folderSettings): New opens that one ready to type.
+  it('opens a new note from the folder’s own template with the keyboard up', async () => {
+    const at = Date.now()
+    const body = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
+    await db.items.bulkPut([
+      { id: 'scene', kind: 'note', template: true, body: body('SCENE'), version: 1, rev: 1, createdAt: at, updatedAt: at },
+      { id: 'old', kind: 'note', folder: 'Novel', body: body('Old scene'), version: 1, rev: 1, createdAt: at, updatedAt: at },
+    ])
+    setOwn('Novel', { template: 'scene' })
+    await page.viewport(375, 812)
+    await act(async () => void render(<App />))
+    // The folder's chip, found by its text as the Commands button is above: a coarse pointer's chips aren't found by role here.
+    await expect.poll(() => [...document.querySelectorAll('[role=group] button')].some((button) => button.textContent?.startsWith('Novel'))).toBe(true)
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role=group] button')].find((button) => button.textContent?.startsWith('Novel'))!.click())
+    await expect.poll(() => document.querySelector('.nib-library')?.textContent).toContain('Old scene')
+    await act(async () => screen.getByRole('button', { name: /New note/ }).click())
+    await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toContain('SCENE')
+    await expect.poll(editorFocused).toBe(true)
+  })
+
+  // As the pen and New note: New screenplay in Pages, and New note in Commands (the owner's word, 14 December).
+  it('opens a new screenplay from Pages with the keyboard up', async () => {
+    subscriber.active = true
+    await page.viewport(375, 812)
+    await act(async () => void render(<App />))
+    await wait()
+    await act(async () => [...document.querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Pages')!.click())
+    await act(async () => (await screen.findByRole('button', { name: 'New screenplay' })).click())
+    await expect.poll(() => document.querySelector('.ProseMirror.nib-editor-page')).not.toBeNull()
+    await expect.poll(editorFocused).toBe(true)
+  })
+
+  it('opens a new note from Commands with the keyboard up', async () => {
+    await db.items.put({ id: 'kept', kind: 'note', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Written before' }] }] }, version: 1, rev: 1, createdAt: Date.now(), updatedAt: Date.now() })
+    await page.viewport(375, 812)
+    await act(async () => void render(<App />))
+    await act(async () => (await screen.findByText('Written before')).click())
+    await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toContain('Written before')
+    await wait()
+    expect(editorFocused()).toBe(false)
+    await act(async () => [...document.querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Commands')!.click())
+    await act(async () => (await screen.findByRole('option', { name: /^New note/ })).querySelector('button')!.click())
+    await expect.poll(() => document.querySelector('.ProseMirror')?.textContent ?? '').not.toContain('Written before')
+    await expect.poll(editorFocused).toBe(true)
+  })
+
+  it('opens a note already written with the keyboard down, until it is tapped', async () => {
+    await db.items.put({ id: 'kept', kind: 'note', body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Written before' }] }] }, version: 1, rev: 1, createdAt: Date.now(), updatedAt: Date.now() })
+    await page.viewport(375, 812)
+    await act(async () => void render(<App />))
+    await act(async () => (await screen.findByText('Written before')).click())
+    await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toContain('Written before')
+    await wait()
+    expect(editorFocused()).toBe(false)
+    await userEvent.click(document.querySelector('.ProseMirror')!)
+    expect(editorFocused()).toBe(true)
   })
 
   it('opens a new page from a widget link with the keyboard up, ready to type', async () => {

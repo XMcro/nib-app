@@ -8,7 +8,8 @@ import { readDocx, type Left } from './docx'
 import { DOC_BUDGET, MAX_BYTES, allowedImageSrc, withoutAbout } from './image'
 import { fromFdx } from './fdx'
 import { fromFountain } from './fountain'
-import { htmlToBody, isNibExport, markdownToBody, markdownToHtml, parseImport } from './import'
+import { htmlToBody, isNibExport, markdownToHtml, parseImport, type Breaks } from './import'
+import { endOf, wrapWidth, wrapsAt } from './wraps'
 import { md5 } from './md5'
 import { tarEntries } from './tar'
 import { plainText } from './text'
@@ -183,7 +184,7 @@ export async function readImportFile(file: File, fallbackKind: Kind, ask?: AskPa
     if (MARKDOWN.has(extension)) {
       const words = await text()
       if (extension === 'txt' && !markdownIn(words)) addText(run, words, fallbackKind)
-      else addMarkdownFile(run, words, fallbackKind)
+      else addMarkdownFile(run, words, fallbackKind, extension === 'txt' && 'unwrapped')
     }
     else if (extension === 'json') addJson(run, await text(), file.name)
     else if (extension === 'enex') addEnex(run, await text(), file.name)
@@ -535,53 +536,62 @@ function addText(run: Run, text: string, kind: Kind, meta: Meta = {}) {
 
 /**
  * Whether a `.txt` is plainly Markdown, as nvALT's, Bear's and Drafts' are,
- * and read as that: front matter at its top, a heading, a link or bold.
+ * and read as that: front matter at its top, a heading, a link or bold. A link's words have no `[` in them here: with
+ * one allowed, a line of `[` and no `]` was read to its end from each of them, minutes for a megabyte (the audit of
+ * 15 December).
  */
 function markdownIn(text: string): boolean {
   const front = FRONTMATTER.exec(text)
-  return (front !== null && isFrontMatter(front[1]?.split(/\r?\n/) ?? [])) || /^#{1,6} |\[[^\]\n]+\]\(https?:|\*\*[^*\n]+\*\*/m.test(text)
+  return (front !== null && isFrontMatter(front[1]?.split(/\r?\n/) ?? [])) || /^#{1,6} |\[[^[\]\n]+\]\(https?:|\*\*[^*\n]+\*\*/m.test(text)
 }
 
-/** A line this long or longer may be one an editor wrapped at its width (`textBody`); a list's or a poem's are shorter. */
-const WRAP = 40
-
+/** A text's lines, the empty ones before the first and after the last left off. */
+const rowsOf = (text: string) => text.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n')
+/** A line that begins an item of a list, in a file with no Markdown to it. */
+const ITEM = /^\s*(?:[-*+•]|\d{1,3}[.)])\s/
 /**
  * Plain text's words: a paragraph to each run of lines between blank ones,
  * its lines kept by line breaks, as a poem's or a list's are, and indented as
  * typed. But where a line ends only because the next word wouldn't have
  * fitted, as an editor wrapping prose at a width writes it, the paragraph
- * runs on: the width is the longest line, where that's WRAP or more. Only
- * in a file most of whose lines end that way: the longest line of a poem or
- * a list always does, and isn't a wrap.
+ * runs on: only in a file whose line ends say it was wrapped, and at what
+ * width (`wrapWidth`), and only at the ends that are wraps at it. Never into
+ * a list's next item. Nor into a line set in further than the one over it, a
+ * paragraph's first where no empty line parts it from the last: those ran
+ * together in a file in four, wherever the paragraph over ended at the width
+ * (the seventh break test of the audit's fixes, 15 December). Under an item's
+ * first line it is the item going on. And a quote's lines (`>`) run on only among those as
+ * deep in it as themselves, under the first one's marks: not into the words
+ * above them, nor a quote within a quote into the one around it.
  */
 function textBody(text: string): JSONContent {
-  const rows = text.replace(/\r\n?/g, '\n').replace(/^(?:[ \t]*\n)+/, '').trimEnd().split('\n')
-  let width = 0
-  for (const row of rows) width = Math.max(width, row.length)
-  const full = (row: string, next: string) => row.length + 1 + /^\s*(\S*)/.exec(next)![1].length > width
-  let [runsOn, ends] = [0, 0]
-  for (let i = 1; i < rows.length; i++) {
-    if (!rows[i - 1].trim() || !rows[i].trim()) continue
-    if (full(rows[i - 1], rows[i])) runsOn++
-    else ends++
-  }
-  const wraps = width >= WRAP && runsOn > ends
-  const wrapped = (row: string, next: string) => wraps && full(row, next)
+  const rows = rowsOf(text)
+  const marks = rows.map((row) => /^ {0,3}(?:> ?)+/.exec(row)?.[0] ?? '')
+  const depth = marks.map((mark) => mark.split('>').length - 1)
+  const bare = (i: number) => rows[i].slice(marks[i].length)
+  const setIn = (i: number) => bare(i).length - bare(i).trimStart().length
+  const ends = rows.map((_, i) => (i && bare(i).trim() && bare(i - 1).trim() && depth[i] === depth[i - 1] && !ITEM.test(bare(i)) ? { ...endOf(rows[i - 1], bare(i)), ...(setIn(i) > setIn(i - 1) && !ITEM.test(bare(i - 1)) ? { typed: 'set in' as const } : {}) } : null))
+  const width = wrapWidth(ends)
   const content: JSONContent[] = []
   let parts: JSONContent[] = []
-  let words = ''
+  // The lines run on into the one being written, joined once at its end: joined as each came, every line read the
+  // whole of it again, four seconds for 40,000 lines (the third break test of the audit's fixes, 15 December).
+  let line: string[] = []
   const end = () => {
-    if (words) content.push({ type: 'paragraph', content: [...parts, { type: 'text', text: words }] })
+    if (line.length) content.push({ type: 'paragraph', content: [...parts, { type: 'text', text: line.join(' ') }] })
     parts = []
-    words = ''
+    line = []
   }
   rows.forEach((row, i) => {
     if (!row.trim()) return end()
-    if (!words) words = row
-    else if (wrapped(rows[i - 1], row)) words = `${words.trimEnd()} ${row.trimStart()}`
-    else {
-      parts.push({ type: 'text', text: words }, { type: 'hardBreak' })
-      words = row
+    const here = ends[i]
+    if (!line.length) line = [row]
+    else if (here && wrapsAt(here, width, ends[i + 1])) {
+      line[line.length - 1] = line[line.length - 1].trimEnd()
+      line.push(bare(i).trimStart())
+    } else {
+      parts.push({ type: 'text', text: line.join(' ') }, { type: 'hardBreak' })
+      line = [row]
     }
   })
   end()
@@ -606,7 +616,7 @@ const CREATED = ['created', 'created_at', 'created-at', 'date']
 const UPDATED = ['updated', 'updated_at', 'updated-at', 'modified']
 
 /** A Markdown or text file picked on its own: today's import, plus frontmatter. */
-function addMarkdownFile(run: Run, text: string, fallbackKind: Kind) {
+function addMarkdownFile(run: Run, text: string, fallbackKind: Kind, breaks: Breaks = false) {
   // Apple Notes' export is a note or a page by what is in it, as any app's is: it may hold a table. Its pictures are in a folder beside it, which isn't here.
   if (fromAppleNotes(text)) return addMarkdown(run, text, () => null)
   const { meta, markdown } = frontmatter(text)
@@ -615,14 +625,14 @@ function addMarkdownFile(run: Run, text: string, fallbackKind: Kind) {
   // Frontmatter with a title and nothing under it is still a titled note.
   if (!entries.length && meta.title) entries.push({ kind: fallbackKind, markdown: '' })
   for (const entry of entries) {
-    addBody(run, markdownAs(entry.markdown, entry.kind), entry.kind, own ? { createdAt: entry.createdAt } : meta)
+    addBody(run, markdownAs(entry.markdown, entry.kind, breaks), entry.kind, own ? { createdAt: entry.createdAt } : meta)
   }
 }
 
 /** Markdown as a document of `kind`, which the writer chose: a note has no tables, so a table's cells come in a line each, as `addHtml` does. */
-function markdownAs(markdown: string, kind: Kind): JSONContent {
-  if (kind === 'page') return markdownToBody(markdown, kind)
-  const doc = new DOMParser().parseFromString(markdownToHtml(markdown), 'text/html')
+function markdownAs(markdown: string, kind: Kind, breaks: Breaks): JSONContent {
+  if (kind === 'page') return htmlToBody(markdownToHtml(markdown, breaks), kind)
+  const doc = new DOMParser().parseFromString(markdownToHtml(markdown, breaks), 'text/html')
   flattenTables(doc)
   return htmlToBody(doc.body.innerHTML, kind)
 }
@@ -632,7 +642,7 @@ function markdownAs(markdown: string, kind: Kind): JSONContent {
  * decided by its headings. `breaks` for an app that shows a line's end as one
  * (`markdownToHtml`).
  */
-function addMarkdown(run: Run, text: string, find: Find, known: Meta = {}, prepare?: (doc: Document, meta: Meta) => void, breaks = false) {
+function addMarkdown(run: Run, text: string, find: Find, known: Meta = {}, prepare?: (doc: Document, meta: Meta) => void, breaks: Breaks = false) {
   const { meta, markdown } = frontmatter(text)
   if (isNibExport(markdown)) {
     for (const entry of parseImport(markdown, 'note')) {
@@ -2188,7 +2198,7 @@ function addArchive(run: Run, opened: Opened, packed: boolean) {
           attempt(path, () => {
             const text = read(path)
             if (extension === 'txt' && !markdownIn(text)) addText(run, text, 'note')
-            else addMarkdown(run, text, findIn(folderOf(path)))
+            else addMarkdown(run, text, findIn(folderOf(path)), {}, undefined, extension === 'txt' && 'unwrapped')
           })
         }
         else {

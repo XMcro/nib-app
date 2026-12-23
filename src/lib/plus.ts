@@ -59,6 +59,9 @@ export const PRIVACY_URL = 'https://nibprivacy.com/privacy/'
 /** How to send a note to the inbox (site/inbox.html), for whoever sets up the app or service that will. */
 export const INBOX_HELP_URL = `${SYNC_ORIGIN}/inbox`
 
+/** Why Nib Plus is there, and the promise that goes with it: on the Plus sheet and Settings → Nib Plus (copy draft §40). */
+export const PLUS_WHY = 'Sync, encrypted backup and a few other features run on Nib’s servers, which cost money to keep going. Nib Plus pays for them, and it supports an independent developer. Features that are free today stay free.'
+
 // Apple's standard licence. The App Store requires a link to terms of use on
 // any screen that sells a subscription.
 export const TERMS_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'

@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react'
+import { FEATURES_HERE } from './featureList'
+import { forgetLibrary } from './libraryExpected'
 
 /**
  * What a writer picks to have in Nib (Settings → Features): the kinds of
@@ -57,7 +59,9 @@ export const DEFAULT_FEATURES: Features = all(true, { todos: false, stamps: fals
 export const WRITER_TYPES = ['notes', 'books', 'screenplays', 'everything'] as const
 export type WriterType = (typeof WRITER_TYPES)[number]
 export const TYPE_FEATURES: Record<WriterType, Features> = {
-  notes: all(false, { todos: true, voiceNotes: true, templates: true, reminders: true, tabs: true, shareDraft: true }),
+  // Not tabs, since 14 December: they're Nib Plus's alone, and a plain first set doesn't open on a locked feature (the
+  // owner's word). The All-rounder has them.
+  notes: all(false, { todos: true, voiceNotes: true, templates: true, reminders: true, shareDraft: true }),
   books: all(true, { screenplays: false, todos: false, voiceNotes: false, reminders: false, blog: false, stamps: false }),
   screenplays: all(true, { manuscripts: false, todos: false, voiceNotes: false, reminders: false, styleCheck: false, blog: false, stamps: false }),
   everything: all(true, { stamps: false }),
@@ -67,16 +71,18 @@ export const TYPE_FEATURES: Record<WriterType, Features> = {
  * picked after that leaves them on: it would have turned them off with nothing said, the day's pack and coins with them.
  */
 const inKinds = (feature: Feature) => feature !== 'stamps'
-/** And whether Inkwell (lib/buddy) is in its corner. */
-export const TYPE_INKWELL: Record<WriterType, boolean> = { notes: false, books: true, screenplays: true, everything: true }
 
 /**
  * The type whose start this is, switch for switch, or null for a writer's own mix: by the switches this copy of Nib
- * has (`among`, lib/featureList), a browser having fewer.
+ * has (`among`, lib/featureList), a browser having fewer. Inkwell (lib/buddy) is in no kind: only its own question turns
+ * it on or off (the owner's word, 14 December).
  */
-export function typeOf(features: Features, inkwell: boolean, among: readonly Feature[] = FEATURES): WriterType | null {
-  return WRITER_TYPES.find((type) => TYPE_INKWELL[type] === inkwell && among.filter(inKinds).every((feature) => TYPE_FEATURES[type][feature] === features[feature])) ?? null
+export function typeOf(features: Features, among: readonly Feature[] = FEATURES): WriterType | null {
+  return WRITER_TYPES.find((type) => startOf(TYPE_FEATURES[type], features, among) || (type === 'notes' && earlierNotes() && startOf(EARLIER_NOTES, features, among))) ?? null
 }
+
+/** Whether `features` are `start`, among the switches a kind has a say in. */
+const startOf = (start: Features, features: Features, among: readonly Feature[]) => among.filter(inKinds).every((feature) => start[feature] === features[feature])
 
 /** A type's start, over what's chosen: the switches this copy has (`among`) set, the rest left as they are. */
 export function startAs(type: WriterType, features: Features, among: readonly Feature[] = FEATURES): Features {
@@ -117,6 +123,26 @@ function read(): Features {
   return last.features
 }
 
+/**
+ * 1.10.18's Note-taker start had tabs on; since 14 December it hasn't. A device whose switches were that start when this
+ * version first opened is still a Note-taker with them, as they were (the owner's word, 14 December); a Note-taker since
+ * who turns tabs on has their own mix, as with any switch. Decided once, as Nib opens: 'notes', or '' for no such start.
+ */
+const EARLIER = 'nib-features-earlier'
+const EARLIER_NOTES: Features = { ...TYPE_FEATURES.notes, tabs: true }
+try {
+  if (localStorage.getItem(EARLIER) === null) localStorage.setItem(EARLIER, startOf(EARLIER_NOTES, read(), FEATURES_HERE) ? 'notes' : '')
+} catch {
+  // Storage off: no start from before.
+}
+function earlierNotes(): boolean {
+  try {
+    return localStorage.getItem(EARLIER) === 'notes'
+  } catch {
+    return false
+  }
+}
+
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -128,6 +154,9 @@ const subscribe = (listener: () => void) => {
 /** Which features are on. */
 export const useFeatures = () => useSyncExternalStore(subscribe, read)
 
+/** Which are on now, for what isn't drawn (lib/madeWith). */
+export const readFeatures = () => read()
+
 /** Whether one is on now, for what isn't drawn (lib/cheers). */
 export const featureOn = (feature: Feature) => read()[feature]
 
@@ -136,8 +165,12 @@ export function setFeature(feature: Feature, on: boolean) {
   setFeatures({ ...read(), [feature]: on })
 }
 
-/** All of them at once: a writer type's (`TYPE_FEATURES`). */
+/**
+ * All of them at once: a writer type's (`TYPE_FEATURES`). Changed, they're the writer's: a library on its way is no longer
+ * to switch any on (lib/libraryExpected), as lib/madeWith forgets it before it does.
+ */
 export function setFeatures(next: Features) {
+  forgetLibrary()
   unstored = next
   try {
     localStorage.setItem(KEY, JSON.stringify(unstored))

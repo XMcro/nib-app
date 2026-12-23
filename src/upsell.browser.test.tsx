@@ -11,7 +11,8 @@ import { localDay } from './lib/time'
 
 /**
  * Nib Plus offered of its own accord (lib/upsell, UpgradeDialog), in the app
- * and only without Plus, and the welcome once it's bought.
+ * and only without Plus, once free days of it have ended; and the welcome once
+ * it's bought.
  */
 
 vi.mock('./lib/platform', async (importOriginal) => ({
@@ -29,7 +30,7 @@ const PRODUCTS: PlusProduct[] = [
   { id: 'app.nib.plus.yearly', displayName: 'Yearly', displayPrice: '$29.99', price: 29.99, currency: 'USD', period: 'year' },
 ]
 
-const state = vi.hoisted(() => ({ active: false, products: [] as unknown[], show: null as null | ((ended?: boolean) => void), shown: 0, held: null as null | Promise<void>, syncCode: null as string | null }))
+const state = vi.hoisted(() => ({ active: false, products: [] as unknown[], show: null as null | (() => void), shown: 0, held: null as null | Promise<void> }))
 const { useState } = await import('react')
 vi.mock('./lib/plus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/plus')>()),
@@ -46,16 +47,11 @@ vi.mock('./lib/plus', async (importOriginal) => ({
     entitlement: vi.fn(),
   },
 }))
-// A library joined from a device that pays, or with Plus lapsed: it syncs, and the offer is still made.
-vi.mock('./sync', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./sync')>()
-  return { ...real, useSync: (...args: Parameters<typeof real.useSync>) => ({ ...real.useSync(...args), code: state.syncCode }) }
-})
 // Its timing has its own tests (lib/upsell.test); here, the moment it says.
 vi.mock('./lib/upsell', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/upsell')>()),
-  watchUpsell: (show: (shown: () => void, ended: boolean) => void) => {
-    state.show = (ended = false) => show(() => state.shown++, ended)
+  watchUpsell: (show: (shown: () => void) => void) => {
+    state.show = () => show(() => state.shown++)
     return () => (state.show = null)
   },
 }))
@@ -68,6 +64,11 @@ vi.mock('./lib/lock', async (importOriginal) => ({
 
 const { App } = await import('./App')
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+/** Nib touched this launch, and left alone a moment (lib/quiet leftAlone), as the offer waits for. */
+async function touched() {
+  await userEvent.click(document.body)
+  await act(() => new Promise((resolve) => setTimeout(resolve, 2100)))
+}
 
 beforeEach(async () => {
   // Noon, whatever hour the tests run at: across midnight a pack or the day's coins would come up over the test. Only the date; timers run as ever.
@@ -81,60 +82,45 @@ beforeEach(async () => {
   // Writing already here, so "Using Nib on another device?" isn't asked.
   await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Already here' }] }] })
   await page.viewport(1280, 800)
-  Object.assign(state, { active: false, products: PRODUCTS, show: null, shown: 0, held: null, syncCode: null })
+  Object.assign(state, { active: false, products: PRODUCTS, show: null, shown: 0, held: null })
 })
 afterEach(() => void vi.useRealTimers())
 afterEach(cleanup)
 
 describe('the upgrade popup in the app', () => {
-  it('opens when it’s time, and buying from it welcomes', async () => {
+  // Free days of Plus, from coins, feedback or sharing Nib, over: the one time Nib offers Plus of its own accord (copy draft §40).
+  it('opens once free days of Plus have ended, saying so, and buying from it welcomes', async () => {
     await act(async () => void render(<App />))
+    await touched()
     await act(async () => state.show!())
+    expect(await screen.findByText('Your days of Nib Plus have ended. Keep everything they opened with Nib Plus.')).toBeTruthy()
     expect((await screen.findByRole('radio', { name: /Yearly/ })).textContent).toContain('$29.99')
-    expect(state.shown).toBe(1)
+    // Offered on only as its own buttons answer it (the owner's word, 14 December, after the merge).
+    expect(state.shown).toBe(0)
     await userEvent.click(screen.getByRole('button', { name: 'Get Nib Plus' }))
     expect(await screen.findByText('Welcome to Nib Plus')).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('says how much is written, once there’s a fair amount, and that it’s all on this device', async () => {
-    const words = Array.from({ length: 1200 }, (_, i) => `word${i}`).join(' ')
-    await items.create('page', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
-    await act(async () => void render(<App />))
-    await settle()
-    await act(async () => state.show!())
-    // 1,200 here and "Already here".
-    expect(await screen.findByText('1,202 words, all on this iPhone. Nib Plus puts them on your iPad and Mac too, with an encrypted backup.')).toBeTruthy()
-  })
-
-  it('doesn’t say it’s all on this device to a library that syncs', async () => {
-    state.syncCode = 'a-sync-code'
-    const words = Array.from({ length: 1200 }, (_, i) => `word${i}`).join(' ')
-    await items.create('page', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
-    await act(async () => void render(<App />))
-    await settle()
-    await act(async () => state.show!())
-    expect(await screen.findByRole('radio', { name: /Yearly/ })).toBeTruthy()
-    expect(screen.queryByText(/words, all on this/)).toBeNull()
-  })
-
-  it('says nothing in particular with only a little written', async () => {
-    await act(async () => void render(<App />))
-    await act(async () => state.show!())
-    expect(await screen.findByRole('radio', { name: /Yearly/ })).toBeTruthy()
-    expect(screen.queryByText(/words, all on this/)).toBeNull()
-  })
-
-  // Free days of Plus, from coins or the feedback gift, over: said in place of how much is written.
-  it('says the free days of Plus have ended, once they have', async () => {
-    const words = Array.from({ length: 1200 }, (_, i) => `word${i}`).join(' ')
-    await items.create('page', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
-    await act(async () => void render(<App />))
-    await settle()
-    await act(async () => state.show!(true))
-    expect(await screen.findByText('Your days of Nib Plus have ended. Keep everything they opened with Nib Plus.')).toBeTruthy()
-    expect(screen.queryByText(/words, all on this/)).toBeNull()
+    // Answered by its own button (the break test of 14 December, after the merge).
     expect(state.shown).toBe(1)
+  })
+
+  it('is offered on once Restore purchases is pressed, its own button', async () => {
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore purchases' }))
+    expect(state.shown).toBe(1)
+  })
+
+  // Retired with the timed offer (copy draft §40): how much was written, and that it was all on this device.
+  it('says nothing of how much is written', async () => {
+    const words = Array.from({ length: 1200 }, (_, i) => `word${i}`).join(' ')
+    await items.create('page', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: words }] }] })
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    await screen.findByRole('radio', { name: /Yearly/ })
+    expect(screen.queryByText(/words, all on this/)).toBeNull()
   })
 
   // Its look passed, then it waited on the App Store, and landed on whatever had come up meanwhile.
@@ -153,9 +139,85 @@ describe('the upgrade popup in the app', () => {
     expect(state.shown).toBe(0)
   })
 
+  // The owner's word, 14 December, before the merge: as the questions Nib asks once are, after the Keychain's answer.
+  it('looks again once the App Store has answered, and stays shut if Nib was touched meanwhile', async () => {
+    let answer = () => {}
+    state.held = new Promise<void>((resolve) => (answer = resolve))
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    await userEvent.click(document.body)
+    await act(async () => answer())
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(state.shown).toBe(0)
+  })
+
+  // The owner's word, 14 December, after the merge: as the questions Nib asks once are.
+  it('takes no tap outside it in its first second, closes unoffered for one later, isn’t offered again that launch, and is offered on once its Close answers it', async () => {
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    const offer = await screen.findByRole('dialog')
+    await userEvent.click(offer.parentElement!, { position: { x: 5, y: 5 } })
+    expect(screen.queryByRole('dialog')).toBeTruthy()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)))
+    await userEvent.click(offer.parentElement!, { position: { x: 5, y: 5 } })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(state.shown).toBe(0)
+    await touched()
+    await act(async () => state.show!())
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    cleanup()
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    await screen.findByRole('dialog')
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(state.shown).toBe(0)
+
+    cleanup()
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    await screen.findByRole('dialog')
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(state.shown).toBe(1)
+  })
+
+  // The owner's word, 14 December, after the merge: never two questions in one launch.
+  it('isn’t offered in a launch that asked something already, and nothing Nib asks once comes after it', async () => {
+    localStorage.setItem('nib-launches', '2')
+    await act(async () => void render(<App />))
+    await touched()
+    const counts = await screen.findByRole('dialog', { name: 'Help make Nib better?' }, { timeout: 9000 })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)))
+    await userEvent.click(within(counts).getByRole('button', { name: 'No thanks' }))
+    await touched()
+    await act(async () => state.show!())
+    await settle()
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    cleanup()
+    localStorage.setItem('nib-launches', '3')
+    localStorage.removeItem('nib-counts-answer')
+    await act(async () => void render(<App />))
+    await touched()
+    await act(async () => state.show!())
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await touched()
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5000)))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  }, 30_000)
+
   it('stays shut when the App Store has nothing to sell', async () => {
     state.products = []
     await act(async () => void render(<App />))
+    await touched()
     await act(async () => state.show!())
     await settle()
     expect(screen.queryByRole('dialog')).toBeNull()

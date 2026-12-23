@@ -14,223 +14,63 @@ import merlotIcon from '../assets/icons/merlot.png'
 import nibPlusIcon from '../assets/icons/nib-plus.png'
 import inkwellIcon from '../assets/icons/inkwell.png'
 import { touchApp } from '../lib/platform'
-import { PRIVACY_URL, perMonth, TERMS_URL, type Entitlement } from '../lib/plus'
+import { PLUS_WHY, PRIVACY_URL, perMonth, TERMS_URL, type Entitlement } from '../lib/plus'
 import { THEMES } from '../lib/plusThemes'
 import { usePurchase } from '../lib/usePurchase'
+import { GROUPS } from './plusGroups'
 import { Sheet } from './Sheet'
 
 /**
- * Nib Plus, offered of its own accord (lib/upsell): what it is, shown rather
- * than listed, and the way to buy it there and then. Billing in Settings stays
+ * Nib Plus, when something of it is asked for without it (App askPlus), or
+ * once free days of it have ended (lib/upsell): what it is, shown rather than
+ * listed, and the way to buy it there and then. Billing in Settings stays
  * the place to manage it. A bottom sheet on a phone; on a wide screen, the
  * looks on one side and the price on the other. In the badge's own colours
  * (index.css .nib-plus-night, .nib-plus-rim, .nib-plus-glow): graphite, and the
  * glow round its rim, sky blue to violet.
  */
 
-/** What Plus gives; `fresh`, new in this release (1.10.15), marked New. */
-const FEATURES: { title: string; line: string; icon: ReactNode; fresh?: true }[] = [
-  {
-    title: 'On every device',
-    line: 'iPhone, iPad and Mac, always in step.',
-    icon: (
-      <>
-        <rect x="2" y="5" width="13" height="9" rx="1.5" />
-        <path d="M1 17.5h15" />
-        <rect x="17" y="8" width="6" height="12" rx="1.5" />
-      </>
-    ),
-  },
-  {
-    title: 'Encrypted backup',
-    line: 'Our server can’t read a word of it.',
-    icon: (
-      <>
-        <path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" />
-        <path d="M9 12l2 2 4-4" />
-      </>
-    ),
-  },
-  {
-    title: 'Backup to a folder',
-    line: 'Markdown, once a day, where you choose.',
-    fresh: true,
-    icon: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v6M9.5 13.5L12 16l2.5-2.5" />,
-  },
-  {
-    title: 'Word, PDF and HTML',
-    line: 'Hand in a page the way it looks.',
-    icon: (
-      <>
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-        <path d="M14 3v5h5M12 18v-6M9.5 14.5L12 12l2.5 2.5" />
-      </>
-    ),
-  },
-  {
-    title: 'To your own blog',
-    line: 'A draft on WordPress, Ghost or Micro.blog.',
-    fresh: true,
-    icon: <path d="M21 3L3 10.5l7.5 3 3 7.5zM10.5 13.5L15 9" />,
-  },
-  {
-    title: 'Your book, ready to send',
-    line: 'A title page, manuscript format and a word goal.',
-    icon: (
-      <>
-        <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
-        <path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9.5 7.5h5" />
-      </>
-    ),
-  },
-  {
-    title: 'Find across a book',
-    line: 'Replace a name in every chapter, with an Undo.',
-    icon: <path d="M15 15l5.5 5.5M16.5 10.5a6 6 0 1 1-12 0 6 6 0 0 1 12 0zM8 10.5h5" />,
-  },
-  {
-    title: 'Your chapters on cards',
-    line: 'A summary and a status on each, and progress.',
-    fresh: true,
-    icon: (
-      <>
-        <rect x="3" y="4" width="8" height="7" rx="1" />
-        <rect x="13" y="4" width="8" height="7" rx="1" />
-        <rect x="3" y="13" width="8" height="7" rx="1" />
-        <path d="M5.5 7h3M15.5 7h3M5.5 16h3M13 16.5h8" />
-      </>
-    ),
-  },
-  {
-    title: 'Your book in print',
-    line: 'Ready for Amazon KDP or IngramSpark.',
-    fresh: true,
-    icon: <path d="M12 6.5C10 5 7 4.5 3 5v13c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v13" />,
-  },
-  {
-    title: 'Submissions, tracked',
-    line: 'Where it went, and when to follow up.',
-    fresh: true,
-    icon: <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM3.5 6l8.5 6.5L20.5 6" />,
-  },
-  {
-    title: 'Your book, read to you',
-    line: 'Read aloud, or saved as audio to proofread by ear.',
-    fresh: true,
-    icon: <path d="M4 16v-4a8 8 0 0 1 16 0v4M4 16a2 2 0 0 1 2-2h1.5v6H6a2 2 0 0 1-2-2zM20 16a2 2 0 0 0-2-2h-1.5v6H18a2 2 0 0 0 2-2z" />,
-  },
-  {
-    title: 'Sounds to write to',
-    line: 'Rain, a café, a fire, typewriter keys.',
-    fresh: true,
-    icon: <path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" />,
-  },
-  {
-    title: 'Widgets and Shortcuts',
-    line: 'Your goal, streak and book on the Home Screen.',
-    fresh: true,
-    icon: (
-      <>
-        <rect x="3" y="3" width="8" height="8" rx="2" />
-        <circle cx="17" cy="7" r="3.5" />
-        <rect x="3" y="13" width="18" height="8" rx="2" />
-      </>
-    ),
-  },
-  {
-    title: 'Characters and places',
-    line: 'Who and where, chapter by chapter.',
-    fresh: true,
-    icon: (
-      <>
-        <circle cx="8.5" cy="8" r="3.5" />
-        <path d="M2.5 20a6 6 0 0 1 12 0M18.5 20.5s-3.5-3.2-3.5-6a3.5 3.5 0 0 1 7 0c0 2.8-3.5 6-3.5 6z" />
-        <circle cx="18.5" cy="14.5" r="1" />
-      </>
-    ),
-  },
-  {
-    title: 'Screenplays',
-    line: 'Set out as you type; PDF and Final Draft.',
-    fresh: true,
-    icon: (
-      <>
-        <path d="M4 10h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
-        <path d="m4 10-.6-3.4 15.8-2.8.6 3.4zM8.4 5.9l2 2.9M13.4 5l2 2.9" />
-      </>
-    ),
-  },
-  {
-    title: 'Side by side, and tabs',
-    line: 'More than one document open, on iPad and Mac.',
-    icon: (
-      <>
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d="M12 4v16M6 8.5h3M15 8.5h3" />
-      </>
-    ),
-  },
-  {
-    title: 'Files with your writing',
-    line: 'Attachments, and pictures at full quality.',
-    icon: <path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8.1 8.1a1.7 1.7 0 0 1-2.4-2.4l7.5-7.5" />,
-  },
-  {
-    title: 'Folders your way',
-    line: 'As many as you like, each with a colour and icon.',
-    icon: (
-      <>
-        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-        <circle cx="12" cy="13" r="2" />
-      </>
-    ),
-  },
-  {
-    title: 'Templates, without limit',
-    line: 'As many as you like, past the one that’s free.',
-    icon: (
-      <>
-        <rect x="7" y="3" width="13" height="15" rx="1.5" />
-        <path d="M4 7v12a2 2 0 0 0 2 2h10M10 7.5h7M10 11h7M10 14.5h4" />
-      </>
-    ),
-  },
-  {
-    title: 'Any version, compared',
-    line: 'Set beside the text as it is now.',
-    icon: <path d="M3 12a9 9 0 1 0 3-6.7M3 4v4h4M12 7v5l3 2" />,
-  },
-  {
-    title: 'Sprints and deadlines',
-    line: 'A calendar, and your year’s stats.',
-    icon: (
-      <>
-        <rect x="3" y="5" width="18" height="16" rx="2" />
-        <path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" />
-      </>
-    ),
-  },
-  {
-    title: 'Style check, underlined',
-    line: 'Each suggestion marked in your text.',
-    icon: <path d="M4 7h16M4 12h10M4 18c1.3-1.3 2.7-1.3 4 0s2.7 1.3 4 0 2.7-1.3 4 0 2.7 1.3 4 0" />,
-  },
-  {
-    title: 'A private vault',
-    line: 'Chosen notes behind their own passcode.',
-    icon: (
-      <>
-        <rect x="5" y="11" width="14" height="10" rx="2" />
-        <path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v2" />
-      </>
-    ),
-  },
-  {
-    title: 'Shared drafts, fuller',
-    line: 'Several at once, with readers’ notes.',
-    icon: <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12zM9 11h6M9 14h4" />,
-  },
-]
+/**
+ * What Plus gives: Settings → Nib Plus's six groups (plusGroups), each with
+ * the names of its parts, in place of a list of its own here, which had
+ * drifted from them (copy draft §40). An icon for each group, by its name.
+ */
+const GROUP_ICONS: Record<string, ReactNode> = {
+  'On every device': (
+    <>
+      <rect x="2" y="5" width="13" height="9" rx="1.5" />
+      <path d="M1 17.5h15" />
+      <rect x="17" y="8" width="6" height="12" rx="1.5" />
+    </>
+  ),
+  'Your book': (
+    <>
+      <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z" />
+      <path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3M9.5 7.5h5" />
+    </>
+  ),
+  'Sharing and publishing': <path d="M21 3L3 10.5l7.5 3 3 7.5zM10.5 13.5L15 9" />,
+  'Writing and revising': (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M12 4v16M6 8.5h3M15 8.5h3" />
+    </>
+  ),
+  'Your writing days': (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4M9 15.5l2 2 4-4" />
+    </>
+  ),
+  'Your look': (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.6-1.3-.6-2.2 0-1 .8-1.7 1.8-1.7H17a4 4 0 0 0 4-4C21 6.7 17 3 12 3z" />
+      <circle cx="7.5" cy="11.5" r="1" />
+      <circle cx="10" cy="7.5" r="1" />
+      <circle cx="14.5" cy="7.5" r="1" />
+    </>
+  ),
+}
 
 const LOOKS = ['Serif and mono fonts', '8 accents', 'A theme of your own', 'Highlight colours', 'Indented paragraphs', 'Focus dimming', 'Your own toolbar', 'Saved looks']
 
@@ -252,15 +92,26 @@ const ICONS = [
 
 export function UpgradeDialog({
   reason,
+  offered,
   onEntitlement,
   onClose,
 }: {
   /** Why it opened, when something asked for Plus: the free folders used up, say. */
   reason?: string
+  /**
+   * Come up of its own accord (lib/upsell), and called as its own buttons answer it, Close, Not now, Get Nib Plus or
+   * Restore purchases: a tap outside it or
+   * Escape closes it unanswered, and in its first second a tap outside reaches nothing (the owner's word, 14 December).
+   */
+  offered?: () => void
   onEntitlement: (entitlement: Entitlement) => void
   onClose: () => void
 }) {
   const { products, load, list, monthly, yearly, selected, saving, setChosen, busy, message, subscribe, restore } = usePurchase(onEntitlement)
+  const answer = () => {
+    offered?.()
+    onClose()
+  }
   const trialDays = selected?.trialDays
 
   const link = 'nib-tap cursor-pointer text-muted underline-offset-2 hover:text-ink hover:underline disabled:cursor-default'
@@ -269,11 +120,12 @@ export function UpgradeDialog({
     <Sheet
       aria-labelledby="nib-plus-title"
       onClose={onClose}
+      unasked={offered !== undefined}
       overlay="z-50 flex items-center justify-center bg-black/40 backdrop-blur-[3px] phone:items-end"
       focusOnTouch
       className="nib-pop nib-plus-sheet relative flex max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[18px] bg-paper text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_30px_80px_rgba(10,20,40,0.3)] lg:max-h-[min(740px,calc(100dvh-2rem))] lg:w-[min(960px,calc(100vw-2rem))] lg:flex-row phone:max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] phone:w-full phone:rounded-b-none phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]"
     >
-      <button onClick={onClose} aria-label="Close" className="nib-tap absolute top-2 right-2 z-10 flex size-11 cursor-pointer items-center justify-center phone:right-[calc(env(safe-area-inset-right)+0.5rem)]">
+      <button onClick={answer} aria-label="Close" className="nib-tap absolute top-2 right-2 z-10 flex size-11 cursor-pointer items-center justify-center phone:right-[calc(env(safe-area-inset-right)+0.5rem)]">
         <span className="flex size-[30px] items-center justify-center rounded-full bg-white/12 text-white lg:bg-item-hover lg:text-muted">
           <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
             <path d="M2 2l8 8M10 2l-8 8" />
@@ -325,8 +177,11 @@ export function UpgradeDialog({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           {/* Narrower: the looks as a band across the top, the badge on its edge. */}
           {/* No grab bar on a phone: the sheet can't be pulled down, and Close is there (the audit of 2026-11-29). */}
-          <div className="nib-plus-night relative h-[214px] lg:hidden">
-            <div className="absolute top-[22px] left-1/2 origin-top -translate-x-1/2 scale-[0.8]">
+          {/* Shorter on a short screen (an iPhone SE), so what it was opened for is in view above the price. Shorter with a
+              reason on any phone, so the heading under it is too: below two lines of reason its second line met the price,
+              half gone in the fade (the hand test of 16 December). By 18 px more since the why below it took a line more. */}
+          <div className={`nib-plus-night relative h-[214px] lg:hidden ${reason ? 'phone:h-[122px] [@media(max-height:700px)]:h-[122px]' : '[@media(max-height:700px)]:h-[140px]'}`}>
+            <div className={`absolute top-[22px] left-1/2 origin-top -translate-x-1/2 scale-[0.8] [@media(max-height:700px)]:top-[10px] [@media(max-height:700px)]:scale-[0.52] ${reason ? 'phone:top-[10px] phone:scale-[0.52]' : ''}`}>
               <Looks bare />
             </div>
             <img src={badge} alt="" className="absolute -bottom-9 left-1/2 size-[72px] -translate-x-1/2 rounded-[16px] shadow-[0_0_0_4px_var(--color-paper),0_10px_28px_rgba(128,151,252,0.45)]" />
@@ -334,7 +189,8 @@ export function UpgradeDialog({
 
           <div className="flex flex-col items-center px-6 pt-[52px] text-center lg:items-start lg:px-10 lg:pt-9 lg:text-left">
             {reason && <p className="mb-3 rounded-lg bg-plus-wash px-3 py-2 text-[13px] leading-[1.45] text-plus-ink lg:mr-8">{reason}</p>}
-            {trialDays ? <span className="mb-3 rounded-full bg-plus-wash px-2.5 py-1 text-[12px] font-semibold text-plus-ink">Free for {trialDays} days</span> : null}
+            {/* Under a reason on a 5.4-inch iPhone it gives its room to the heading, which met the price there: the button says it (the owner's pick, 16 December). */}
+            {trialDays ? <span className={`mb-3 rounded-full bg-plus-wash px-2.5 py-1 text-[12px] font-semibold text-plus-ink ${reason ? '[@media(max-width:389px)_and_(min-height:701px)_and_(max-height:820px)]:hidden' : ''}`}>Free for {trialDays} days</span> : null}
             <h2 id="nib-plus-title" className="text-[27px] leading-[1.12] font-bold tracking-[-0.025em] lg:max-w-[400px] lg:text-[30px]">
               Write anywhere. Make it entirely yours.
             </h2>
@@ -349,20 +205,19 @@ export function UpgradeDialog({
             </div>
           )}
 
-          <ul className="grid gap-x-5 gap-y-4 px-6 pt-6 pb-6 sm:grid-cols-2 lg:px-10 lg:pt-6">
-            {FEATURES.map((feature) => (
-              <li key={feature.title} className="flex items-center gap-3 sm:items-start">
+          <ul aria-label="What Nib Plus gives" className="grid gap-x-5 gap-y-4 px-6 pt-6 pb-6 sm:grid-cols-2 lg:px-10 lg:pt-6">
+            {GROUPS.map((group) => (
+              <li key={group.name} className="flex items-start gap-3">
                 <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[9px] bg-[#1d1d23] text-[#8fa3fd] shadow-[inset_0_0_0_1px_rgba(128,151,252,0.28)] lg:size-8">
                   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                    {feature.icon}
+                    {GROUP_ICONS[group.name]}
                   </svg>
                 </span>
                 <span>
-                  <span className="flex items-center gap-1.5 text-[14px] font-semibold lg:text-[13.5px]">
-                    {feature.title}
-                    {feature.fresh && <span className="nib-plus-glow rounded-full px-1.5 text-[10px] leading-[16px] font-semibold">New</span>}
+                  <span data-group className="block text-[14px] font-semibold lg:text-[13.5px]">
+                    {group.name}
                   </span>
-                  <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted lg:text-[12.5px]">{feature.line}</span>
+                  <span className="mt-0.5 block text-[13px] leading-[1.45] text-muted lg:text-[12.5px]">{group.items.map(({ name, only }) => (only ? `${name}, ${only}` : name)).join(' · ')}</span>
                 </span>
               </li>
             ))}
@@ -372,6 +227,8 @@ export function UpgradeDialog({
         </div>
 
         <div className="shrink-0 border-t border-line px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:border-t-0 lg:px-10 lg:pt-5 lg:pb-6">
+          {/* Why it's there, with the price rather than above it in what scrolls, where a reason or a small phone left it under the plans (copy draft §40). */}
+          <p className="mb-3 text-center text-[12px] leading-[1.45] text-muted lg:text-left">{PLUS_WHY}</p>
           {products === 'loading' ? (
             <p className="py-6 text-center text-[13px] text-muted">Checking the App Store…</p>
           ) : products === 'unreachable' ? (
@@ -418,7 +275,10 @@ export function UpgradeDialog({
                   })}
               </div>
               <button
-                onClick={subscribe}
+                onClick={() => {
+                  offered?.()
+                  void subscribe()
+                }}
                 disabled={busy || !selected}
                 className="nib-tap nib-plus-rim mt-3.5 h-[52px] w-full cursor-pointer rounded-[14px] text-[16px] font-semibold disabled:cursor-default disabled:opacity-60 lg:h-[50px] lg:rounded-xl lg:text-[15px]"
               >
@@ -440,11 +300,18 @@ export function UpgradeDialog({
           )}
 
           <div className="mt-3 flex items-center justify-center gap-4 text-[11.5px] lg:justify-between">
-            <button onClick={onClose} className={`${link} hidden lg:block`}>
+            <button onClick={answer} className={`${link} hidden lg:block`}>
               Not now
             </button>
             <span className="flex gap-4">
-              <button onClick={restore} disabled={busy} className={link}>
+              <button
+                onClick={() => {
+                  offered?.()
+                  void restore()
+                }}
+                disabled={busy}
+                className={link}
+              >
                 Restore purchases
               </button>
               <a href={TERMS_URL} target="_blank" rel="noreferrer" className={link}>

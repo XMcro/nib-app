@@ -4,22 +4,27 @@ import { saying } from './cheers'
 import { keepInCloud } from './cloud'
 import { useDailyCards } from './dailyCards'
 import { dailyAsked } from './dailyReminder'
-import { askDue, rememberOffered } from './feedback'
-import { rememberCardOffered } from './yearCard'
+import { askDue } from './feedback'
+import { featureOn } from './features'
 import type { useFirsts } from './firsts'
+import { useLaunch } from './launch'
 import { nativeApp, touchApp } from './platform'
 import { store } from './plus'
-import { cardCame, cardLately, caretInText, quiet, twoInARow, watchTyping } from './quiet'
+import { cardCame, cardLately, caretInText, leftAlone, quiet, watchTyping } from './quiet'
 import { reviewAsked, reviewDue, useGoodMoment } from './review'
 
 const clearToAsk = () => quiet() && !caretInText()
 
 /**
  * What Nib brings up without being asked, one at a time and in this order:
- * today's coins, today's pack, first steps' card, then what Nib asks once,
- * and last, in a launch where that asked nothing, Apple's prompt for a review
- * (lib/review). The Plus offer looks for itself, at moments of its own
- * (lib/upsell), by the same idea of quiet.
+ * today's coins, today's pack, first steps' card, then what kind of writer
+ * this is, of a writer from before Nib asked (components/WriterTypeSheet), or
+ * where notes are kept (lib/onlyHere), once, in that launch's place for what
+ * Nib asks once, then what Nib asks once, and last, in a launch where that
+ * asked nothing, Apple's prompt for a review (lib/review). The Plus offer looks
+ * for itself, at moments of its own (lib/upsell), by the same idea of quiet.
+ * Never two questions in one launch (the owner's word, 14 December): what Nib
+ * asks once, the daily reminder's offer, the Plus offer and the review.
  */
 export function useUnprompted({
   listed,
@@ -32,6 +37,10 @@ export function useUnprompted({
   firsts,
   held,
   sealed,
+  onlyHereDue = false,
+  sayOnlyHere = () => {},
+  typeDue = false,
+  questionUp = false,
 }: {
   /** The library, once read. */
   listed: readonly unknown[] | undefined
@@ -47,12 +56,20 @@ export function useUnprompted({
   held: boolean
   /** The document open is locked and the vault shut, as its screen says: the review doesn't come over that. */
   sealed: boolean
+  /** Where notes are kept is to be said (lib/onlyHere), and `sayOnlyHere` says it, at a pause. */
+  onlyHereDue?: boolean
+  sayOnlyHere?: () => void
+  /** What kind of writer this is is to be asked, of a writer from before Nib asked it (components/WriterTypeSheet). */
+  typeDue?: boolean
+  /** A question of App's own is up: the Plus offer (lib/upsell). */
+  questionUp?: boolean
 }) {
   /** Open, or 'offered': come up of its own accord rather than asked for. */
   const [packOpen, setPackOpen] = useState<boolean | 'offered'>(false)
-  const [coinsOpen, setCoinsOpen] = useState(false)
-  // What Nib asks once (lib/feedback).
-  const [asking, setAsking] = useState<'counts' | 'card' | 'feedback' | 'buddy' | 'invitations' | null>(null)
+  /** Open, or 'offered': come up of its own accord rather than asked for. */
+  const [coinsOpen, setCoinsOpen] = useState<boolean | 'offered'>(false)
+  // What Nib asks once (lib/feedback), or what kind of writer this is.
+  const [asking, setAsking] = useState<'type' | 'counts' | 'card' | 'feedback' | 'buddy' | 'invitations' | null>(null)
   // The daily reminder, offered once, as the first pack is put away.
   const [offeringDaily, setOfferingDaily] = useState(false)
   // Its turn, held for a pause: it would have been the third in a row.
@@ -95,21 +112,42 @@ export function useUnprompted({
     if (listed && wroteBefore.current === null) wroteBefore.current = writing
   }, [listed, writing])
   const askedThisLaunch = useRef(false)
+  // A question has come up this launch: no other comes up after it.
+  const questioned = useRef(false)
   // What Nib asks once looked, and asked nothing: the review may come, after a good moment this session, as one comes.
   const [askedNothing, setAskedNothing] = useState(false)
   const moment = useGoodMoment()
   const reviewNow = useEffectEvent(() => reviewDue(Date.now()))
+  const sayOnlyHereNow = useEffectEvent(() => sayOnlyHere())
+
+  // A new launch of a Nib left running (lib/launch): asked afresh, as Nib opening is, and the day's coins and pack offered
+  // again. A question still up is the new launch's one. Before the look below, which sees it.
+  const launch = useLaunch()
+  const launchSeen = useRef(launch)
+  const upNow = useEffectEvent(() => ({ asking, question: asking !== null || offeringDaily || questionUp }))
+  useEffect(() => {
+    if (launchSeen.current === launch) return
+    launchSeen.current = launch
+    const up = upNow()
+    askedThisLaunch.current = up.asking !== null && up.asking !== 'type'
+    questioned.current = up.question
+    setAskedNothing(false)
+    coinsOffered.current = null
+    packOffered.current = null
+  }, [launch])
 
   const bring = useEffectEvent((next: 'coins' | 'pack' | 'daily' | 'earned' | 'firsts') => {
-    // Set in Settings while it waited its turn: nothing left to offer.
-    if (next === 'daily' && dailyAsked()) return setDailyDue(false)
+    // Set in Settings while it waited its turn, or Stamps turned off: nothing left to offer.
+    // Or a question come up this launch already: offered as another day's pack is put away.
+    if (next === 'daily' && (dailyAsked() || !featureOn('stamps') || questioned.current)) return setDailyDue(false)
     cardCame()
     if (next === 'daily') {
+      questioned.current = true
       setDailyDue(false)
       setOfferingDaily(true)
     } else if (next === 'coins') {
       coinsOffered.current = today
-      setCoinsOpen(true)
+      setCoinsOpen('offered')
     } else if (next === 'pack') {
       packOffered.current = today
       setPackOpen('offered')
@@ -127,8 +165,13 @@ export function useUnprompted({
   // a library from before first steps never saw the welcome that begins them:
   // theirs is given, once, its card at a pause after the day's coins, and its
   // pack offered or opened.
+  // Then where notes are kept (lib/onlyHere), once on a device, as a notice: in what Nib asks once's place that launch, or
+  // in a launch where that asked nothing, so a third note written now is told of now, with no review after it. At a pause
+  // as that is, touched and left alone a moment as that is, and not straight after anything else that came up.
   // Then what Nib asks once (lib/feedback): at most one a launch, after the day's coins and pack, a few seconds in, at a
-  // pause, and not with the caret in the text. Looked at again once the Keychain has answered: something may have come up.
+  // pause, and not with the caret in the text; and not till Nib has been touched this launch and left alone a moment
+  // (lib/quiet leftAlone), so the first tap goes where it was meant to, not to a question come up under it. Looked at
+  // again once the Keychain has answered: something may have come up.
   // Then, if that asked nothing, the review (lib/review), after a good moment this session, as long after it: not over
   // the buddy's line, nor a locked note's screen, nor within ROW_MS of anything else that came up unasked.
   // Each started afresh as what was up goes, so the next never comes in less than a tick.
@@ -151,11 +194,15 @@ export function useUnprompted({
             ? 'earned'
             : !firsts.begun && wroteBefore.current
               ? 'firsts'
-              : plusKnown && !askedThisLaunch.current && !asking && !offeringDaily && !firsts.celebrating
-                ? 'ask'
-                : askedNothing && !sealed && !offeringDaily && !firsts.celebrating && reviewNow()
-                  ? 'review'
-                  : null
+              : plusKnown && typeDue && !questioned.current && !asking && !offeringDaily && !firsts.celebrating
+                ? 'type'
+                : plusKnown && onlyHereDue && (!askedThisLaunch.current || askedNothing) && !asking && !offeringDaily && !firsts.celebrating
+                  ? 'onlyHere'
+                  : plusKnown && !askedThisLaunch.current && !questioned.current && !asking && !offeringDaily && !firsts.celebrating
+                    ? 'ask'
+                    : askedNothing && !questioned.current && !sealed && !offeringDaily && !firsts.celebrating && reviewNow()
+                      ? 'review'
+                      : null
     if (!next) return
     // Come back to the front, iOS puts the caret and the keyboard back where they were left, and with the caret in the
     // text nothing comes up: a new day's coins and pack never came. Coming back is as good as opening Nib, where they come
@@ -167,13 +214,35 @@ export function useUnprompted({
     const arrival = next === 'pack' && coinsOffered.current === today
     const timer = setInterval(() => {
       // The review not over the buddy's line either, nor straight after anything else.
-      if (next === 'ask' || next === 'review' ? ++ticks < 5 || !clearToAsk() || (next === 'review' && (saying() || cardLately())) : !quiet(arrival)) return
+      // The daily reminder's offer, as what Nib asks once, not under the tap that put the pack away (the owner's word, 14 December), nor over the writing.
+      // Where notes are kept waits for the touch as a question does: it came as Nib opened, and the library's pen moved up from under a first tap (the hand test of 16 December).
+      if (
+        next === 'ask' || next === 'type' || next === 'review' || next === 'onlyHere'
+          ? ++ticks < 5 || !clearToAsk() || (next !== 'review' && !leftAlone()) || ((next === 'review' || next === 'onlyHere') && (saying() || cardLately()))
+          : !quiet(arrival) || (next === 'daily' && (!clearToAsk() || !leftAlone()))
+      )
+        return
       clearInterval(timer)
+      // A question come up meanwhile (the Plus offer, App offerPlus): none after it.
+      if ((next === 'type' || next === 'ask') && questioned.current) return
+      // Not in where notes are kept's place, which isn't a question: that's said a while after it, as after anything else.
+      if (next === 'type') {
+        questioned.current = true
+        cardCame()
+        return setAsking('type')
+      }
+      if (next === 'onlyHere') {
+        askedThisLaunch.current = true
+        setAskedNothing(false)
+        cardCame()
+        return sayOnlyHereNow()
+      }
       // Kept as asked only once it's gone to Apple: not behind Lock Nib's cover, nor with Nib away (NibStore review).
       if (next === 'review')
         return void store.review().then(
           ({ asked }) => {
             if (!asked) return
+            questioned.current = true
             cardCame()
             reviewAsked()
           },
@@ -183,9 +252,9 @@ export function useUnprompted({
       void askDue().then((due) => {
         if (!live) return
         askedThisLaunch.current = true
-        if (!due || !clearToAsk()) return setAskedNothing(true)
-        if (due === 'feedback') void rememberOffered()
-        if (due === 'card') rememberCardOffered(Date.now())
+        // Touched while the Keychain looked: not asked under the finger, and so not this launch.
+        if (!due || !clearToAsk() || !leftAlone() || questioned.current) return setAskedNothing(true)
+        questioned.current = true
         cardCame()
         setAsking(due)
       })
@@ -194,7 +263,7 @@ export function useUnprompted({
       live = false
       clearInterval(timer)
     }
-  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment, cards])
+  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment, cards, onlyHereDue, typeDue, launch])
 
   return {
     coinsOpen,
@@ -229,11 +298,11 @@ export function useUnprompted({
     endAsking: () => setAsking(null),
     offeringDaily,
     setOfferingDaily,
-    /** The first pack put away: the daily reminder offered then and there, or at a pause later if that would be a third in a row. */
-    offerDaily: () => {
-      if (twoInARow()) return setDailyDue(true)
-      cardCame()
-      setOfferingDaily(true)
-    },
+    /** The first pack put away: the daily reminder offered once Nib is left alone a moment, or at a pause later if that would be a third in a row. */
+    offerDaily: () => setDailyDue(true),
+    /** A question has come up this launch: the Plus offer (lib/upsell) doesn't come after one. */
+    questionAsked: () => questioned.current,
+    /** The Plus offer come up: nothing else is asked this launch. */
+    questionCame: () => void (questioned.current = true),
   }
 }

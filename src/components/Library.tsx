@@ -18,8 +18,9 @@ import { describeExpiry } from '../lib/expiry'
 import { useLook } from '../lib/look'
 import { describeReminder, reminderOf, remindersAvailable, repeatWord } from '../lib/reminders'
 import { SORTS, SORT_LABEL } from '../lib/sort'
-import { passageOf, previewOf } from '../lib/text'
-import { relativeTime } from '../lib/time'
+import { passageOf, previewOf, searchWords } from '../lib/text'
+import { emptyLibrary, noMatches, THE_PEN, type EmptyPlace } from '../lib/emptyLists'
+import { isWhen, relativeTime } from '../lib/time'
 import { isScreenplay, scriptPreview } from '../lib/fountain'
 import { isLocked, shownTitle, vaultOpen } from '../lib/vault'
 import { Banner } from './Banner'
@@ -27,6 +28,7 @@ import { Coin } from './Coin'
 import { ExportDialog } from './ExportDialog'
 import { FilingDialog } from './FilingDialog'
 import { InkLine } from './InkLine'
+import { Mailbox } from './Mailbox'
 import { NibMark } from './NibMark'
 import { StampArt } from './StampArt'
 import { Wallpaper } from './Wallpaper'
@@ -307,10 +309,14 @@ function LibraryScreen(props: LibraryProps) {
             </button>
           </span>
         )}
-        <button aria-label="Settings" onClick={props.onOpenSettings} // 44 points across whatever the text's size: in rem it doubled with Larger Text, and with the Stampbook's took the title's room.
-          className="nib-tap nib-gear flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:order-2 phone:h-11 phone:w-[44px]">
-          <Gear />
-        </button>
+        {/* The mailbox beside the gear, in the gear's place in the bar, so the bar's columns stay as they were (lib/letters). */}
+        <span className="flex items-center gap-1 phone:order-2">
+          <Mailbox />
+          <button aria-label="Settings" onClick={props.onOpenSettings} // 44 points across whatever the text's size: in rem it doubled with Larger Text, and with the Stampbook's took the title's room.
+            className="nib-tap nib-gear flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:h-11 phone:w-[44px]">
+            <Gear />
+          </button>
+        </span>
       </header>
 
       {!elsewhere && (
@@ -403,7 +409,7 @@ function LibraryScreen(props: LibraryProps) {
         <div key={kind} className="nib-swap mx-auto flex w-full max-w-[1100px] flex-1 flex-col items-start gap-[5px] px-5 py-4 phone:px-4">
           <span className="text-[13px] text-muted">
             {/* Where search doesn't look, if anything's there: the archive (searched only while it's open) and the trash. "No matches." alone left a note there unfound (the audit of 2026-11-29). */}
-            {searching ? `${foundTodos.length ? `No ${noun}s match.` : 'No matches.'}${unsearched ? ` Search doesn’t look in ${unsearched}.` : ''}` : place && 'templates' in place ? `No ${noun} templates yet.` : place ? `No ${noun}s in ${'archive' in place ? 'the archive' : 'folder' in place ? saidAs(place.folder) : place.category} yet.` : `No ${noun}s yet.`}
+            {searching ? `${foundTodos.length ? `No ${noun}s match.` : noMatches(searchWords(props.query).length)}${unsearched ? ` Search doesn’t look in ${unsearched}.` : ''}` : <EmptyLibrary noun={noun} shown={!place ? { all: true } : 'templates' in place ? { templates: true } : 'archive' in place ? { archive: true } : { named: 'folder' in place ? saidAs(place.folder) : place.category }} />}
           </span>
           {!searching && showsShortcuts && <span className="font-mono text-[11px] whitespace-pre text-muted touch-only:hidden">{`${kind === 'note' ? NEW_NOTE_SHORTCUT : NEW_PAGE_SHORTCUT}  new ${noun}`}</span>}
         </div>
@@ -474,7 +480,7 @@ function LibraryScreen(props: LibraryProps) {
                 text={props.notice}
                 sign={props.noticeSign}
                 actions={[
-                  ...(props.noticeAction ? [{ label: props.noticeAction.label, run: () => (props.noticeAction!.run(), props.onDismissNotice()) }] : []),
+                  ...(props.noticeAction ? [{ label: props.noticeAction.label, primary: props.noticeAction.primary, run: () => (props.noticeAction!.run(), props.onDismissNotice()) }] : []),
                   { label: 'Dismiss', run: props.onDismissNotice },
                 ]}
               />
@@ -837,7 +843,8 @@ function CardGrid({ items, library, arrivals, activeId, showKind, searched, held
           held={heldId === item.id}
           selecting={selected !== null}
           marked={selected?.has(item.id) ?? false}
-          when={relativeTime(item.updatedAt)}
+          // When it was last changed, or with no such time (lib/time `isWhen`), made; or nothing.
+          when={relativeTime(isWhen(item.updatedAt) ? item.updatedAt : item.createdAt)}
           reminder={describeOf(item)}
           expires={item.expires ? describeExpiry(item.expires) : undefined}
           vaultIsOpen={vaultOpen()}
@@ -1204,6 +1211,22 @@ function StorageStatus({ saveFailed, plus, sync }: Pick<LibraryProps, 'saveFaile
         </svg>
       )}
       <span className="truncate text-[11px] whitespace-nowrap text-muted">{sync.code ? describeSync(sync.status).split(' —')[0] : 'Stored on this device'}</span>
+    </>
+  )
+}
+
+/**
+ * An empty library's line, naming the New button as it's drawn: the pen alone on a phone, its words elsewhere. By
+ * the same `phone` rule as the button itself, so the two can't disagree; said once where no button is named.
+ */
+function EmptyLibrary({ noun, shown }: { noun: 'note' | 'page'; shown: EmptyPlace }) {
+  const said = emptyLibrary(noun, shown)
+  const onPhone = emptyLibrary(noun, shown, undefined, THE_PEN)
+  if (said === onPhone) return said
+  return (
+    <>
+      <span className="phone:hidden">{said}</span>
+      <span className="hidden phone:inline">{onPhone}</span>
     </>
   )
 }

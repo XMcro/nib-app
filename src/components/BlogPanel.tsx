@@ -104,7 +104,7 @@ export function BlogPanel({ plus = true, onBack }: {
                     setPassword('')
                     setError(null)
                   }}
-                  className="nib-tap flex-1 cursor-pointer rounded-[4px] py-1 text-muted aria-pressed:bg-item-active aria-pressed:text-ink pointer-coarse:min-h-11"
+                  className="nib-tap flex-1 cursor-pointer rounded-[max(4px,calc(var(--radius-md)-1px))] py-1 text-muted aria-pressed:bg-item-active aria-pressed:text-ink pointer-coarse:min-h-11"
                 >
                   {SERVICES[one]}
                 </button>

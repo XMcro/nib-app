@@ -1,4 +1,5 @@
 import { marked, type Token } from 'marked'
+import { endOf, wrapWidth, wrapsAt, type End } from './wraps'
 import { generateJSON } from '@tiptap/html'
 import type { JSONContent } from '@tiptap/react'
 import type { Kind } from '../db/db'
@@ -222,14 +223,119 @@ marked.use({
   ],
 })
 
+/** How a line's end inside a paragraph is read: a space (false), a line break (true), or a line break unless an editor's wrap put it there. */
+export type Breaks = boolean | 'unwrapped'
+
 /**
  * Markdown as HTML, read the same way wherever Markdown comes in. With
  * `breaks`, a line's end is a line break, as Obsidian, Joplin and Simplenote
- * show one, rather than a space.
+ * show one, rather than a space. 'unwrapped' for a `.txt`, whose lines are as
+ * its writer typed them unless an editor wrapped them at a width (`unwrap`).
  */
-export function markdownToHtml(markdown: string, breaks = false): string {
+export function markdownToHtml(markdown: string, breaks: Breaks = false): string {
   dollars = markdown.includes('$')
-  return marked.parse(tame(markdown), { async: false, gfm: true, breaks }) as string
+  const options = { ...marked.defaults, async: false, gfm: true, breaks: !!breaks }
+  if (breaks !== 'unwrapped') return marked.parse(tame(markdown), options) as string
+  const tokens = marked.lexer(tame(markdown), options)
+  unwrap(tokens)
+  return marked.parser(tokens, options) as string
+}
+
+/** Where a line break stands among what marked read: `at` in `within`. */
+type Spot = { within: Token[]; at: number }
+const lineEndsIn = (text: string) => text.split('\n').length - 1
+/**
+ * A place for each line end in a run of words as marked read it, in order: where its line break stands, or nothing
+ * for one that isn't a break of its own. Those are inside code, or in what a link has after its words, an address, a
+ * title or a name: left uncounted, the paragraph around such a link kept every wrap (the fifth break test of the
+ * audit's fixes, 15 December).
+ */
+function lineEnds(tokens: Token[], spots: (Spot | null)[] = []): (Spot | null)[] {
+  tokens.forEach((token, at) => {
+    if (token.type === 'br') return spots.push({ within: tokens, at })
+    const before = spots.length
+    if ('tokens' in token && token.tokens) lineEnds(token.tokens, spots)
+    for (let left = lineEndsIn(token.raw) - (spots.length - before); left > 0; left--) spots.push(null)
+  })
+  return spots
+}
+
+/**
+ * Runs on the lines an editor wrapped at a width (`wrapWidth`), in what marked read with every line's end a line
+ * break: the breaks that are wraps at that width become spaces.
+ *
+ * Only inside the runs of words marked itself found, a paragraph's or a list item's, in a quote or out of one. So
+ * what a line is, a table's row, code, a heading, a list's next item, is marked's to say and stays as read. Done
+ * before, by writing the lines out joined for marked to read, a table lost a row, two lines of code became one and a
+ * quote's list lost an item (the fourth break test of the audit's fixes, 15 December).
+ *
+ * Each line is measured as it stands in the file, its marks before it and all: found again among the lines of the
+ * block marked took it from, as the lines that end with the run's own, one under another. Measured by adding a
+ * quote's two letters and an item's mark to what marked kept, a task's box went uncounted, and a line too long to be
+ * a wrap was run on (the fifth break test).
+ *
+ * Everything with words of its own is looked for, a run of one line, a heading and code too, from where the last
+ * ended: passed over, a line said twice in a block was measured as the first of the two. In the looking any run of spaces and tabs is one space, since marked
+ * makes its own spaces of them in a list; in the measure a tab is four, as an editor whose tab is eight wide didn't
+ * count it, and a list set in by its tabs keeps a wrap in five. What has no words of its own to look for, a table,
+ * a rule, a link's definition, empty lines, is passed by its count of lines. A run that isn't found is left as read,
+ * and the next looked for from the same place.
+ *
+ * The looking for one run passes PASSED lines and no more: between two runs lie only the lines of runs that weren't
+ * found. So lines all alike are read in a moment (seven seconds for 60,000, the sixth break test), and a run that
+ * isn't found costs the ones after it nothing until fifty lines of them come together: with one count of lines read
+ * for the whole block, forty headings that weren't found (`## Part 3 ##`, whose words stop before the marks that
+ * close it) used it up, and the paragraphs after them kept their wraps (the seventh). With the empty lines not
+ * passed, fifty-two of them in a quote hid the paragraphs under them (the eighth).
+ *
+ * A paragraph's line set in further than the one over it isn't run on into, as in plain text (`textBody`): only in a
+ * paragraph that is a block of its own, where the lines' own spaces are all that is before their words.
+ */
+const PASSED = 50
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
+function unwrap(tokens: Token[]) {
+  const runs: { ends: (End | null)[]; spots: (Spot | null)[] }[] = []
+  for (const block of tokens) {
+    const lines = block.raw.replace(/\t/g, '    ').split('\n').map((line) => line.trimEnd())
+    const flats = lines.map(flat)
+    let at = 0
+    const read = (tokens: Token[]) => {
+      for (const token of tokens) {
+        if (token.type === 'blockquote') read(token.tokens ?? [])
+        else if (token.type === 'list') for (const item of token.items as { tokens: Token[] }[]) read(item.tokens)
+        // Empty lines begin with the end of the line over them, which is that line's and already passed.
+        else if (!('text' in token) || typeof token.text !== 'string') at += Math.max(0, lineEndsIn(token.raw) - (token.type === 'space' ? 1 : 0))
+        else {
+          // Without the line ends marked leaves after code and HTML in a quote: counted as a line of the run, and one
+          // that any line ends with, the paragraph under it was begun a line late and not found (the seventh break test).
+          const rows = token.text.trimEnd().split('\n')
+          const ends = rows.map(flat)
+          let from = at
+          while (from - at <= PASSED && from + rows.length <= lines.length && !ends.every((end, i) => flats[from + i].endsWith(end))) from++
+          if (from - at > PASSED || from + rows.length > lines.length) continue
+          at = from + rows.length
+          if ((token.type !== 'paragraph' && token.type !== 'text') || !token.tokens) continue
+          const spots = lineEnds(token.tokens)
+          // Not where marked's breaks and the lines don't tally, which nothing known does: left as read.
+          if (spots.length !== rows.length - 1) continue
+          // Nor past a line break its writer put in, two spaces or a backslash: that end has no width, and tells only
+          // that the line it is under isn't its paragraph's last (`wrapsAt`). Left out, a name under "write to me at",
+          // the street under it by such a break, ran on as a paragraph's last line may (the seventh break test).
+          const setIn = (i: number) => lines[from + i].length - lines[from + i].trimStart().length
+          runs.push({ spots, ends: spots.map((_, i) => ({ ...endOf(lines[from + i], rows[i + 1]), ...(/(?: {2}|\\)$/.test(rows[i]) ? { to: -1 } : {}), ...(token === block && setIn(i + 1) > setIn(i) ? { typed: 'set in' as const } : {}) })) })
+        }
+      }
+    }
+    read([block])
+  }
+  const width = wrapWidth(runs.flatMap(({ ends }) => [...ends, null]))
+  if (!width) return
+  for (const { ends, spots } of runs) {
+    ends.forEach((end, i) => {
+      const spot = spots[i]
+      if (end && spot && wrapsAt(end, width, ends[i + 1])) spot.within[spot.at] = { type: 'text', raw: ' ', text: ' ', escaped: false }
+    })
+  }
 }
 
 /** More `*`, `_`, `~` and `[` than any paragraph of writing has. */

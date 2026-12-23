@@ -69,6 +69,8 @@ describe('To-dos', () => {
   it('adds one in Today, due today; ticks it, with Undo; and a box in a note isn’t one', async () => {
     await items.create('note', box('A box in a note'))
     await opened()
+    // Copy draft §40: empty, it says how to add one, and when that one's due.
+    expect(screen.getByText('Nothing due today. Anything you add below is due today.')).toBeTruthy()
     await add('Send chapter four')
     expect(todosOf(readTodos()).map((one) => [one.text, one.due])).toEqual([['Send chapter four', today()]])
     expect(shown()).toEqual(['Send chapter four'])
@@ -105,6 +107,7 @@ describe('To-dos', () => {
     await userEvent.click(dialog.getByRole('button', { name: '+ New list' }))
     await userEvent.keyboard('Book launch{Enter}')
     expect(dialog.getByRole('heading', { name: 'Book launch' })).toBeTruthy()
+    expect(dialog.getByText('Nothing to do here yet. Add a to-do below.')).toBeTruthy()
     await add('Email the bookshop')
     await add('Order wine')
     expect(shown()).toEqual(['Email the bookshop', 'Order wine'])
@@ -119,6 +122,41 @@ describe('To-dos', () => {
     expect(todosOf(readTodos()).map((one) => one.text)).toEqual(['Elsewhere'])
     expect(dialog.queryByRole('button', { name: /^Launch party/ })).toBeNull()
     expect(shown()).toEqual(['Elsewhere'])
+  })
+
+  // The audit of 15 December (E3): the Return that picks a word from a Japanese or Chinese keyboard's choices made the
+  // list, or renamed it, or closed the to-do, with the words half written. WebKit gives that Return key code 229.
+  it('leaves a Return that picks a word from the keyboard’s choices to the keyboard: a list’s name, its new name and a to-do’s words', async () => {
+    const dialog = await opened()
+    const picks = (field: HTMLElement) => {
+      fireEvent.keyDown(field, { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 })
+    }
+    await userEvent.click(dialog.getByRole('button', { name: '+ New list' }))
+    await userEvent.keyboard('にほん')
+    picks(dialog.getByRole('textbox', { name: 'New list’s name' }))
+    expect(dialog.getByRole('textbox', { name: 'New list’s name' })).toBeTruthy()
+    expect(dialog.queryByRole('heading', { name: 'にほん' })).toBeNull()
+    await userEvent.keyboard('{Enter}')
+    expect(dialog.getByRole('heading', { name: 'にほん' })).toBeTruthy()
+    await userEvent.click(dialog.getByRole('button', { name: 'Rename' }))
+    picks(dialog.getByRole('textbox', { name: 'List’s name' }))
+    expect(dialog.getByRole('textbox', { name: 'List’s name' })).toBeTruthy()
+    await userEvent.keyboard('{Enter}')
+    await add('Order wine')
+    await userEvent.click(dialog.getByRole('button', { name: /^Order wine/, expanded: false }))
+    const words = dialog.getByRole('textbox', { name: 'To-do' })
+    words.focus()
+    picks(words)
+    expect(document.activeElement).toBe(words)
+    // And a new to-do's, half written: nothing added, the words still in the field (the break test of the fixes: with
+    // the field empty, as it was here, nothing would have been added either way).
+    const adding = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Add a to-do' })
+    await userEvent.click(adding)
+    await userEvent.keyboard('わいん')
+    picks(adding)
+    expect(shown()).toEqual(['Order wine'])
+    expect(adding.value).toBe('わいん')
   })
 
   it('keeps what’s done under Done, cleared there in a list', async () => {

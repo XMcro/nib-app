@@ -194,11 +194,14 @@ export function BuddyPanel({ onClose, plus = false, wrote = false, onFinish }: {
   )
 }
 
-/** Offered once (lib/buddy): Say hello turns it on, and anything else leaves it off. */
-export function BuddyOffer({ onAnswer, plus = false }: { onAnswer: (yes: boolean) => void; plus?: boolean }) {
+/**
+ * Offered once (lib/buddy): Say hello turns it on, and Not now leaves it off. Closed any other way, a tap outside or
+ * Escape, it's unanswered, and offered again at a later launch (the owner's word, 14 December).
+ */
+export function BuddyOffer({ onAnswer, onClose, plus = false }: { onAnswer: (yes: boolean) => void; onClose: () => void; plus?: boolean }) {
   const heading = useId()
   return (
-    <Sheet aria-labelledby={heading} onClose={() => onAnswer(false)} z="z-[57]" top="pt-[10vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
+    <Sheet aria-labelledby={heading} onClose={onClose} unasked z="z-[57]" top="pt-[10vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
       <div className="flex items-start gap-3">
         <BuddyFace className="h-[52px] shrink-0 text-ink" plus={plus} />
         <div className="min-w-0 flex-1">
@@ -206,7 +209,7 @@ export function BuddyOffer({ onAnswer, plus = false }: { onAnswer: (yes: boolean
             Meet Inkwell?
           </h2>
           <p className="mt-2 text-[12px] leading-[1.5] text-muted">
-            Inkwell is a small nib in the corner that answers questions about Nib and about writing, and cheers you on now and then. It’s free, and everything it does stays on this device. You can turn it off in Settings, under Help & about.
+            Inkwell is a small nib in the corner that answers questions about Nib and about writing, and cheers you on now and then. It’s free, and everything it does stays on this device. You can turn it off in Settings, under Features.
           </p>
         </div>
       </div>

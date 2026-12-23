@@ -22,6 +22,13 @@ describe('a question’s words', () => {
   })
 })
 
+describe('what Inkwell says of Nib Plus', () => {
+  // Copy draft §40: the marks in Settings → Features, said where the switches are.
+  it('says what the Plus and Partly Plus marks on the switches mean', () => {
+    expect(ANSWERS.find((answer) => answer.id === 'nib-features')?.a).toContain('A switch marked Plus is part of Nib Plus, and one marked Partly Plus is free, with more in Nib Plus.')
+  })
+})
+
 describe('asking', () => {
   it('finds the answer however it’s put', () => {
     expect(first('how do i lock a note')).toBe('nib-lock')
@@ -208,6 +215,12 @@ describe('what the buddy knows', () => {
   })
 
   // Asked 2026-11-24: its topics looked through in the parts they're filed in.
+  it('sends no one to Settings → Writing for the text’s size, width, spacing, fonts, paragraphs or edges: they are in Look, under Text (the review of 16 December)', () => {
+    const stale = ANSWERS.filter((answer) => /Settings → Writing, under Text|font you chose in Settings → Writing/.test(answer.a)).map((answer) => answer.id)
+    expect(stale).toEqual([])
+    expect(ANSWERS.filter((answer) => answer.a.includes('In Settings → Look, under Text,'))).toHaveLength(6)
+  })
+
   it('has every answer of a topic in parts in one of them, once, and none elsewhere', () => {
     for (const topic of new Set(SECTIONS.map((section) => section.topic))) {
       const filed = SECTIONS.filter((section) => section.topic === topic).flatMap((section) => section.ids)

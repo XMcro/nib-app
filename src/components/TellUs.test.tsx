@@ -43,29 +43,31 @@ beforeEach(() => {
 })
 
 describe('asking about counts', () => {
-  it('takes a yes or a no, and leaving it counts as no', () => {
+  // Left any other way, it's unanswered, and asked again at a later launch (the owner's word, 14 December): it counted as no.
+  it('takes a yes or a no, and leaving it answers nothing', () => {
     const onAnswer = vi.fn()
-    render(<CountsAsk onAnswer={onAnswer} />)
+    const onClose = vi.fn()
+    render(<CountsAsk onAnswer={onAnswer} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: 'Send counts' }))
     expect(onAnswer).toHaveBeenLastCalledWith(true)
     fireEvent.click(screen.getByRole('button', { name: 'No thanks' }))
     expect(onAnswer).toHaveBeenLastCalledWith(false)
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    expect(onAnswer).toHaveBeenCalledTimes(3)
-    expect(onAnswer).toHaveBeenLastCalledWith(false)
+    expect(onAnswer).toHaveBeenCalledTimes(2)
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('the feedback offer', () => {
   it('offers the two weeks and says where the button is', () => {
-    render(<FeedbackOffer gift onSend={() => {}} onLater={() => {}} />)
+    render(<FeedbackOffer gift onSend={() => {}} onLater={() => {}} onClose={() => {}} />)
     expect(screen.getByRole('dialog').textContent).toMatch(/2 weeks of Nib Plus/)
     expect(screen.getByRole('dialog').textContent).toMatch(/everything but sync/)
     expect(screen.getByRole('dialog').textContent).toMatch(/Settings, under Help & about/)
   })
 
   it('offers nothing to someone who already has Plus', () => {
-    render(<FeedbackOffer gift={false} onSend={() => {}} onLater={() => {}} />)
+    render(<FeedbackOffer gift={false} onSend={() => {}} onLater={() => {}} onClose={() => {}} />)
     expect(screen.getByRole('dialog').textContent).not.toMatch(/2 weeks/)
   })
 })

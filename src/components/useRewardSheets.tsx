@@ -128,7 +128,16 @@ export function useRewardSheets({ on, rewards, firsts, unprompted, everything, s
         {viewingCalendar && <ChristmasCalendar stamps={rewards.stamps} onClose={() => setViewingCalendar(false)} />}
         {celebrating && birthday.kept && <BirthdayCard kept={birthday.kept} onStampbook={() => setViewingStampbook(true)} onClose={() => setCelebrating(false)} />}
         {unwrapping && <ChristmasCard stamps={rewards.stamps} wearingWinter={theme === WINTER} onWinter={() => changeTheme(WINTER)} onCalendar={() => setViewingCalendar(true)} onClose={() => setUnwrapping(false)} />}
-        {coinsOpen && <DailyCoins login={rewards.market.login} points={rewards.market.points} subscribed={subscribed} onCollect={rewards.market.collect} onClose={closeCoins} />}
+        {coinsOpen && (
+          <DailyCoins
+            login={rewards.market.login}
+            points={rewards.market.points}
+            subscribed={subscribed}
+            offered={coinsOpen === 'offered'}
+            onCollect={rewards.market.collect}
+            onClose={closeCoins}
+          />
+        )}
         {packOpen && (
           <PackOpening
             day={rewards.today}
@@ -157,6 +166,8 @@ export function useRewardSheets({ on, rewards, firsts, unprompted, everything, s
               daily.decline()
               setOfferingDaily(false)
             }}
+            // Unanswered: offered again as another day's pack is put away (the owner's word, 14 December).
+            onClose={() => setOfferingDaily(false)}
           />
         )}
       </>

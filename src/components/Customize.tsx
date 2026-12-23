@@ -12,6 +12,7 @@ import {
   resetLook,
   saveLook,
   setLook,
+  tryLook,
   useChosenLook,
   useLook,
   useSavedLooks,
@@ -28,6 +29,7 @@ import { readThemeFile, THEME_FILE_MAX, THEME_FILE_NAME, themeFile } from '../li
 import { nibWindow } from '../lib/keyboard'
 import { touchApp } from '../lib/platform'
 import { isTheme, themeLabel, type Theme } from '../lib/theme'
+import type { TryPart } from '../lib/trying'
 import ink from '../assets/icons/ink.png'
 import paperIcon from '../assets/icons/paper.png'
 import blue from '../assets/icons/blue.png'
@@ -68,6 +70,20 @@ const RESET_QUESTION = 'Reset Look and Writing to how Nib comes? The text size, 
  * Nib Plus: without it, choosing one leads to Billing, and what shows selected
  * is what is drawn.
  */
+/** Why Nib Plus opened, for each part of Look and Writing that's Plus's (copy draft §40). */
+export const OWN_THEME_PLUS = 'A theme of your own, your page, text and accent, or one you install, is part of Nib Plus.'
+const FONT = { sans: 'Sans', serif: 'Serif', mono: 'Mono' } as const
+const FONTS_PLUS = 'Serif and mono fonts for your notes and pages are part of Nib Plus.'
+const PARAGRAPHS_PLUS = 'Spaced or indented paragraphs on pages are part of Nib Plus.'
+const EDGES_PLUS = 'Justified page edges are part of Nib Plus.'
+const WHILE_PLUS = 'Keeping the line you’re writing mid-screen, and fading all but your paragraph in focus mode, are part of Nib Plus.'
+const ACCENT_PLUS = 'Accent colours are part of Nib Plus.'
+const HIGHLIGHT_PLUS = 'Highlight colours are part of Nib Plus.'
+const TOOLBAR_PLUS = 'Your own toolbar is part of Nib Plus.'
+const SAVED_LOOKS_PLUS = 'Saved looks, ready on each of your devices, are part of Nib Plus.'
+const APP_ICONS_PLUS = 'Twelve more app icons are part of Nib Plus.'
+const START_PLUS = 'Choosing where Nib opens, and a folder for what you write next, is part of Nib Plus.'
+
 export function Customize({
   part,
   plus,
@@ -76,28 +92,35 @@ export function Customize({
   folders = [],
   onOpenBilling,
 }: {
-  /** Look's half (accent, highlight, a theme of one's own, the app icon, saved looks) or Writing's; both without. */
-  part?: 'look' | 'writing'
+  /**
+   * One part of it, or everything without. Settings → Look's tray takes them one at a time: `text` (size, width,
+   * spacing, fonts, paragraphs, edges), `colour` (accent, highlight, a theme of one's own) and `kept` (saved
+   * looks, the app icon on a page of its own, reset). `look` is the last two together, the icons among them.
+   * `writing` is the rest: motion, what shows, where Nib opens, the toolbars.
+   */
+  part?: 'look' | 'writing' | 'text' | 'colour' | 'kept'
   plus: boolean
   theme: Theme
   onThemeChange: (theme: Theme) => void
   /** Every folder, by its whole name (lib/folders). */
   folders?: string[]
-  onOpenBilling: () => void
+  /** Nib Plus, saying why (copy draft §40). */
+  onOpenBilling: (reason: string) => void
   /** Not used: the way back is Settings' own. */
   onBack?: () => void
 }) {
-  const looks = part !== 'writing'
-  const writing = part !== 'look'
-  const back = part === 'look' ? 'Look' : part === 'writing' ? 'Writing' : 'Customize'
+  const has = (one: 'text' | 'colour' | 'kept' | 'writing') => part === undefined || part === one || (part === 'look' && one !== 'text' && one !== 'writing')
+  const back = part === undefined ? 'Customize' : part === 'writing' ? 'Writing' : 'Look'
   const look = useLook()
   const chosen = useChosenLook()
-  const [page, setPage] = useState<'main' | 'toolbars' | 'saved'>('main')
-  const plusOnly = (change: Partial<Look>) => (plus ? setLook(change) : onOpenBilling())
+  const [page, setPage] = useState<'main' | 'toolbars' | 'saved' | 'icon'>('main')
+  const plusOnly = (change: Partial<Look>, reason: string) => (plus ? setLook(change) : onOpenBilling(reason))
+  // What shows on Look's page is tried on without Plus (lib/trying), under `name` in its line, rather than asked for.
+  const tryOr = <Part extends TryPart>(part: Part, value: Look[Part], name: string, reason: string) => (plus ? setLook({ [part]: value }) : tryLook(part, value, name, reason))
   // Where Nib opens (lib/startAt): without Plus, as it always did, whatever was chosen with it.
   const chosenStart = useStart()
   const start = plus ? chosenStart : DEFAULT_START
-  const startAt = (change: Partial<Start>) => (plus ? setStart(change) : onOpenBilling())
+  const startAt = (change: Partial<Start>) => (plus ? setStart(change) : onOpenBilling(START_PLUS))
   // Back to Look or Writing, not out of Settings (the audit of 2026-12-12).
   const escape = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return
@@ -116,6 +139,15 @@ export function Customize({
             if (isTheme(saved.theme)) onThemeChange(saved.theme)
           }}
         />
+      </div>
+    )
+  }
+
+  if (page === 'icon') {
+    return (
+      <div key="icon" className="nib-swap" onKeyDown={escape}>
+        <Header title="App icon" back={back} onBack={() => setPage('main')} />
+        <AppIcon plus={plus} onOpenBilling={() => onOpenBilling(APP_ICONS_PLUS)} />
       </div>
     )
   }
@@ -154,11 +186,11 @@ export function Customize({
   return (
     <div key={part ?? 'customize'} className="nib-swap">
       {/* In Look, Settings says it over the themes, the first locks there are. */}
-      {!plus && part !== 'look' && <p className="mt-2 text-[12.5px] leading-[1.5] text-muted">The ones with a lock are Nib Plus.</p>}
+      {!plus && (part === undefined || part === 'writing') && <p className="mt-2 text-[12.5px] leading-[1.5] text-muted">The ones with a lock are Nib Plus.</p>}
 
-      {writing && (
-      <>
-      <Section title="Text">
+      {has('text') && (
+      // In Look's tray its tab says Text.
+      <Section title={part === 'text' ? undefined : 'Text'}>
         <Choice
           label="Size"
           value={look.size}
@@ -194,7 +226,7 @@ export function Customize({
           label="Notes in"
           locked={!plus}
           value={look.notesFont}
-          onChange={(notesFont) => plusOnly({ notesFont })}
+          onChange={(notesFont) => tryOr('notesFont', notesFont, `Notes in ${FONT[notesFont]}`, FONTS_PLUS)}
           options={[
             ['mono', 'Mono', undefined, { fontFamily: 'var(--font-mono)' }],
             ['sans', 'Sans', undefined, { fontFamily: 'var(--font-sans)' }],
@@ -205,7 +237,7 @@ export function Customize({
           label="Pages in"
           locked={!plus}
           value={look.pagesFont}
-          onChange={(pagesFont) => plusOnly({ pagesFont })}
+          onChange={(pagesFont) => tryOr('pagesFont', pagesFont, `Pages in ${FONT[pagesFont]}`, FONTS_PLUS)}
           options={[
             ['sans', 'Sans', undefined, { fontFamily: 'var(--font-sans)' }],
             ['serif', 'Serif', undefined, { fontFamily: 'var(--nib-serif)' }],
@@ -216,7 +248,7 @@ export function Customize({
           label="Paragraphs on pages"
           locked={!plus}
           value={look.paragraphs}
-          onChange={(paragraphs) => plusOnly({ paragraphs })}
+          onChange={(paragraphs) => tryOr('paragraphs', paragraphs, paragraphs === 'spaced' ? 'Spaced paragraphs' : 'Indented paragraphs', PARAGRAPHS_PLUS)}
           options={[
             ['lines', 'Lines'],
             ['spaced', 'Spaced'],
@@ -227,14 +259,17 @@ export function Customize({
           label="Page edges"
           locked={!plus}
           value={look.align}
-          onChange={(align) => plusOnly({ align })}
+          onChange={(align) => tryOr('align', align, 'Justified edges', EDGES_PLUS)}
           options={[
             ['ragged', 'Ragged'],
             ['justified', 'Justified'],
           ]}
         />
       </Section>
+      )}
 
+      {has('writing') && (
+      <>
       <Section title="Motion">
         <Choice
           label="Motion"
@@ -258,7 +293,7 @@ export function Customize({
             ] as const
           ).map(([part, label]) => (
             <label key={part} className="flex cursor-pointer items-start gap-2 py-0.5 text-[13.5px] leading-[1.4] text-ink pointer-coarse:py-1.5">
-              <input type="checkbox" className="mt-px" checked={look[part]} onChange={(event) => plusOnly({ [part]: event.target.checked })} />
+              <input type="checkbox" className="mt-px" checked={look[part]} onChange={(event) => plusOnly({ [part]: event.target.checked }, WHILE_PLUS)} />
               {label}
             </label>
           ))}
@@ -299,7 +334,7 @@ export function Customize({
       </Section>
 
       <button
-        onClick={() => (plus ? setPage('toolbars') : onOpenBilling())}
+        onClick={() => (plus ? setPage('toolbars') : onOpenBilling(TOOLBAR_PLUS))}
         className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-item-hover"
       >
         <span className="flex-1 text-[14px] font-medium">Toolbar buttons</span>
@@ -309,18 +344,18 @@ export function Customize({
       </>
       )}
 
-      {looks && (
+      {has('colour') && (
       <>
       <Section title="Accent" locked={!plus}>
         <div role="radiogroup" aria-label="Accent" className="mt-1.5 flex flex-wrap gap-2 pointer-coarse:gap-5">
-          <Swatch label="The theme’s own" checked={look.accent === 'theme'} onClick={() => plusOnly({ accent: 'theme' })} />
+          <Swatch label="The theme’s own" checked={look.accent === 'theme'} onClick={() => tryOr('accent', 'theme', '', ACCENT_PLUS)} />
           {(Object.keys(ACCENTS) as Accent[]).map((accent) => (
             <Swatch
               key={accent}
               label={ACCENTS[accent].label}
               checked={look.accent === accent}
               colors={ACCENTS[accent]}
-              onClick={() => plusOnly({ accent })}
+              onClick={() => tryOr('accent', accent, `${ACCENTS[accent].label} accent`, ACCENT_PLUS)}
             />
           ))}
         </div>
@@ -328,14 +363,14 @@ export function Customize({
 
       <Section title="Highlight" locked={!plus}>
         <div role="radiogroup" aria-label="Highlight" className="mt-1.5 flex flex-wrap gap-2 pointer-coarse:gap-5">
-          <Swatch label="The theme’s own" checked={look.highlight === 'theme'} onClick={() => plusOnly({ highlight: 'theme' })} />
+          <Swatch label="The theme’s own" checked={look.highlight === 'theme'} onClick={() => tryOr('highlight', 'theme', '', HIGHLIGHT_PLUS)} />
           {(Object.keys(HIGHLIGHTS) as Highlight[]).map((highlight) => (
             <Swatch
               key={highlight}
               label={HIGHLIGHTS[highlight].label}
               checked={look.highlight === highlight}
               colors={HIGHLIGHTS[highlight]}
-              onClick={() => plusOnly({ highlight })}
+              onClick={() => tryOr('highlight', highlight, `${HIGHLIGHTS[highlight].label} highlight`, HIGHLIGHT_PLUS)}
             />
           ))}
         </div>
@@ -345,21 +380,34 @@ export function Customize({
         {plus ? (
           <OwnTheme inUse={theme === 'custom'} onUse={() => onThemeChange('custom')} />
         ) : (
-          <button onClick={onOpenBilling} className="nib-tap mt-1 cursor-pointer text-[13.5px] text-muted hover:text-ink">
+          <button onClick={() => onOpenBilling(OWN_THEME_PLUS)} className="nib-tap mt-1 cursor-pointer text-[13.5px] text-muted hover:text-ink">
             Choose your page, text and accent, or install a theme ›
           </button>
         )}
       </Section>
 
+      </>
+      )}
+
       {/* iPhone and iPad only: the Mac keeps one icon. */}
-      {touchApp && (
+      {has('colour') && part !== 'colour' && touchApp && (
         <Section title="App icon" locked={!plus}>
-          <AppIcon plus={plus} onOpenBilling={onOpenBilling} />
+          <AppIcon plus={plus} onOpenBilling={() => onOpenBilling(APP_ICONS_PLUS)} />
         </Section>
       )}
 
+      {has('kept') && (
+      <>
+      {/* In Look's tray the icons have a page of their own: the page above doesn't show them. */}
+      {part === 'kept' && touchApp && (
+        <button onClick={() => setPage('icon')} className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-item-hover">
+          <span className="flex-1 text-[14px] font-medium">App icon</span>
+          {!plus && <Lock />}
+          <span aria-hidden className="text-[16px] text-faint">›</span>
+        </button>
+      )}
       <button
-        onClick={() => (plus ? setPage('saved') : onOpenBilling())}
+        onClick={() => (plus ? setPage('saved') : onOpenBilling(SAVED_LOOKS_PLUS))}
         className="nib-tap mt-4 flex w-full cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 text-left hover:bg-item-hover"
       >
         <span className="flex-1 text-[14px] font-medium">Saved looks</span>
@@ -625,7 +673,8 @@ function Header({ title, back, onBack }: { title: string; back: string; onBack: 
   )
 }
 
-function Section({ title, locked, children }: { title: string; locked?: boolean; children: ReactNode }) {
+function Section({ title, locked, children }: { title?: string; locked?: boolean; children: ReactNode }) {
+  if (!title) return <section>{children}</section>
   return (
     <section className="mt-5">
       <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-muted">
@@ -654,7 +703,8 @@ function Choice<T extends string>({
   options: [T, string, string?, CSSProperties?][]
 }) {
   return (
-    <div className="mt-3">
+    // Its own row to Settings' search, which points to it and not to all of its section.
+    <div data-row className="mt-3">
       {!hideLabel && (
         <div className="flex items-center gap-1.5 text-[13.5px] text-muted">
           {label}
@@ -670,7 +720,7 @@ function Choice<T extends string>({
             aria-label={shown ? name : undefined}
             onClick={() => onChange(option)}
             style={style}
-            className={`nib-tap flex-1 cursor-pointer rounded-[7px] py-1.5 text-[13.5px] leading-[1.4] transition-colors pointer-coarse:py-2 ${
+            className={`nib-tap flex-1 cursor-pointer rounded-[max(7px,calc(var(--radius-lg)-1px))] py-1.5 text-[13.5px] leading-[1.4] transition-colors pointer-coarse:py-2 ${
               option === value ? 'bg-item-active font-medium text-ink' : 'text-muted hover:text-ink'
             }`}
           >

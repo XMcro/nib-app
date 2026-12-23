@@ -1,24 +1,24 @@
-import { quiet, watchTyping } from './quiet'
+import { leftAlone, quiet, watchTyping } from './quiet'
 
 /**
- * When Nib offers Plus of its own accord (components/UpgradeDialog). Never in
- * someone's first days with Nib, then at most once a week, and once a month
- * after it has been shown three times. And only at a pause: a moment after
- * Nib opens or comes back to the front, or on an hourly look while it stays
- * open, so long as nothing has been typed for a minute and no other dialog
- * is up. Whoever has Plus is never asked: App only watches without it.
+ * When Nib offers Plus of its own accord (components/UpgradeDialog): only once
+ * free days of Plus (from coins, feedback or sharing Nib) have ended, once for
+ * each run of them, and told of the day before. Otherwise Plus comes up only
+ * when something of it is asked for (App askPlus). Until 1.10.19 it was also
+ * offered after three days, then weekly, then monthly; that was retired
+ * (copy draft §40).
  *
- * Free days of Plus (bought with coins, or the feedback gift) are told of the
- * day before they end, and offered on once when they have, at the next pause,
- * whatever the week's offers. That counts as one of them.
+ * Only at a pause: a moment after Nib opens or comes back to the front, or on
+ * an hourly look while it stays open, so long as nothing has been typed for a
+ * minute and no other dialog is up, and once Nib has been touched and left
+ * alone a moment. Whoever has Plus is never asked: App only
+ * watches without it.
  */
 
 const KEY = 'nib-upsell'
 const DAY = 24 * 60 * 60 * 1000
-/** Days from the first look on this device before it's offered at all. */
+/** Someone's first days with Nib, from the first look on this device: Plus isn't named in them (pastFirstDays). */
 export const SETTLE_DAYS = 3
-/** Days between showings: weekly for the first few, then monthly. */
-const WEEKLY_TIMES = 3
 /** Waited after Nib opens or comes back, so it isn't the first thing drawn. */
 export const PAUSE_MS = 2000
 export const LOOK_MS = 60 * 60 * 1000
@@ -27,34 +27,17 @@ export const ENDED_WITHIN = 7 * DAY
 /** What the offer says once free days of Plus have ended. */
 export const DAYS_ENDED = 'Your days of Nib Plus have ended. Keep everything they opened with Nib Plus.'
 
-/** `endedFor` and `warnedFor`: the end of the run of free days last offered on, and last told of. */
+/**
+ * `endedFor` and `warnedFor`: the end of the run of free days last offered on,
+ * and last told of. `last` and `times` were the timed offer's, kept so a record
+ * from before reads as it did.
+ */
 export type UpsellState = { first: number; last?: number; times: number; endedFor?: number; warnedFor?: number }
 
-/** Words written here before the offer says how many, rather than nothing in particular. */
-export const KEPT_WORDS = 1000
-
-const DEVICES = ['iPhone', 'iPad', 'Mac'] as const
-
-/**
- * What the offer says of its own accord, once there's enough here to lose:
- * how much, that it's all on this one device, and where else Plus puts it.
- */
-export function keptHere(words: number, device: (typeof DEVICES)[number]): string | undefined {
-  if (words < KEPT_WORDS) return undefined
-  const [one, other] = DEVICES.filter((each) => each !== device)
-  return `${words.toLocaleString()} words, all on this ${device}. Nib Plus puts them on your ${one} and ${other} too, with an encrypted backup.`
-}
-
-/** Past someone's first days with Nib, when Plus may be named of Nib's own accord: the day's coins named it on day one (the audit of 2026-11-29). Not with storage off, as `due`. */
+/** Past someone's first days with Nib, when Plus may be named of Nib's own accord: the day's coins named it on day one (the audit of 2026-11-29). Not with storage off, where every launch would be a first. */
 export function pastFirstDays(now = Date.now()): boolean {
   const state = read(now)
   return state !== null && now - state.first >= SETTLE_DAYS * DAY
-}
-
-export function due(state: UpsellState, now: number): boolean {
-  if (now - state.first < SETTLE_DAYS * DAY) return false
-  if (state.last === undefined) return true
-  return now - state.last >= (state.times < WEEKLY_TIMES ? 7 : 30) * DAY
 }
 
 /** Whether free days of Plus that ran till `until` (0 for none) have ended lately, and not yet been offered on. */
@@ -106,13 +89,13 @@ function write(state: UpsellState) {
 }
 
 /**
- * Looks at each pause and calls `show` when it's time, with `shown` to call as
- * the offer comes up: that's a showing, whatever comes of it. One dropped on
- * the way isn't, and is looked for again. `ended` says it's for free days of
- * Plus that have ended, which `endedUntil` gives the end of (0 for none).
- * Returns the way to stop looking.
+ * Looks at each pause and calls `show` once free days of Plus, which
+ * `endedUntil` gives the end of (0 for none), have ended, with `shown` to call
+ * as the offer's own buttons answer it: that's them offered on. One dropped on
+ * the way, or closed unanswered, isn't, and is looked for again. Returns the
+ * way to stop looking.
  */
-export function watchUpsell(show: (shown: () => void, ended: boolean) => void, endedUntil: () => number = () => 0): () => void {
+export function watchUpsell(show: (shown: () => void) => void, endedUntil: () => number = () => 0): () => void {
   const stopWatching = watchTyping()
   const look = () => {
     if (!quiet()) return
@@ -120,9 +103,15 @@ export function watchUpsell(show: (shown: () => void, ended: boolean) => void, e
     const state = read(now)
     if (!state) return
     const until = endedUntil()
-    const ended = endedOffer(until, state, now)
-    if (!ended && !due(state, now)) return
-    show(() => write({ ...state, last: now, times: state.times + 1, ...(ended && { endedFor: until }) }), ended)
+    if (!endedOffer(until, state, now)) return
+    // Not till Nib has been touched this launch and left alone a moment (lib/quiet leftAlone), as what it asks once: looked for again shortly.
+    if (!leftAlone()) {
+      clearTimeout(pause)
+      pause = setTimeout(look, PAUSE_MS)
+      return
+    }
+    // As it is when answered, which may be long after: the day before's notice may have been told of meanwhile.
+    show(() => write({ ...(read(Date.now()) ?? state), endedFor: until }))
   }
 
   let pause = setTimeout(look, PAUSE_MS)

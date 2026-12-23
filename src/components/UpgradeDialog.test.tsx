@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { PlusProduct } from '../lib/plus'
 
@@ -17,6 +17,7 @@ vi.mock('../lib/plus', async (importOriginal) => ({
 
 const { UpgradeDialog } = await import('./UpgradeDialog')
 const { perMonth } = await import('../lib/plus')
+const { GROUPS } = await import('./plusGroups')
 
 const MONTHLY: PlusProduct = { id: 'app.nib.plus.monthly', displayName: 'Monthly', displayPrice: '$3.99', price: 3.99, currency: 'USD', period: 'month' }
 const YEARLY: PlusProduct = { id: 'app.nib.plus.yearly', displayName: 'Yearly', displayPrice: '$29.99', price: 29.99, currency: 'USD', period: 'year' }
@@ -104,6 +105,29 @@ describe('UpgradeDialog', () => {
     setup()
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('radio', { name: /Yearly/ })).toBeTruthy()
+  })
+
+  // One clear screen: why Plus is there, and the promise, where it opens (copy draft §40).
+  it('says why Nib Plus is there, that it supports an independent developer, and that free stays free', async () => {
+    setup()
+    await screen.findByRole('radio', { name: /Yearly/ })
+    expect(screen.getByText('Sync, encrypted backup and a few other features run on Nib’s servers, which cost money to keep going. Nib Plus pays for them, and it supports an independent developer. Features that are free today stay free.')).toBeTruthy()
+  })
+
+  // The same six groups as Settings → Nib Plus, every part named, where its own list of 24 had drifted from them; and the New marks from 1.10.15 gone.
+  it('lists what Plus gives as Settings’ six groups, every part in its group, and marks nothing New', async () => {
+    setup()
+    await screen.findByRole('radio', { name: /Yearly/ })
+    const rows = within(screen.getByRole('list', { name: 'What Nib Plus gives' })).getAllByRole('listitem')
+    expect(rows.map((row) => row.querySelector('[data-group]')?.textContent)).toEqual(GROUPS.map(({ name }) => name))
+    rows.forEach((row, i) => {
+      for (const { name } of GROUPS[i].items) expect(row.textContent).toContain(name)
+      expect(row.querySelector('svg')).toBeTruthy()
+    })
+    // Said where they work, as Settings' own lines say it.
+    expect(rows[3].textContent).toContain('Tabs, on iPad and Mac')
+    expect(rows[5].textContent).toContain('Twelve more app icons, on iPhone and iPad')
+    expect(screen.queryByText('New')).toBeNull()
   })
 
   it('closes at Not now, the close button and Escape', async () => {

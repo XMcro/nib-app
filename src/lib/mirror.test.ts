@@ -5,14 +5,17 @@ import { db } from '../db/db'
 import * as items from '../db/items'
 import * as revisions from '../db/revisions'
 import { plainText } from './text'
+import { addTodo, changeTodo, readTodos, removeTodo, replaceTodos } from './todoStore'
 import * as vault from './vault'
 
 // Capacitor's Filesystem, reduced to a map of path to text, with the same
 // rename semantics (the destination is deleted, then the source moved) and the
 // same error for a missing file. `killAt`, a number of operations: the app dies
 // in that one (a write leaves half its text, a rename only its delete) and
-// nothing after it happens.
-const fileSystem = vi.hoisted(() => ({ files: new Map<string, string>(), calls: [] as string[], killAt: Infinity, ops: 0, killPath: '' }))
+// nothing after it happens. A folder is there while a file is in it; listing
+// one that isn't fails as it does on a phone. `listFails`: listing fails for
+// another reason.
+const fileSystem = vi.hoisted(() => ({ files: new Map<string, string>(), calls: [] as string[], killAt: Infinity, ops: 0, killPath: '', listFails: false }))
 const { files, calls } = fileSystem
 vi.mock('@capacitor/filesystem', () => {
   const missing = (what: string) => Object.assign(new Error(`'${what}' failed because file does not exist.`), { code: 'OS-PLUG-FILE-0008' })
@@ -35,7 +38,12 @@ vi.mock('@capacitor/filesystem', () => {
         if (!fileSystem.files.has(path)) throw missing('stat')
         return { size: fileSystem.files.get(path)!.length }
       },
-      readdir: async ({ path }: { path: string }) => ({ files: [...fileSystem.files.keys()].filter((name) => name.startsWith(`${path}/`)).map((name) => ({ name: name.slice(path.length + 1) })) }),
+      readdir: async ({ path }: { path: string }) => {
+        if (fileSystem.listFails) throw new Error('The file system is not answering.')
+        const inside = [...fileSystem.files.keys()].filter((name) => name.startsWith(`${path}/`))
+        if (!inside.length) throw missing('readdir')
+        return { files: inside.map((name) => ({ name: name.slice(path.length + 1) })) }
+      },
       writeFile: async ({ path, data }: { path: string; data: string }) => {
         const state = step(path)
         if (state === 'dead') throw killed()
@@ -128,6 +136,7 @@ beforeEach(async () => {
   fileSystem.killAt = Infinity
   fileSystem.killPath = ''
   fileSystem.ops = 0
+  fileSystem.listFails = false
   // A restore that failed in an earlier test leaves the mirror off; a clean one
   // turns it back on.
   await restoreFromMirror()
@@ -136,6 +145,7 @@ beforeEach(async () => {
 afterEach(() => {
   stop?.()
   stop = undefined
+  replaceTodos({})
 })
 
 describe('startMirror', () => {
@@ -250,6 +260,20 @@ describe('startMirror', () => {
     expect(calls).toEqual([])
   })
 
+  // The audit of 15 December (E2): to-dos, like folders' looks, are kept beside the writing, not in it, and reached the
+  // files only with the next note written or the next launch.
+  it('writes again when a to-do changes, with no writing changed', async () => {
+    stop = startMirror(vi.fn(), 20)
+    await items.create('note', doc('Mirrored once'))
+    await vi.waitFor(() => expect(mirrored()).toEqual(['Mirrored once']))
+    await settle()
+    const id = addTodo('Order wine')!
+    await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+    changeTodo(id, { text: 'Order cider' })
+    await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order cider'))
+    replaceTodos({})
+  })
+
   it('writes at once when the app goes to the background', async () => {
     stop = startMirror(vi.fn(), 60_000)
     await items.create('note', doc('Written just before leaving'))
@@ -300,6 +324,133 @@ describe('startMirror', () => {
     stop = startMirror(vi.fn(), 20)
     await settle()
     expect(mirrored()).toEqual(['Only in the files'])
+  })
+
+  // The audit of 15 December (R4): a library with to-dos and not one note was never copied, since the copy was of
+  // writing and an empty database may be a cleared one. It is copied where the files have no writing to lose.
+  describe('a library with to-dos and no writing', () => {
+    const preferences = () => (JSON.parse(files.get(MIRROR_INDEX)!) as { preferences: { todos?: Record<string, unknown> } }).preferences
+
+    it('is copied', async () => {
+      addTodo('Order wine')
+      stop = startMirror(vi.fn(), 20)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+      expect(index().documents).toEqual({})
+      expect(inFolder()).toEqual([])
+    })
+
+    it('is copied when the to-do is written after the start', async () => {
+      stop = startMirror(vi.fn(), 20)
+      await settle()
+      expect(files.has(MIRROR_INDEX)).toBe(false)
+      addTodo('Order wine')
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+    })
+
+    it('has its to-dos’ deleting copied too, once this session has seen them', async () => {
+      const id = addTodo('Order wine')!
+      stop = startMirror(vi.fn(), 20)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+      changeTodo(id, { text: 'Order cider' })
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order cider'))
+      // A to-do deleted is kept as deleted (for sync), so the store isn't empty and its copy says so.
+      removeTodo(id)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).not.toContain('Order cider'))
+      expect(Object.keys(preferences().todos!)).toEqual([id])
+    })
+
+    it('is never written over files that name writing', async () => {
+      await mirrorOf('Only in the files')
+      const before = new Map(files)
+      addTodo('Order wine')
+      stop = startMirror(vi.fn(), 20)
+      await settle()
+      addTodo('And bread')
+      await settle()
+      expect(new Map(files)).toEqual(before)
+      expect(mirrored()).toEqual(['Only in the files'])
+    })
+
+    it('is never written while the old single file is there', async () => {
+      await oldFileOf('Only in the old file')
+      await clearDatabase()
+      const before = new Map(files)
+      addTodo('Order wine')
+      stop = startMirror(vi.fn(), 20)
+      await settle()
+      expect(new Map(files)).toEqual(before)
+    })
+
+    it('is never written beside an index that can’t be read, or files nothing names', async () => {
+      for (const [path, text] of [
+        [MIRROR_INDEX, '{"kind":"nib-mirror","versi'],
+        [`${MIRROR_DIR}/7.json`, 'a file whose index is gone'],
+      ]) {
+        files.clear()
+        files.set(path, text)
+        const before = new Map(files)
+        addTodo('Order wine')
+        stop = startMirror(vi.fn(), 20)
+        await settle()
+        expect(new Map(files)).toEqual(before)
+        stop()
+      }
+    })
+
+    it('is never written over an index that still says the old file may be there', async () => {
+      addTodo('Order wine')
+      stop = startMirror(vi.fn(), 20)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+      stop()
+      files.set(MIRROR_INDEX, JSON.stringify({ ...JSON.parse(files.get(MIRROR_INDEX)!), old: true }))
+      files.set(MIRROR_FILE, 'the old file')
+      const before = new Map(files)
+      addTodo('And bread')
+      stop = startMirror(vi.fn(), 20)
+      await settle()
+      expect(new Map(files)).toEqual(before)
+    })
+
+    // The break check of 15 December (F2): the old file's temp alone is the old file, as far as losing it goes.
+    it('is never written while only the old single file’s temp is there', async () => {
+      await oldFileOf('Only in the old file’s temp')
+      files.set(MIRROR_TEMP, files.get(MIRROR_FILE)!)
+      files.delete(MIRROR_FILE)
+      await clearDatabase()
+      const before = new Map(files)
+      addTodo('Order wine')
+      stop = startMirror(vi.fn(), 20)
+      await settle()
+      expect(new Map(files)).toEqual(before)
+    })
+
+    // The same check (F3): a file system that can't say what is in the folder hasn't said the folder is empty.
+    it('is never written, and says so, when the folder can’t be listed', async () => {
+      fileSystem.listFails = true
+      const onError = vi.fn()
+      addTodo('Order wine')
+      stop = startMirror(onError, 20)
+      await vi.waitFor(() => expect(onError).toHaveBeenCalled())
+      expect(files.size).toBe(0)
+    })
+
+    it('is copied without a word where the folder has never been made', async () => {
+      const onError = vi.fn()
+      addTodo('Order wine')
+      stop = startMirror(onError, 20)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+      await settle()
+      expect(onError).not.toHaveBeenCalled()
+    })
+
+    it('deletes no file, whatever was there', async () => {
+      addTodo('Order wine')
+      stop = startMirror(vi.fn(), 20)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+      addTodo('And bread')
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('And bread'))
+      expect(calls.filter((call) => call.startsWith('delete'))).toEqual([])
+    })
   })
 
   it('holds a locked document as sealed as the database does', async () => {
@@ -634,6 +785,128 @@ describe('restoreFromMirror', () => {
     replaceSavedLooks({})
   })
 
+  describe('a library with to-dos and no writing (R4)', () => {
+    async function mirrorOfTodos(...texts: string[]) {
+      for (const text of texts) addTodo(text)
+      stop = startMirror(vi.fn(), 20)
+      await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain(texts.at(-1)))
+      await settle()
+      stop()
+      stop = undefined
+    }
+    const texts = () => Object.values(readTodos()).map((todo) => (todo as { text?: string }).text).filter(Boolean).sort()
+
+    it('has its to-dos brought back when the web view’s storage has been cleared', async () => {
+      await mirrorOfTodos('Order wine', 'And bread')
+      localStorage.setItem('nib-sort', 'title')
+      replaceTodos({})
+      localStorage.removeItem('nib-sort')
+      expect(await restoreFromMirror()).toBe(true)
+      expect(texts()).toEqual(['And bread', 'Order wine'])
+      expect(await stored()).toEqual([])
+    })
+
+    it('keeps this device’s to-dos where it has any', async () => {
+      await mirrorOfTodos('Order wine')
+      replaceTodos({})
+      addTodo('Written since')
+      expect(await restoreFromMirror()).toBe(false)
+      expect(texts()).toEqual(['Written since'])
+    })
+
+    it('keeps this device’s looks where it has any, and brings no to-dos in beside them', async () => {
+      await mirrorOfTodos('Order wine')
+      replaceTodos({})
+      saveLook('Drafting', 'light')
+      expect(await restoreFromMirror()).toBe(false)
+      expect(texts()).toEqual([])
+      replaceSavedLooks({})
+    })
+
+    it('leaves sync’s state as it is: nothing of the database is replaced', async () => {
+      await mirrorOfTodos('Order wine')
+      replaceTodos({})
+      await db.syncMeta.put({ k: 'epoch', v: 4 })
+      await restoreFromMirror()
+      expect((await db.syncMeta.get('epoch'))?.v).toBe(4)
+    })
+
+    // The break check of 15 December (F1): the first note's index was written whole, and the app died before it
+    // took the place of the one that names only to-dos. That one named no writing, so nothing it says is lost by
+    // reading the newer.
+    describe('when the app died before the first note’s index took the place of the to-dos’', () => {
+      async function died() {
+        addTodo('Order wine')
+        stop = startMirror(vi.fn(), 20)
+        await vi.waitFor(() => expect(files.get(MIRROR_INDEX)).toContain('Order wine'))
+        const todosOnly = files.get(MIRROR_INDEX)!
+        await items.create('note', doc('Chapter one'))
+        await vi.waitFor(() => expect(mirrored()).toEqual(['Chapter one']))
+        await settle()
+        stop()
+        stop = undefined
+        files.set(INDEX_TEMP, files.get(MIRROR_INDEX)!)
+        files.set(MIRROR_INDEX, todosOnly)
+      }
+
+      it('brings the note back with the to-dos, once the web view’s storage has been cleared', async () => {
+        await died()
+        await clearDatabase()
+        replaceTodos({})
+        expect(await restoreFromMirror()).toBe(true)
+        expect(await stored()).toEqual(['Chapter one'])
+        expect(texts()).toEqual(['Order wine'])
+      })
+
+      it('keeps the note’s file at the next start, and makes that index the one on file', async () => {
+        await died()
+        await clearDatabase()
+        replaceTodos({})
+        await restoreFromMirror()
+        stop = startMirror(vi.fn(), 20)
+        // Written again after a restore, as every document is: the file it was in goes only once the index names the new one.
+        await vi.waitFor(() => expect(files.has(INDEX_TEMP)).toBe(false))
+        await settle()
+        expect(mirrored()).toEqual(['Chapter one'])
+        expect(inFolder()).toHaveLength(1)
+      })
+
+      it('keeps the note’s file at the next start where the database was never cleared', async () => {
+        await died()
+        const before = inFolder()
+        stop = startMirror(vi.fn(), 20)
+        await vi.waitFor(() => expect(files.has(INDEX_TEMP)).toBe(false))
+        await settle()
+        expect(mirrored()).toEqual(['Chapter one'])
+        expect(inFolder()).toEqual(before)
+      })
+
+      it('reads the to-dos’ index where the newer one was cut off', async () => {
+        await died()
+        files.set(INDEX_TEMP, files.get(INDEX_TEMP)!.slice(0, 40))
+        await clearDatabase()
+        replaceTodos({})
+        expect(await restoreFromMirror()).toBe(true)
+        expect(await stored()).toEqual([])
+        expect(texts()).toEqual(['Order wine'])
+      })
+    })
+
+    it('restores nothing from files that hold no to-dos either', async () => {
+      const id = await items.create('note', doc('Deleted for good'))
+      stop = startMirror(vi.fn(), 20)
+      await vi.waitFor(() => expect(mirrored()).toEqual(['Deleted for good']))
+      await items.remove(id)
+      await items.purge(id)
+      await vi.waitFor(() => expect(index().documents).toEqual({}))
+      await settle()
+      stop()
+      stop = undefined
+      await db.revisions.clear()
+      expect(await restoreFromMirror()).toBe(false)
+    })
+  })
+
   it('leaves a database that still has writing in it alone', async () => {
     await mirrorOf('Old copy')
     await items.create('note', doc('Newer, still in the database'))
@@ -647,6 +920,14 @@ describe('restoreFromMirror', () => {
     files.set(MIRROR_INDEX, '{"kind":"nib-mir') // cut off mid-write
     expect(await restoreFromMirror()).toBe(true)
     expect(await stored()).toEqual(['In the temp file'])
+  })
+
+  // Unchanged by the break check of 15 December: only an index that names no writing gives way to its temp.
+  it('reads the index that names writing, whatever its temp file says', async () => {
+    await mirrorOf('Named by the index')
+    files.set(INDEX_TEMP, JSON.stringify({ ...JSON.parse(files.get(MIRROR_INDEX)!), documents: {} }))
+    expect(await restoreFromMirror()).toBe(true)
+    expect(await stored()).toEqual(['Named by the index'])
   })
 
   it('does nothing on a first launch with no file', async () => {

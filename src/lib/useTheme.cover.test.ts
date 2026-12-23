@@ -44,4 +44,19 @@ describe('Lock Nib’s cover', () => {
     rerender({ active: true, known: true })
     expect(setCover).toHaveBeenLastCalledWith(expect.objectContaining({ inkwell: true, plus: true }))
   })
+
+  // The cover is kept for the next launch, when a theme only tried on (lib/trying) has gone back.
+  it('isn’t told the colours of a theme only tried on, and hears the writer’s own again once it’s put back', async () => {
+    localStorage.clear()
+    const { useTheme, tryTheme } = await import('./useTheme')
+    const { putBack } = await import('./trying')
+    renderHook(() => useTheme({ active: false, known: true }))
+    setCover.mockClear()
+    act(() => tryTheme('green-olive', 'Green Olive'))
+    expect(document.documentElement.dataset.theme).toBe('green-olive')
+    expect(setCover).not.toHaveBeenCalled()
+    act(() => putBack())
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+    expect(setCover).toHaveBeenCalled()
+  })
 })

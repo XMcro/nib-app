@@ -50,6 +50,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           globals: true,
+          setupFiles: ['src/browser-test-setup.ts'],
           // jsdom has no layout, so ProseMirror will not run there at all —
           // input rules, selection geometry and the outline rail can only be
           // exercised in something that actually lays the document out.

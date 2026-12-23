@@ -2,7 +2,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useState, type ComponentProps } from 'react'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
-import { setFeature } from '../lib/features'
+import { setFeature, setFeatures, TYPE_FEATURES } from '../lib/features'
 import userEvent from '@testing-library/user-event'
 import type { Entitlement } from '../lib/plus'
 import type { Sync } from '../sync'
@@ -25,6 +25,7 @@ vi.mock('./yearCard', async (importOriginal) => ({
 vi.mock('../lib/download', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/download')>()), download: vi.fn() }))
 
 const { Settings } = await import('./Settings')
+const { PLUS_MARKS, SWITCH_LINES, SWITCH_NAMES, SWITCHES } = await import('../lib/featureList')
 const { YearCardOffer } = await import('./Goals')
 const { store } = await import('../lib/plus')
 const { download } = await import('../lib/download')
@@ -94,6 +95,22 @@ describe('Features in the app', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
     expect(screen.getByText('A page set out as a script as you type, from + Screenplay in Pages.')).toBeTruthy()
   })
+  // 1.10.18's Note-taker had tabs on: still a Note-taker, every switch as it was.
+  it('still calls a Note-taker from 1.10.18 a Note-taker, tabs and all, and Note-taker tapped again changes nothing', async () => {
+    const then = { ...TYPE_FEATURES.notes, tabs: true }
+    setFeatures(then)
+    // As lib/features found the switches when this version first opened (decided as Nib opens: here, before this test).
+    localStorage.setItem('nib-features-earlier', 'notes')
+    localStorage.setItem('nib-buddy', 'off')
+    onTestFinished(() => ['nib-features', 'nib-features-earlier', 'nib-buddy'].forEach((key) => localStorage.removeItem(key)))
+    render(<WithGear {...props({ active: false })} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    expect(screen.getByRole('button', { name: /^Features, Note-taker$/ })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    expect(screen.getByRole('radio', { name: /^Note-taker/ }).getAttribute('aria-checked')).toBe('true')
+    await userEvent.click(screen.getByRole('radio', { name: /^Note-taker/ }))
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toEqual(then)
+  })
 })
 
 describe('Word, PDF and HTML export in the app', () => {
@@ -113,6 +130,63 @@ describe('Word, PDF and HTML export in the app', () => {
     await userEvent.click(screen.getByRole('button', { name: 'HTML' }))
     expect(onExportCurrentAs).not.toHaveBeenCalled()
     expect(await screen.findByText('Restore purchases')).toBeTruthy()
+    expect(screen.getByText('Word, PDF and HTML export are part of Nib Plus. Markdown export is free, always.')).toBeTruthy()
+  })
+})
+
+// Where free notes are kept, said plainly, with the way to Nib Plus's backup (copy draft §40). jsdom is taken for an iPhone (lib/platform deviceKind).
+describe('Where your notes are kept', () => {
+  const ONLY_HERE = 'Your notes are only on this iPhone and its backups. Downloading a backup is free, below. Nib Plus keeps an encrypted copy off this iPhone, and your iPad and Mac in step.'
+
+  it('is said at the top of Sync & backup and on its tile, without Plus and with sync off, with one tap to Nib Plus saying why', async () => {
+    await open({ active: false })
+    const tile = screen.getByRole('button', { name: /^Sync & backup,/ })
+    expect(tile.textContent).toContain('Only on this iPhone')
+    expect(tile.textContent).not.toContain('Sync off')
+    await userEvent.click(tile)
+    expect(screen.getByText(ONLY_HERE)).toBeTruthy()
+    // Above sync and the backups, the free one among them.
+    expect(screen.getByText(ONLY_HERE).compareDocumentPosition(screen.getByRole('button', { name: 'Download a full backup' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Back up with Nib Plus' }))
+    expect(screen.getByRole('heading', { name: 'Nib Plus' })).toBeTruthy()
+    expect(screen.getByText('Nib Plus keeps an encrypted copy of your library off this iPhone, and puts it on your iPad and Mac too.')).toBeTruthy()
+  })
+
+  it('isn’t said with a Nib Plus subscription', async () => {
+    await open({ active: true })
+    const tile = screen.getByRole('button', { name: /^Sync & backup,/ })
+    expect(tile.textContent).toContain('Sync off')
+    await userEvent.click(tile)
+    expect(screen.queryByText(ONLY_HERE)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Back up with Nib Plus' })).toBeNull()
+  })
+
+  it('isn’t said with sync on: the library is elsewhere too', async () => {
+    render(<WithGear {...props({ active: false })} sync={{ ...SYNC_OFF, code: 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF', status: { state: 'synced' } }} />)
+    await userEvent.click(screen.getByLabelText('Settings'))
+    const tile = screen.getByRole('button', { name: /^Sync & backup,/ })
+    expect(tile.textContent).toContain('Synced')
+    await userEvent.click(tile)
+    expect(screen.queryByText(ONLY_HERE)).toBeNull()
+  })
+})
+
+// Every row marked Plus says on Nib Plus why it sent you there (copy draft §40).
+describe('Rows marked Plus', () => {
+  it('Backup to a folder says what it is on Nib Plus', async () => {
+    await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Backup to a folder/ }))
+    expect(screen.getByRole('heading', { name: 'Nib Plus' })).toBeTruthy()
+    expect(screen.getByText('A backup once a day to a folder you choose, on iCloud Drive, Dropbox or a drive, is part of Nib Plus.')).toBeTruthy()
+  })
+
+  it('Sync’s See Nib Plus says sync is part of it', async () => {
+    await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /^Sync & backup,/ }))
+    await userEvent.click(screen.getByRole('button', { name: /^Sync\s?Keeps/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'See Nib Plus' }))
+    expect(screen.getByText('Sync between your iPhone, iPad and Mac is part of Nib Plus.')).toBeTruthy()
   })
 })
 
@@ -261,13 +335,16 @@ describe('Goals', () => {
     onTestFinished(() => void vi.useRealTimers())
     localStorage.setItem('nib-goal-calendar', JSON.stringify({ '2026-12-11': 250 }))
     const onDone = vi.fn()
-    render(<YearCardOffer onDone={onDone} />)
+    const onAnswer = vi.fn()
+    render(<YearCardOffer onAnswer={onAnswer} onDone={onDone} />)
     expect(screen.getByRole('heading', { name: 'Your 2026, as a card' })).toBeTruthy()
     expect(await screen.findByAltText('The card')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Share…' }))
     expect(download).toHaveBeenLastCalledWith(expect.any(Blob), 'Your writing so far 2026.png', 'image/png')
+    expect(onAnswer).toHaveBeenCalledTimes(1)
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }))
     expect(onDone).toHaveBeenCalled()
+    expect(onAnswer).toHaveBeenCalledTimes(2)
     localStorage.clear()
   })
 
@@ -295,6 +372,34 @@ describe('Goals', () => {
     expect(dailyCardsOn()).toBe(false)
     await userEvent.click(toggle)
     expect(dailyCardsOn()).toBe(true)
+  })
+
+  // Copy draft §40, approved 14 December: each switch's part of Nib Plus after its name, said as its description, and
+  // what the marks mean under the last group; none of it once Nib Plus is on.
+  it('marks each switch Plus or Partly Plus without Nib Plus, and none with it', async () => {
+    await open({ active: false })
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+    for (const one of SWITCHES) {
+      const row = settings.getByRole('switch', { name: SWITCH_NAMES[one] })
+      const mark = PLUS_MARKS[one]
+      expect(row.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent), SWITCH_NAMES[one]).toEqual(
+        [mark, SWITCH_LINES[one]].filter(Boolean),
+      )
+    }
+    expect(settings.getByRole('switch', { name: 'Read aloud', description: /^Plus / })).toBeTruthy()
+    expect(settings.getByRole('switch', { name: 'Books', description: /^Partly Plus / })).toBeTruthy()
+    expect(settings.getByRole('switch', { name: 'To-dos', description: SWITCH_LINES.todos })).toBeTruthy()
+    expect(settings.getByText('These switches are for this device. Plus means it’s part of Nib Plus. Partly Plus means it’s free, with more in Nib Plus.')).toBeTruthy()
+    cleanup()
+
+    await open({ active: true })
+    await userEvent.click(screen.getByRole('button', { name: /^Features,/ }))
+    const paid = within(screen.getByRole('dialog', { name: 'Settings' }))
+    expect(paid.getByRole('switch', { name: 'Read aloud', description: SWITCH_LINES.readAloud })).toBeTruthy()
+    expect(paid.queryByText('Partly Plus')).toBeNull()
+    expect(paid.queryByText('Plus', { exact: true })).toBeNull()
+    expect(paid.getByText('These switches are for this device.')).toBeTruthy()
   })
 
   it('has Stamps in Features, off till turned on, and with them off no switch for the day’s cards nor a daily reminder in Goals', async () => {

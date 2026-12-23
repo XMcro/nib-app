@@ -23,6 +23,14 @@
   }
 }
 
+/* A screen with the height for a pane that stays put over (or beside) one that scrolls: Settings → Look's page and
+   its tray. A phone on its side hasn't it, and there the whole place scrolls. */
+@custom-variant tall {
+  @media (min-height: 600px) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
@@ -3379,6 +3387,42 @@ textarea.nib-math-source {
   pointer-events: none;
 }
 
+/* The ribbon on a new note (components/Ribbon) and its idea. Fades, with less motion asked for too: they're all there
+   is of it then. The idea comes in out of a blur as it settles, but only fades with less motion. */
+.nib-ribbon-fade {
+  transition: opacity 300ms ease;
+}
+
+/* The idea's strip, its words in the paper's colour: on the accent's shade for words where the theme has one
+   (--nib-accent-text, above), as the Stampbook's banner is; on the accent itself they read at 3.1 to 4.5:1 in five
+   themes (the break test of 14 December, L4). 4.5:1 or more in every theme (lib/ribbon.test). */
+.nib-ribbon-strip {
+  fill: var(--nib-accent-text, var(--color-accent));
+}
+
+.nib-ribbon-idea {
+  opacity: 0;
+  filter: blur(3px);
+  transition:
+    opacity 400ms ease,
+    filter 400ms ease;
+}
+
+.nib-ribbon-idea.on {
+  opacity: 1;
+  filter: none;
+}
+
+:root[data-motion='none'] .nib-ribbon-idea {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nib-ribbon-idea {
+    filter: none;
+  }
+}
+
 /* The theme picker's knob, which slides to the chosen segment. */
 .nib-segknob {
   transition: transform calc(320ms * var(--m)) var(--ease);
@@ -3605,18 +3649,13 @@ textarea.nib-math-source {
 
 /* ---------------------------------------------------------------------------
    The welcome on a new device (Welcome): each part rises in turn, --d after
-   it opens, and the nib travels along the line it writes under the note
-   (the stroke above, on the same timing).
+   it opens.
    --------------------------------------------------------------------------- */
 .nib-hello {
   animation: welcomeText calc(600ms * var(--m)) var(--ease) calc(var(--d, 0ms) * var(--m)) backwards;
 }
 
-.nib-hello-pen {
-  animation: penIn calc(650ms * var(--m)) var(--ease) calc(620ms * var(--m)) backwards;
-}
-
-/* The welcome's third page: the lock's shackle comes down as it shuts. */
+/* The welcome's page about Nib: the lock's shackle comes down as it shuts. */
 .nib-welcome-shackle {
   animation: shackleShut calc(420ms * var(--m)) cubic-bezier(0.34, 1.56, 0.64, 1) calc(750ms * var(--m)) backwards;
 }
@@ -3627,15 +3666,9 @@ textarea.nib-math-source {
   }
 }
 
-@keyframes penIn {
-  from {
-    transform: translateX(-112px);
-  }
-}
-
 /* Held while the loading screen (index.html) is up, so the welcome on a first
    launch comes in as that goes rather than unseen beneath it. */
-:root:has(#nib-opening:not(.opened)) :is(.nib-hello, .nib-hello-pen, .nib-welcome-stroke path) {
+:root:has(#nib-opening:not(.opened)) :is(.nib-hello, .nib-welcome-stroke path) {
   animation-play-state: paused;
 }
 
@@ -3652,6 +3685,27 @@ textarea.nib-math-source {
 
 :root[data-motion='none'] {
   --m: 0;
+}
+
+/* Settings → Look: the page answers a choice made in the tray under it, a ring
+   in the accent that fades (components/SettingsParts LookStage). Nothing with
+   Motion at None, or where the system asks for less. */
+.nib-look-set {
+  box-shadow: 0 0 0 2px var(--color-accent);
+  opacity: 0;
+  animation: lookSet calc(560ms * var(--m)) ease-out;
+}
+
+@keyframes lookSet {
+  from {
+    opacity: 0.85;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nib-look-set {
+    animation: none;
+  }
 }
 
 /* Text size, of the writing only. The standard sizes are the editor's own
@@ -4319,7 +4373,6 @@ textarea.nib-math-source {
   .nib-welcome-text,
   .nib-welcome-stroke path,
   .nib-hello,
-  .nib-hello-pen,
   .nib-welcome-shackle,
   .ProseMirror.nib-editor {
     transition-duration: 1ms !important;

@@ -1,15 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import badge from '../assets/plus-badge.png'
 import { IMPORT_ACCEPT } from '../lib/importApps'
 import { RULES } from '../editor/styleCheck/rules'
 import { rulesOn, setRule, useStyleSettings } from '../editor/styleCheck/settings'
 import type { DailyReminder } from '../lib/dailyReminder'
-import { FORMAT_NAMES, RICH_FORMATS, type RichFormat } from '../lib/documentExport'
+import { FORMAT_NAMES, RICH_EXPORT_PLUS, RICH_FORMATS, type RichFormat } from '../lib/documentExport'
 import { sizeText } from '../lib/attachment'
 import { setBuddy, useBuddy } from '../lib/buddy'
 import { setDailyCards, useDailyCards } from '../lib/dailyCards'
 import { keptSaid, somethingKept, useKeptOff } from '../lib/keptOff'
-import { FEATURES_HERE, SWITCH_GROUPS, SWITCH_LINES, SWITCH_NAMES, SWITCHES, TYPE_NAMES } from '../lib/featureList'
+import { FEATURES_HERE, FROM_NIB, MARKS_SAID, ON_THIS_DEVICE, PLUS_MARKS, SWITCH_GROUPS, SWITCH_LINES, SWITCH_NAMES, SWITCHES, TYPE_NAMES } from '../lib/featureList'
 import { WriterTypes } from './WriterType'
 import { FEATURES, setFeature, typeOf, useFeatures } from '../lib/features'
 import { invitationsHere } from '../lib/invitationSwitch'
@@ -18,28 +18,36 @@ import { listFiles } from '../lib/files'
 import { LOCK_AFTER, describeUnlock, lock, unavailableReason, type LockStatus } from '../lib/lock'
 import { STYLE_NAMES, useChosenLook, useLook } from '../lib/look'
 import { nibWindow, type LoginItem } from '../lib/keyboard'
+import { press } from '../lib/emptyLists'
 import { motion } from '../lib/motion'
 import type { Notice } from '../lib/notices'
 import { macApp, nativeApp, touchApp } from '../lib/platform'
 import { searchSettings, settingsIndex, type SettingsPage } from '../lib/settingsSearch'
 import { CONSENT, ON_DEVICE } from '../lib/voiceNotes'
 import { setSpelling, useSpelling } from '../lib/spelling'
+import { RIBBON_SWITCH, RIBBON_SWITCH_LINE, setRibbonOn, useRibbonOn } from '../lib/ribbon'
 import type { StampMarket } from '../lib/marketActions'
 import type { Entitlement } from '../lib/plus'
 import { NAMED, THEMES, THEME_LABEL, WINTER, type Mode, type Theme } from '../lib/theme'
+import { tryTheme } from '../lib/useTheme'
 import { useChosenVoiceName } from '../lib/voices'
 import type { Sync } from '../sync'
 import { describeSync } from '../sync/status'
 import { Billing } from './Billing'
 import { BackupFolderPanel } from './BackupFolderPanel'
 import { BlogPanel } from './BlogPanel'
-import { blogPlugin } from '../lib/blog'
-import { Customize } from './Customize'
-import { Goals } from './Goals'
+import { BLOG_PLUS, blogPlugin } from '../lib/blog'
+import { BACKUP_FOLDER_PLUS } from '../lib/backupFolder'
+import { LETTERS_LINE, LETTERS_SWITCH, setLetters, useLetters } from '../lib/letters'
+import { BACK_UP_WITH_PLUS, onlyHereLine, onlyHerePlus, onlyHereTile } from '../lib/onlyHere'
+import { Customize, OWN_THEME_PLUS } from './Customize'
+import { CALENDAR_PLUS, Goals } from './Goals'
 import { Sheet } from './Sheet'
-import { ActionRow, FileRow, Group, LinkRow, PagePreview, PlaceIcon, PlaceIntro, Ring, Status, SwitchRow, type Place } from './SettingsParts'
-import { StyleTiles, WallpaperTiles } from './StyleTiles'
-import { SyncPanel } from './SyncPanel'
+import { ActionRow, FileRow, Group, LinkRow, LookStage, PagePreview, PlaceIcon, PlaceIntro, Ring, Status, SwitchRow, type Place } from './SettingsParts'
+import { StyleTiles, SWIPE, WallpaperTiles } from './StyleTiles'
+import { TryingLine } from './TryingLine'
+import { useTried } from '../lib/trying'
+import { SYNC_PLUS, SyncPanel } from './SyncPanel'
 import { VoicesPanel } from './VoicesPanel'
 import { db } from '../db/db'
 import { markFrames } from './settingsMark'
@@ -50,13 +58,13 @@ type View = SettingsPage
 const PARENT: Partial<Record<View, View>> = { sync: 'backup', backupFolder: 'backup', blog: 'data', acknowledgements: 'help', voices: 'writing' }
 /** The places drawn here, with their names and what they're for. */
 const PLACES: Partial<Record<View, { name: string; intro: string }>> = {
-  look: { name: 'Look', intro: 'Colours, shape and the app icon. Nothing here changes your writing, only how Nib looks around it.' },
-  writing: { name: 'Writing', intro: 'How the page reads while you write: the letters, the measure, and what shows around the words.' },
+  look: { name: 'Look', intro: 'Colours, shape and letters, each shown on the page as you choose it. Nothing here changes your writing, only how it looks.' },
+  writing: { name: 'Writing', intro: 'What moves and what shows around the words while you write, where Nib opens, and the toolbars.' },
   features: { name: 'Features', intro: 'Choose how you write, then turn features on or off. Turning one off only hides it: everything you made with it stays, and opens as usual.' },
   backup: { name: 'Sync & backup', intro: 'Your library on your other devices, and copies of it kept somewhere safe.' },
   data: { name: 'Import & export', intro: 'Bring writing in from other apps, and take it out in the format you need.' },
   privacy: { name: 'Privacy', intro: 'Who can open Nib on this device, and what leaves it.' },
-  help: { name: 'Help & about', intro: 'Inkwell, a way to tell us something, share Nib or rate it, and the small print.' },
+  help: { name: 'Help & about', intro: 'A way to tell us something, share Nib or rate it, and the small print.' },
   acknowledgements: { name: 'Acknowledgements', intro: 'The open-source software Nib is built with, and their notices.' },
   billing: { name: 'Nib Plus', intro: 'More themes and styles, sync between your devices, your blog, backups to a folder, and more.' },
   goals: { name: 'Goals', intro: 'A number of words a day, a reminder to write them, and the year they add up to.' },
@@ -69,9 +77,21 @@ const PLACES: Partial<Record<View, { name: string; intro: string }>> = {
 // Billing lays itself out across the sheet (its plan beside its tiles).
 /** Places held to a reading width, for their lines of text. Not Goals: its rows, calendar and year fill the sheet as the other places' tiles do, where 620 points left a band of nothing beside them on the Mac. */
 const PANELS = new Set<View>(['sync', 'blog', 'backupFolder'])
-const SIZE: Record<string, string> = { small: 'Small', standard: 'Standard', large: 'Large', larger: 'Larger' }
+/** Why Nib Plus opened, from Read aloud's Voice without it (copy draft §40). */
+const VOICE_CHOICE_PLUS = 'Read aloud, in the voice you choose, is part of Nib Plus.'
+const MOTION = { full: 'Full motion', less: 'Less motion', none: 'No motion' } as const
+
+/** A choice tapped in Look's tray answers under the finger: pressed in, and sprung back, as much as Motion lets. */
+function picked(event: MouseEvent<HTMLElement>) {
+  const tile = (event.target as HTMLElement).closest<HTMLElement>('[role="radio"]')
+  const scale = motion()
+  if (tile && scale && typeof tile.animate === 'function') tile.animate([{ transform: 'scale(.94)' }, { transform: 'none' }], { duration: 320 * scale, easing: 'cubic-bezier(.2,.9,.25,1.3)' })
+}
 const TITLE = 'mb-2 ml-1 text-[13px] font-semibold text-muted'
-const FONT = { mono: 'var(--font-mono)', sans: 'var(--font-sans)', serif: 'var(--nib-serif)' } as const
+/** Look's tray, a part at a time under the page they all show on. */
+const LOOK_TABS = ['theme', 'style', 'wallpaper', 'colour', 'text'] as const
+type LookTab = (typeof LOOK_TABS)[number]
+const LOOK_TAB_NAMES: Record<LookTab, string> = { theme: 'Theme', style: 'Style', wallpaper: 'Wallpaper', colour: 'Colour', text: 'Text' }
 /** The rows whose work ends in a word from Nib (fileActions), and what each says while it works. */
 const WORKING = { exportAll: 'Exporting…', exportCurrent: 'Exporting…', exportAs: 'Exporting…', backup: 'Backing up…', restore: 'Restoring…', import: 'Importing…' } as const
 type Working = keyof typeof WORKING
@@ -148,7 +168,8 @@ export function Settings({
    * a code, or the palette's "Change sync code…" at Sync, asking. `at` makes
    * a repeat a new request.
    */
-  openTo?: { view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean } | null
+  /** `reason`: what sent the writer to Nib Plus, said there (copy draft §40). */
+  openTo?: { view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean; reason?: string } | null
   /** Send feedback, in the app (components/TellUs). */
   onFeedback?: () => void
   /** Report a bug, the same form for a bug (components/TellUs). */
@@ -177,6 +198,8 @@ export function Settings({
   // "Turn on sync", which would start a second library instead of joining.
   const [joinFirst, setJoinFirst] = useState(false)
   const [changeFirst, setChangeFirst] = useState(false)
+  // What sent the writer to Nib Plus, said there till Settings goes anywhere else (copy draft §40).
+  const [plusReason, setPlusReason] = useState<string | null>(null)
   // The row working, and the last pressed with what Nib had said by then: what it says after is that row's (the audit of 2026-12-12, U7).
   const [working, setWorking] = useState<Working | null>(null)
   const [asked, setAsked] = useState<{ row: Working; view: View; since: Notice | null } | null>(null)
@@ -186,8 +209,19 @@ export function Settings({
     setView(openTo.view === 'main' ? 'home' : openTo.view)
     setJoinFirst(openTo.view === 'sync')
     setChangeFirst(openTo.changeCode === true)
+    setPlusReason(openTo.reason ?? null)
     setAsked(null)
   }, [openTo])
+  const [lookTab, setLookTab] = useState<LookTab>('theme')
+  // Look's tray, the pane that scrolls: another part starts from its top, where one opened with the tray scrolled
+  // down showed nothing till it was scrolled back.
+  const tray = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (tray.current) tray.current.scrollTop = 0
+  }, [lookTab])
+  // The theme drawn: one of Nib Plus's tried on without it (lib/trying), or the one chosen.
+  const triedTheme = useTried().theme
+  const wearing = (!plus && triedTheme) || theme
   // A theme of one's own: its tile is drawn in its colours (Customize).
   const own = useChosenLook().ownTheme
   const look = useLook()
@@ -240,7 +274,13 @@ export function Settings({
   }, [open, view])
   const go = (next: View) => {
     if (view === 'home') from.current = next
+    setPlusReason(null)
     setView(next)
+  }
+  // Something of Plus's, without it: Nib Plus, saying what it was.
+  const toPlus = (reason: string) => {
+    go('billing')
+    setPlusReason(reason)
   }
   // Each held while one works, so none is started twice or over another.
   const work = (row: Working, action: () => unknown) => {
@@ -275,26 +315,34 @@ export function Settings({
     const box = page.current
     const scale = motion()
     if (folding.current) return
-    if (to !== 'home' || !box || !scale || typeof box.animate !== 'function') return setView(to)
+    // The reason Nib Plus was opened for goes with it, once it's gone from view.
+    const leave = (next: View) => {
+      setPlusReason(null)
+      setView(next)
+    }
+    if (to !== 'home' || !box || !scale || typeof box.animate !== 'function') return leave(to)
     folding.current = true
     box.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }], { duration: 170 * scale, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = () => {
       folding.current = false
-      setView('home')
+      leave('home')
     }
   }
 
-  const themeName = theme === 'custom' ? 'Your own' : (NAMED.find((named) => named.id === theme)?.label ?? THEME_LABEL[theme as Mode])
+  // In the app, without a Nib Plus subscription and with sync off, the library is on this device and in its backups alone (lib/onlyHere).
+  const onlyHere = nativeApp && !subscription.active && sync.known && !sync.code
+  // Of the theme that is on, tried or chosen, as the style beside it is and the tile's picture shows.
+  const themeName = wearing === 'custom' ? 'Your own' : (NAMED.find((named) => named.id === wearing)?.label ?? THEME_LABEL[wearing as Mode])
   // The kind of writer its switches are the start of (lib/features), or the writer's own mix, with how many are on.
-  const writerType = typeOf(features, buddy, FEATURES_HERE)
+  const writerType = typeOf(features, FEATURES_HERE)
   const switchesOn = SWITCHES.filter((one) => (one === 'inkwell' ? buddy : features[one])).length
   // Features is wide, beside Look's second row where there are four to a row (after Writing, it left Writing's row a cell short),
   // and so are two more there, so that no cell is left empty: in the app, Privacy and Help; in a browser, which has neither Goals
   // nor Privacy, Sync & backup and Import & export.
   const tiles: { view: View; place: Place; name: string; state: string; note: string; wide?: boolean; wideInFour?: boolean }[] = [
-    { view: 'look', place: 'look', name: 'Look', state: `${themeName}, ${STYLE_NAMES[look.style]}`, note: 'Themes, styles, accent and highlight', wide: true },
+    { view: 'look', place: 'look', name: 'Look', state: `${themeName}, ${STYLE_NAMES[look.style]}`, note: 'Themes, styles, wallpapers, colours, text', wide: true },
     { view: 'features', place: 'features', name: 'Features', state: writerType ? TYPE_NAMES[writerType] : switchesOn ? `Custom, ${switchesOn} on` : 'None on', note: 'Pick what Nib has', wide: true },
     // In the browser, without Goals and Privacy, Writing and Help are two wide: six tiles left two cells empty (the audit of 2026-11-29).
-    { view: 'writing', place: 'writing', name: 'Writing', state: `${SIZE[look.size] ?? 'Standard'} text`, note: 'Text, motion, what shows, toolbars', wide: !goalsShown },
+    { view: 'writing', place: 'writing', name: 'Writing', state: MOTION[look.motion], note: 'Motion, what shows, toolbars', wide: !goalsShown },
     ...(goalsShown
       ? [
           features.dailyGoal
@@ -310,11 +358,12 @@ export function Settings({
       note: 'More themes and styles, sync and more',
       wide: true,
     },
-    { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : 'Sync off', note: 'Sync, backups, restoring', wideInFour: !nativeApp },
+    { view: 'backup', place: 'backup', name: 'Sync & backup', state: sync.code ? describeSync(sync.status) : onlyHere ? onlyHereTile() : 'Sync off', note: 'Sync, backups, restoring', wideInFour: !nativeApp },
     { view: 'data', place: 'data', name: 'Import & export', state: 'Markdown, free', note: nativeApp ? 'Export, import, your blog, writing groups' : 'Export and import', wideInFour: !nativeApp },
     // Lock Nib by its name: "Locked" is what a locked note says, the vault's (the audit of 2026-11-29).
     ...(nativeApp ? [{ view: 'privacy' as View, place: 'privacy' as Place, name: 'Privacy', state: lockStatus?.enabled ? 'Lock Nib on' : 'Lock Nib off', note: 'Lock Nib, privacy mode, usage counts', wideInFour: true }] : []),
-    { view: 'help', place: 'help', name: 'Help & about', state: `Inkwell ${buddy ? 'on' : 'off'}`, note: `Feedback, acknowledgements, Nib ${__APP_VERSION__}`, wide: !nativeApp, wideInFour: true },
+    // Nib's version where it said Inkwell on or off: Inkwell's switch is Features' alone (the owner's word on build 77).
+    { view: 'help', place: 'help', name: 'Help & about', state: `Nib ${__APP_VERSION__}`, note: 'Feedback and acknowledgements', wide: !nativeApp, wideInFour: true },
   ]
 
   const place = PLACES[view]
@@ -360,6 +409,7 @@ export function Settings({
                     if (!entry.place) seek.current = entry.find ?? entry.label
                     from.current = PARENT[entry.page] ?? entry.page
                     setQuery('')
+                    setPlusReason(null)
                     setView(entry.page)
                   }}
                   className="nib-tap flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-item-hover"
@@ -403,11 +453,6 @@ export function Settings({
                   )}
                   {tile.name}
                 </span>
-                {tile.place === 'writing' && (
-                  <span aria-hidden className="mt-1 text-[30px] leading-none text-ink" style={{ fontFamily: FONT[look.notesFont] }}>
-                    Aa
-                  </span>
-                )}
                 <span className="mt-1 text-[17px] leading-tight font-semibold tracking-[-0.01em] text-ink">{tile.state}</span>
                 {tile.place === 'look' ? (
                   <>
@@ -440,80 +485,157 @@ export function Settings({
     ),
 
     look: (
-      <>
-        {!plus && <p className="-mt-2 mb-4 ml-1 text-[12.5px] leading-[1.5] text-muted">The ones with a lock are Nib Plus.</p>}
-        <h3 className={TITLE}>Appearance</h3>
-        {/* Neutral by design: the accent is reserved for caret, tab and links. */}
-        <div className="relative flex gap-px rounded-lg border border-line p-px">
-          {/* The selected background travels between the three, rather than
-              switching off one and on another. Its width matches a segment:
-              the row is 1px padded and 1px gapped, so three segments share
-              what is left. */}
-          <span
-            aria-hidden
-            data-k={THEMES.indexOf(theme as Mode)}
-            // With a named theme chosen, none of the three is.
-            className={`nib-segknob absolute top-px bottom-px left-px rounded-[7px] bg-item-active ${THEMES.includes(theme as Mode) ? '' : 'opacity-0'}`}
-            style={{ width: 'calc((100% - 4px) / 3)' }}
+      // Two panes. The page stays where it is, with the place's name over it and the tabs, so each choice shows on
+      // it as it's made; the tray of choices is what scrolls (the owner's word on build 76, 16 December: the whole
+      // place used to scroll, the page moving up to where it stuck). On a wider screen (an iPad, a Mac, a phone on
+      // its side) the page stands beside the tray; on an upright phone, over it. A screen without the height for
+      // both, as a phone on its side, scrolls the whole place as before.
+      <div className="md:grid md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-start md:gap-x-6 tall:min-h-0 tall:flex-1 tall:max-md:flex tall:max-md:flex-col tall:md:grid-rows-[auto_auto_minmax(0,1fr)]">
+        {!plus && <p className="-mt-2 mb-3 ml-1 text-[12.5px] leading-[1.5] text-muted md:col-span-2 md:row-start-1">The ones with a lock are Nib Plus. {press()} one to try it on.</p>}
+          {/* A style and a wallpaper are seen on the library, the rest on the page. */}
+          <LookStage
+            library={lookTab === 'style' || lookTab === 'wallpaper'}
+            set={[wearing, look.style, look.wallpaper, look.accent, look.highlight, look.notesFont, look.pagesFont, look.size, look.width, look.spacing, look.paragraphs, look.align, look.wordCount].join()}
+            className="shrink-0 md:sticky md:top-1 md:col-start-1 md:row-span-2 md:row-start-2 md:self-start"
           />
-          {THEMES.map((option) => (
-            <button
-              key={option}
-              aria-pressed={option === theme}
-              onClick={() => onThemeChange(option)}
-              className={`relative flex-1 cursor-pointer rounded-[7px] py-2 text-[13.5px] transition-colors pointer-coarse:min-h-11 ${
-                option === theme ? 'font-semibold text-ink' : 'text-muted hover:text-ink'
-              }`}
-            >
-              {THEME_LABEL[option]}
-            </button>
-          ))}
-        </div>
-
-        {/* The named themes, each shown in its own colours: its paper, its
-            ink, and its accent. Fourteen are Nib Plus, and lead to Billing
-            without it. Every row as tall as the tallest. */}
-        <h3 className={`${TITLE} mt-6`}>Theme</h3>
-        <div role="radiogroup" aria-label="Themes" className="grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
-          {NAMED.filter((option) => option.id !== WINTER || winter).map((option) => {
-            const locked = option.plus && !plus
-            return (
+          {/* A tab's corner follows the row's, which a style may round more (Soft, Glass): at 7 px whatever the style, the
+              first and last stood out past the row's curve (the owner's screenshots of build 77). */}
+          <div
+            role="tablist"
+            aria-label="Look"
+            className="mt-3 flex shrink-0 gap-px overflow-x-auto rounded-lg border border-line bg-paper p-px [scrollbar-width:none] md:sticky md:top-0 md:z-10 md:col-start-2 md:row-start-2 md:mt-0"
+            onKeyDown={(event) => {
+              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+              if (!step) return
+              event.preventDefault()
+              const next = LOOK_TABS[(LOOK_TABS.indexOf(lookTab) + step + LOOK_TABS.length) % LOOK_TABS.length]
+              setLookTab(next)
+              event.currentTarget.querySelector<HTMLElement>(`#look-tab-${next}`)?.focus()
+            }}
+          >
+            {LOOK_TABS.map((tab) => (
               <button
-                key={option.id}
-                role="radio"
-                aria-checked={option.id === theme}
-                onClick={() => (locked ? go('billing') : onThemeChange(option.id))}
-                data-theme={option.id}
-                className={`nib-tap flex cursor-pointer items-center gap-2.5 rounded-lg border bg-paper px-3 py-2.5 text-left pointer-coarse:min-h-11 ${
-                  option.id === theme ? 'border-accent' : 'border-line'
+                key={tab}
+                role="tab"
+                id={`look-tab-${tab}`}
+                aria-selected={tab === lookTab}
+                aria-controls={`look-panel-${tab}`}
+                tabIndex={tab === lookTab ? 0 : -1}
+                onClick={() => setLookTab(tab)}
+                className={`nib-tap flex-auto cursor-pointer rounded-[max(7px,calc(var(--radius-lg)-1px))] px-1.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors pointer-coarse:min-h-11 ${
+                  tab === lookTab ? 'bg-item-active text-ink' : 'text-muted hover:text-ink'
                 }`}
               >
-                <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-accent" />
-                <span className="flex-1 text-[13px] leading-tight text-ink">{option.label}</span>
-                {/* A small lock, not a word: "Plus" beside the name cut the name short. */}
-                {locked && <Lock />}
+                {LOOK_TAB_NAMES[tab]}
               </button>
-            )
-          })}
-          <button
-            role="radio"
-            aria-checked={theme === 'custom'}
-            onClick={() => (plus ? onThemeChange('custom') : go('billing'))}
-            style={{ background: own.paper, color: own.ink }}
-            className={`nib-tap flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left pointer-coarse:min-h-11 ${
-              theme === 'custom' ? 'border-accent' : 'border-line'
-            }`}
-          >
-            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: own.accent }} />
-            <span className="flex-1 text-[13px] leading-tight">Your own</span>
-            {!plus && <Lock dim />}
-          </button>
+            ))}
+          </div>
+
+        {/* The tray: the one pane that scrolls, out to the sheet's edges so its rows swipe along from edge to edge.
+            Never so short as to be no use: where the rest leaves it less (the largest text), the place scrolls too. */}
+        <div ref={tray} data-look-tray className="md:col-start-2 md:row-start-3 tall:-mx-5 tall:min-h-44 tall:flex-1 tall:self-stretch tall:overflow-y-auto tall:px-5">
+        {/* As tall as the tallest is likely to need on a phone, so the page doesn't jump as a shorter part takes a longer one's place. */}
+        <div className="mt-3 min-h-80" onClick={picked}>
+        <div role="tabpanel" id="look-panel-theme" aria-labelledby="look-tab-theme" hidden={lookTab !== 'theme'}>
+          <h3 className={TITLE}>Appearance</h3>
+          {/* Neutral by design: the accent is reserved for caret, tab and links. */}
+          <div className="relative flex gap-px rounded-lg border border-line p-px">
+            {/* The selected background travels between the three, rather than
+                switching off one and on another. Its width matches a segment:
+                the row is 1px padded and 1px gapped, so three segments share
+                what is left. */}
+            <span
+              aria-hidden
+              data-k={THEMES.indexOf(wearing as Mode)}
+              // With a named theme chosen, none of the three is.
+              className={`nib-segknob absolute top-px bottom-px left-px rounded-[max(7px,calc(var(--radius-lg)-1px))] bg-item-active ${THEMES.includes(wearing as Mode) ? '' : 'opacity-0'}`}
+              style={{ width: 'calc((100% - 4px) / 3)' }}
+            />
+            {THEMES.map((option) => (
+              <button
+                key={option}
+                aria-pressed={option === wearing}
+                onClick={() => onThemeChange(option)}
+                className={`relative flex-1 cursor-pointer rounded-[7px] py-2 text-[13.5px] transition-colors pointer-coarse:min-h-11 ${
+                  option === wearing ? 'font-semibold text-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {THEME_LABEL[option]}
+              </button>
+            ))}
+          </div>
+
+          {/* The named themes, each a swatch in its own colours: its paper, its
+              ink, and its accent. Fourteen are Nib Plus, and tried on
+              without it (lib/trying). Every row as tall as the tallest; on a phone, two rows to swipe along. */}
+          <h3 className={`${TITLE} mt-5`}>Theme</h3>
+          <div role="radiogroup" aria-label="Themes" className={`grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(6.75rem,1fr))] gap-2 ${SWIPE} phone:auto-cols-[min(100%,6.75rem)] phone:grid-rows-2`}>
+            {NAMED.filter((option) => option.id !== WINTER || winter).map((option) => {
+              const locked = option.plus && !plus
+              return (
+                <button
+                  key={option.id}
+                  role="radio"
+                  aria-checked={option.id === wearing}
+                  onClick={() => (locked ? tryTheme(option.id, option.label) : onThemeChange(option.id))}
+                  data-theme={option.id}
+                  className={`nib-tap flex cursor-pointer flex-col justify-between gap-2 rounded-xl border bg-paper p-2.5 text-left ${option.id === wearing ? 'border-accent' : 'border-line'}`}
+                >
+                  <span aria-hidden className="flex w-full items-center justify-between">
+                    {/* Drawn, not written: the tile's words are its theme's name alone. */}
+                    <span className="text-[19px] leading-none font-semibold tracking-[-0.02em] text-ink before:content-['Aa']" />
+                    <span className="size-2.5 shrink-0 rounded-full bg-accent" />
+                  </span>
+                  <span className="flex w-full items-center gap-1.5">
+                    <span className="flex-1 text-[12.5px] leading-tight text-ink">{option.label}</span>
+                    {/* A small lock, not a word: "Plus" beside the name cut the name short. */}
+                    {locked && <Lock />}
+                  </span>
+                </button>
+              )
+            })}
+            <button
+              role="radio"
+              aria-checked={wearing === 'custom'}
+              onClick={() => (plus ? onThemeChange('custom') : toPlus(OWN_THEME_PLUS))}
+              style={{ background: own.paper, color: own.ink }}
+              className={`nib-tap flex cursor-pointer flex-col justify-between gap-2 rounded-xl border p-2.5 text-left ${wearing === 'custom' ? 'border-accent' : 'border-line'}`}
+            >
+              <span aria-hidden className="flex w-full items-center justify-between">
+                <span className="text-[19px] leading-none font-semibold tracking-[-0.02em] before:content-['Aa']" />
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: own.accent }} />
+              </span>
+              <span className="flex w-full items-center gap-1.5">
+                <span className="flex-1 text-[12.5px] leading-tight">Your own</span>
+                {!plus && <Lock dim />}
+              </span>
+            </button>
+          </div>
         </div>
 
-        <StyleTiles plus={plus} market={market} buying={features.stamps} onPlus={() => go('billing')} />
-        <WallpaperTiles plus={plus} onPlus={() => go('billing')} />
-        <Customize part="look" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => go('billing')} />
-      </>
+        <div role="tabpanel" id="look-panel-style" aria-labelledby="look-tab-style" hidden={lookTab !== 'style'}>
+          <StyleTiles plus={plus} market={market} buying={features.stamps} onPlus={toPlus} />
+        </div>
+        <div role="tabpanel" id="look-panel-wallpaper" aria-labelledby="look-tab-wallpaper" hidden={lookTab !== 'wallpaper'}>
+          <WallpaperTiles plus={plus} />
+        </div>
+        <div role="tabpanel" id="look-panel-colour" aria-labelledby="look-tab-colour" hidden={lookTab !== 'colour'} className="-mt-5">
+          <Customize part="colour" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={toPlus} />
+        </div>
+        <div role="tabpanel" id="look-panel-text" aria-labelledby="look-tab-text" hidden={lookTab !== 'text'} className="-mt-3">
+          <Customize part="text" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={toPlus} />
+        </div>
+        </div>
+        {/* Whatever the tray shows: the whole look kept, the app icon, and all of it put back. */}
+        <div className="tall:pb-8">
+          <Customize part="kept" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={toPlus} />
+        </div>
+        {/* What's tried on of Nib Plus, the way back and the way to keep it: in view at the foot, whatever the tray shows. */}
+        <div className="pointer-events-none sticky bottom-0 z-10 flex justify-center pt-3 pb-1 has-[>.sr-only]:p-0">
+          <TryingLine waits onKeep={toPlus} />
+        </div>
+        </div>
+      </div>
     ),
 
     features: (
@@ -521,12 +643,14 @@ export function Settings({
         <div className="mb-5">
           <WriterTypes />
         </div>
-        {SWITCH_GROUPS.map((group, index) => (
-          <Group key={group.title} title={group.title} foot={index === SWITCH_GROUPS.length - 1 ? 'On this device.' : undefined}>
+        {SWITCH_GROUPS.map((group) => (
+          // Each switch's part of Nib Plus after its name, in the app and only without it (lib/featureList PLUS_MARKS).
+          <Group key={group.title} title={group.title}>
             {group.switches.map((one) => (
               <SwitchRow
                 key={one}
                 label={SWITCH_NAMES[one]}
+                mark={nativeApp && !plus ? PLUS_MARKS[one] : undefined}
                 // Off, what Nib has kept for them quietly meanwhile (lib/keptOff).
                 sub={one === 'stamps' && !features.stamps && somethingKept(keptOff) ? `Waiting for you: ${keptSaid(keptOff)}. Turn on Stamps to see them.` : SWITCH_LINES[one]}
                 on={one === 'inkwell' ? buddy : features[one]}
@@ -535,19 +659,26 @@ export function Settings({
             ))}
           </Group>
         ))}
+        {/* The ribbon and the letters, each kept on its own as Inkwell is: no kind of writer starts with them or
+            without. Here with every other switch (the owner's word on build 76, 16 December): the ribbon's was in
+            Writing and the letters' in Help & about. */}
+        <Group title={FROM_NIB} foot={nativeApp && !plus ? `${ON_THIS_DEVICE} ${MARKS_SAID}` : ON_THIS_DEVICE}>
+          <RibbonRow />
+          <LettersRow />
+        </Group>
       </>
     ),
 
     writing: (
       <>
-        <Customize part="writing" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={() => go('billing')} />
+        <Customize part="writing" plus={plus} theme={theme} onThemeChange={onThemeChange} folders={folders} onOpenBilling={toPlus} />
         {/* On the Mac: macOS keeps the list, so it's asked each time. */}
         {macApp && <LoginRow />}
         <SpellingRow />
         {/* Only in the app, whose voices they are (lib/voices). Read aloud is Nib Plus, and its voice with it. */}
         {nativeApp && (
           <Group title="Read aloud">
-            <LinkRow label="Voice" sub="The voice Nib reads in, and makes audio in" value={voiceName ?? 'Automatic'} locked={!plus} onClick={() => go(plus ? 'voices' : 'billing')} />
+            <LinkRow label="Voice" sub="The voice Nib reads in, and makes audio in" value={voiceName ?? 'Automatic'} locked={!plus} onClick={() => (plus ? go('voices') : toPlus(VOICE_CHOICE_PLUS))} />
           </Group>
         )}
         {/* Only in the app. Which documents are checked is chosen in the
@@ -567,6 +698,15 @@ export function Settings({
 
     backup: (
       <>
+        {/* Where the library is, said plainly, and the way to Nib Plus's backup (lib/onlyHere). */}
+        {onlyHere && (
+          <section className="mt-4 rounded-xl border border-line bg-paper px-4 py-3">
+            <p className="text-[14px] leading-[1.5]">{onlyHereLine()}</p>
+            <button onClick={() => toPlus(onlyHerePlus())} className="nib-tap mt-2.5 w-full cursor-pointer rounded-md border border-line py-2 text-[14px] hover:bg-item-hover">
+              {BACK_UP_WITH_PLUS}
+            </button>
+          </section>
+        )}
         <Group title="Sync">
           <LinkRow
             label="Sync"
@@ -583,7 +723,7 @@ export function Settings({
           foot="A backup keeps ids, pins, trash, and history, and each picture as its note has it. Full-quality originals and attached files, kept with Nib Plus, aren’t in it: they stay on this device, and are in the device’s own backups."
         >
           {/* Nib Plus, and only in the app, which writes there (lib/backupFolder). */}
-          {nativeApp && <LinkRow label="Backup to a folder" sub="A copy of everything, kept up to date in a folder you choose" locked={!plus} value={plus ? undefined : ''} onClick={() => go(plus ? 'backupFolder' : 'billing')} />}
+          {nativeApp && <LinkRow label="Backup to a folder" sub="A copy of everything, kept up to date in a folder you choose" locked={!plus} value={plus ? undefined : ''} onClick={() => (plus ? go('backupFolder') : toPlus(BACKUP_FOLDER_PLUS))} />}
           <ActionRow label="Download a full backup" disabled={working !== null} status={status('backup')} onClick={() => work('backup', onBackup)} />
           <FileRow
             label="Restore from a backup…"
@@ -630,7 +770,7 @@ export function Settings({
                 {RICH_FORMATS.map((format) => (
                   <button
                     key={format}
-                    onClick={() => (plus ? work('exportAs', () => onExportCurrentAs(format)) : go('billing'))}
+                    onClick={() => (plus ? work('exportAs', () => onExportCurrentAs(format)) : toPlus(RICH_EXPORT_PLUS))}
                     disabled={!canExportCurrent || working !== null}
                     className="nib-tap cursor-pointer rounded-lg border border-line px-3 py-1.5 text-[13.5px] hover:bg-item-hover disabled:cursor-default disabled:hover:bg-transparent pointer-coarse:min-h-11"
                   >
@@ -662,7 +802,7 @@ export function Settings({
               locked={!plus}
               value={plus ? undefined : ''}
               // Without Plus, still the way to disconnect a blog connected with it; with none connected, to Nib Plus.
-              onClick={() => (plus ? go('blog') : void blogPlugin.blog().then(({ site }) => go(site ? 'blog' : 'billing'), () => go('billing')))}
+              onClick={() => (plus ? go('blog') : void blogPlugin.blog().then(({ site }) => (site ? go('blog') : toPlus(BLOG_PLUS)), () => toPlus(BLOG_PLUS)))}
             />}
             {/* Beside the blog, the other way writing goes to readers: they were reached only from Commands, which an iPhone's library doesn't have (the audit of 2026-11-29). */}
             {onGroups && (
@@ -699,7 +839,6 @@ export function Settings({
     help: (
       <>
         <Group>
-          <BuddyRow />
           {onFeedback && <LinkRow label="Send feedback" onClick={onFeedback} />}
           {onReportBug && <LinkRow label="Report a bug" onClick={onReportBug} />}
           {onShareNib && <LinkRow label="Share Nib with a friend" onClick={onShareNib} />}
@@ -711,6 +850,11 @@ export function Settings({
             <span className="flex-1">Version</span>
             <span className="text-[13.5px] text-muted">Nib {__APP_VERSION__}</span>
           </div>
+          {/* The name goes under "Copyright" where the text is too large for both, whole if the row is wide enough for it. */}
+          <div className="flex min-h-12 flex-wrap items-center gap-x-3 px-4 py-2.5 text-[14.5px]">
+            <span className="flex-1 whitespace-nowrap">Copyright</span>
+            <span className="text-[13.5px] text-muted">© 2027 Andrew Neitsch</span>
+          </div>
         </Group>
       </>
     ),
@@ -721,6 +865,7 @@ export function Settings({
       <Billing
         entitlement={subscription}
         pointsUntil={pointsPlus}
+        reason={plusReason ?? undefined}
         onEntitlement={(next) => {
           // Plus turned on: Settings makes way for its welcome, whose
           // badge lands in the library or on the gear (PlusWelcome).
@@ -731,13 +876,13 @@ export function Settings({
         onOpenSync={() => go('sync')}
       />
     ),
-    sync: <SyncPanel sync={sync} subscribed={subscription.active} startJoining={joinFirst} startChanging={changeFirst} onBack={back} onOpenBilling={() => go('billing')} countHere={() => db.items.count()} />,
+    sync: <SyncPanel sync={sync} subscribed={subscription.active} startJoining={joinFirst} startChanging={changeFirst} onBack={back} onOpenBilling={() => toPlus(SYNC_PLUS)} countHere={() => db.items.count()} />,
     blog: <BlogPanel plus={plus} onBack={back} />,
     backupFolder: <BackupFolderPanel folders={folders} onBack={back} />,
     voices: <VoicesPanel />,
     goals: (
       <>
-        <Goals goal={goal} onGoalChange={onGoalChange} daily={daily} stamps={features.stamps} counted={features.dailyGoal} plus={plus} onOpenBilling={() => go('billing')} onBack={back} />
+        <Goals goal={goal} onGoalChange={onGoalChange} daily={daily} stamps={features.stamps} counted={features.dailyGoal} plus={plus} onOpenBilling={() => toPlus(CALENDAR_PLUS)} onBack={back} />
         {features.stamps && <DailyCardsRow />}
       </>
     ),
@@ -745,22 +890,18 @@ export function Settings({
 
   if (!open) return null
   return (
-    <Screen page={view} onClose={() => setOpen(false)} onBack={view !== 'home' && place ? back : undefined} backTo={PARENT[view] ? PLACES[PARENT[view]!]?.name : undefined}>
+    <Screen page={view} still={view === 'look'} onClose={() => setOpen(false)} onBack={view !== 'home' && place ? back : undefined} backTo={PARENT[view] ? PLACES[PARENT[view]!]?.name : undefined}>
       {view === 'home' ? (
         pages.home
       ) : place ? (
-        <div key={view} ref={page} className="px-5 pt-3 pb-8">
+        // Look is as tall as the sheet and no taller: its tray scrolls inside it (see pages.look).
+        <div key={view} ref={page} className={`px-5 pt-3 pb-8 ${view === 'look' ? 'tall:flex tall:min-h-0 tall:flex-1 tall:flex-col tall:pb-0' : ''}`}>
           {/* Nib Plus says its own name, in its tile of Plus's colours: the heading is there to be read out and focused. */}
           <h2 ref={heading} tabIndex={-1} className={view === 'billing' ? 'sr-only' : 'flex items-center gap-2.5 text-[24px] leading-tight font-semibold tracking-[-0.02em] wrap-anywhere outline-none'}>
             {place.name}
           </h2>
           {view !== 'billing' && <PlaceIntro>{place.intro}</PlaceIntro>}
-          {(view === 'look' || view === 'writing') && (
-            <div className="mt-4">
-              <PagePreview />
-            </div>
-          )}
-          <div className={`mt-4 ${PANELS.has(view) ? 'max-w-[620px]' : ''}`}>{pages[view]}</div>
+          <div className={`mt-4 ${PANELS.has(view) ? 'max-w-[620px]' : ''} ${view === 'look' ? 'tall:flex tall:min-h-0 tall:flex-1 tall:flex-col' : ''}`}>{pages[view]}</div>
         </div>
       ) : null}
     </Screen>
@@ -784,7 +925,16 @@ function reveal(root: HTMLElement, text: string): boolean {
     if (names.includes(want) && (!best || best.contains(element))) best = element
   }
   if (!best) return false
-  const row = best.closest<HTMLElement>('button, label, [role="radio"], [role="switch"], section, .px-4') ?? best
+  // In Look's tray, under a tab that isn't the one open: that tab first, then again once its part is drawn.
+  const tab = best.closest<HTMLElement>('[role="tabpanel"][hidden]')?.getAttribute('aria-labelledby')
+  if (tab) {
+    root.querySelector<HTMLElement>(`#${tab}`)?.click()
+    window.setTimeout(() => reveal(root, text), 0)
+    return true
+  }
+  // A part of the tray itself, as Wallpaper: its tab is what's called that.
+  if (best.matches('[role="tab"]')) best.click()
+  const row = best.closest<HTMLElement>('button, label, [role="radio"], [role="switch"], [data-row], section, .px-4') ?? best
   row.scrollIntoView?.({ block: 'center' })
   const focusable = best.closest<HTMLElement>('button, [role="radio"], [role="switch"], input, select') ?? row.querySelector<HTMLElement>('input, select, button, [role="switch"]')
   if (focusable && !focusable.matches(':disabled')) focusable.focus({ preventScroll: true })
@@ -876,10 +1026,16 @@ function SpellingRow() {
   )
 }
 
-/** The writing buddy (lib/buddy), on or off, on this device. */
-function BuddyRow() {
-  const on = useBuddy()
-  return <SwitchRow label="Inkwell" sub="A nib in the corner to ask about Nib and about writing. On this device." on={on} onChange={setBuddy} />
+/** The ribbon on new notes (lib/ribbon), on or off, on this device: off till it's turned on. */
+function RibbonRow() {
+  const on = useRibbonOn()
+  return <SwitchRow label={RIBBON_SWITCH} sub={RIBBON_SWITCH_LINE} on={on} onChange={setRibbonOn} />
+}
+
+/** Nib's letter after an update, waiting in the mailbox beside the gear (lib/letters), on or off, on this device. */
+function LettersRow() {
+  const { on } = useLetters()
+  return <SwitchRow label={LETTERS_SWITCH} sub={LETTERS_LINE} on={on} onChange={setLetters} />
 }
 
 /**
@@ -1059,7 +1215,7 @@ function Acknowledgements() {
  * on a phone. Its bar says where it is: Settings at its home, and the way
  * back from a place. Each page starts at its top.
  */
-function Screen({ page, onClose, onBack, backTo = 'Settings', children }: { page: View; onClose: () => void; onBack?: () => void; backTo?: string; children: ReactNode }) {
+function Screen({ page, still, onClose, onBack, backTo = 'Settings', children }: { page: View; /** The page lays itself out in the sheet's height, a pane of its own scrolling (Look). */ still?: boolean; onClose: () => void; onBack?: () => void; backTo?: string; children: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0
@@ -1090,7 +1246,7 @@ function Screen({ page, onClose, onBack, backTo = 'Settings', children }: { page
         </button>
       </div>
       {/* As tall as the sheet, however short the page: a Nib Plus tile opened out over it reaches the foot. */}
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={scroller} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${still ? 'tall:flex tall:flex-col' : ''}`}>
         {children}
       </div>
     </Sheet>

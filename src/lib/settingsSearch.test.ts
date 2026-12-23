@@ -105,7 +105,14 @@ describe('the settings search finds', () => {
     }
     // A browser has no switch for what only the app has.
     for (const label of ['Voice notes', 'Sprints and goals', 'Writing groups', 'Your blog']) expect(settingsIndex(WEB).some((entry) => entry.page === 'features' && entry.label === label), label).toBe(false)
-    expect(settingsIndex(WEB).filter((entry) => entry.page === 'features' && !entry.place).map((entry) => entry.label)).toEqual(['Books', 'Screenplays', 'To-dos', 'Templates', 'Notes to self'])
+    // And From Nib's two, the ribbon and the letters, which were Writing's and Help & about's (the owner's word on build 76).
+    expect(settingsIndex(WEB).filter((entry) => entry.page === 'features' && !entry.place).map((entry) => entry.label)).toEqual(['Books', 'Screenplays', 'To-dos', 'Templates', 'Inkwell', 'Notes to self', 'A ribbon on new notes', 'A letter when Nib updates'])
+    // Inkwell's switch is Features' alone: Help & about showed the same one again (the owner's word on build 77).
+    for (const has of [PHONE, WEB]) expect(searchSettings(settingsIndex(has), 'inkwell').filter((found) => found.label === 'Inkwell').map((found) => found.page)).toEqual(['features'])
+    expect(searchSettings(settingsIndex(PHONE), 'buddy').some((found) => found.label === 'Inkwell' && found.page === 'features')).toBe(true)
+    for (const [typed, label] of [['ribbon', 'A ribbon on new notes'], ['mailbox', 'A letter when Nib updates']] as const) {
+      expect(searchSettings(settingsIndex(PHONE), typed).filter((found) => found.label === label).map((found) => found.page), typed).toEqual(['features'])
+    }
 
     const off = { ...PHONE, off: ['dailyGoal', 'styleCheck', 'groups', 'blog'] as const }
     for (const label of ['Daily goal', 'Your year', 'Books and folders']) expect(settingsIndex(off).some((entry) => entry.page === 'goals' && entry.label === label), label).toBe(false)
@@ -134,6 +141,14 @@ describe('the settings search finds', () => {
     expect(find(PHONE, 'typewriter')).toContain('Keep the line I’m writing mid-screen, always')
     expect(find(PHONE, 'dark')).toEqual(expect.arrayContaining(['Dark', 'Gruvbox Dark']))
     expect(find(PHONE, 'export word')[0]).toBe('Export as Word')
+  })
+
+  it('whose copyright Nib is, by the name or by asking', () => {
+    for (const has of [WEB, PHONE, MAC]) {
+      expect(find(has, 'copyright')).toEqual(['Copyright'])
+      expect(find(has, 'andrew neitsch')).toEqual(['Copyright'])
+      expect(find(has, 'who makes nib')).toEqual(['Copyright'])
+    }
   })
 
   it('without minding case, accents or a curly apostrophe', () => {

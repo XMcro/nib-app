@@ -7,6 +7,7 @@ import { changeLibrary } from './changeLibrary'
 import { codeStore } from './codeStore'
 import { deriveKeys, newCode } from './crypto'
 import { resetSyncState } from './engine'
+import { forgetLibrary } from '../lib/libraryExpected'
 import { inboxAddress, newInboxAddress, type InboxAt } from './inbox'
 import { Session } from './session'
 import type { SyncStatus } from './status'
@@ -181,6 +182,8 @@ export function useSync(plus: Entitlement, onApplied: (ids: string[], copies: nu
       await first?.()
       await codeStore.clear()
       await resetSyncState()
+      // No library on its way any more (lib/libraryExpected).
+      forgetLibrary()
       running?.stop()
     }
     await (running ? running.hold(work) : work())

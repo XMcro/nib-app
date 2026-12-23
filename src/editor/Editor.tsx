@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { EditorContent, type Editor as TiptapEditor, type EditorOptions, type JSONContent } from '@tiptap/react'
 import { isHistoryTransaction, redoDepth, undoDepth } from '@tiptap/pm/history'
 import { Fragment, Slice, type Node } from '@tiptap/pm/model'
@@ -22,6 +22,7 @@ import { macApp, nativeApp, touchApp } from '../lib/platform'
 import { isLocked } from '../lib/vault'
 import type { Item, Kind } from '../db/db'
 import { OutlineRail } from './OutlineRail'
+import { Ribbon } from '../components/Ribbon'
 import type { DailyGoal } from '../lib/goal'
 import { spellingAttributes, useSpelling } from '../lib/spelling'
 import { EditorStatus, type GoalControls } from './EditorStatus'
@@ -153,6 +154,7 @@ export function Editor({
   keptAs,
   placed,
   screenplay = false,
+  ribbon = false,
 }: {
   kind: Kind
   initialBody?: JSONContent
@@ -168,8 +170,8 @@ export function Editor({
   onEditor?: (editor: TiptapEditor | null) => void
   /** Bring the keyboard up at once, even on iPhone and iPad: a note opened from a widget or Shortcuts is opened to be typed in. */
   startTyping?: boolean
-  /** The style check (styleCheck/): Nib Plus underlines what might read better; without it, only a count. */
-  styleCheck?: false | 'underline' | 'count'
+  /** The style check (styleCheck/): Nib Plus underlines what might read better; without it, a count, and this many of them underlined, the first. */
+  styleCheck?: false | 'underline' | number
   /** A link to another note was tapped or clicked: open that note, at the line the link is to if it's to one (`block`, lib/links Part). */
   onOpenLink?: (id: string, block: string | null) => void
   /** To be read and copied, and not changed. */
@@ -179,10 +181,13 @@ export function Editor({
   keptAs?: KeptAs
   /** Opened at a place of its own (App's openingAtPlace), and not where it was left on this device (lib/places). Asked once, as it opens. */
   placed?: () => boolean
+  /** The ribbon on a new note (components/Ribbon), as it opens: kept for it after, as the note it begins is saved. */
+  ribbon?: boolean
   /** A page written as a screenplay (lib/fountain, editor/Screenplay). Read as it's made: a page that becomes one, or stops being one, is opened again. */
   screenplay?: boolean
 }) {
   const page = kind === 'page'
+  const [ribbonHere] = useState(ribbon)
 
   /**
    * Shared by paste and drop. Returns true when the event carried files, so
@@ -552,7 +557,7 @@ export function Editor({
 
   // The style check draws on the live editor and is never part of its
   // schema, so turning it on or off leaves the document exactly as it was.
-  useEditorPlugin(editor, () => styleCheckPlugin(rulesOn(), { underline: styleCheck === 'underline' }), styleCheckKey, { when: styleCheck })
+  useEditorPlugin(editor, () => styleCheckPlugin(rulesOn(), { underline: styleCheck === 'underline' || styleCheck }), styleCheckKey, { when: styleCheck })
   useEffect(() => {
     if (!editor || !styleCheck) return
     let rules = rulesOn()
@@ -623,6 +628,7 @@ export function Editor({
       {editor && readOnly && <FootnoteCard editor={editor} />}
       {editor && page && !focus && look.outline && <OutlineRail editor={editor} />}
       {editor && <EditorStatus editor={editor} item={item} goal={goal} goals={goals} readOnly={readOnly} screenplay={screenplay} />}
+      {editor && ribbonHere && !readOnly && <Ribbon editor={editor} away={focus} />}
       {editor && touchApp && <FormatBar editor={editor} page={page} screenplay={screenplay} />}
     </>
   )

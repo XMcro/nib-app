@@ -5,6 +5,7 @@ import './index.css'
 import { db } from './db/db'
 import * as items from './db/items'
 import { DAILY, DAILY_TITLE } from './lib/dailyReminder'
+import { setFeature } from './lib/features'
 import { localDay } from './lib/time'
 
 /**
@@ -60,6 +61,8 @@ const { App } = await import('./App')
 const today = () => localDay(Date.now())
 const waiting = () => device.pending.map((reminder) => reminder.id)
 const offer = () => screen.queryByRole('dialog', { name: 'A reminder to write' })
+/** The offer come up, once Nib has been left alone a moment after the pack was put away (lib/quiet leftAlone). */
+const offered = () => screen.findByRole('dialog', { name: 'A reminder to write' }, { timeout: 4000 })
 const thePack = async () => within(await screen.findByRole('dialog', { name: 'Today’s pack' }, { timeout: 3000 }))
 /** Today's pack, come up as Nib opens, torn open to its stamps. */
 async function openThePack() {
@@ -92,7 +95,9 @@ describe('The daily reminder', () => {
     await act(async () => void render(<App />))
     await openThePack()
     await putAway()
-    const dialog = within(offer()!)
+    // Not under the next tap (the owner's word, 14 December): once Nib has been left alone a moment.
+    expect(offer()).toBeNull()
+    const dialog = within(await offered())
     // The Mac app's: an hour menu and a minute menu (components/MacTime).
     const at = within(dialog.getByRole('group', { name: 'Remind me at' }))
     await userEvent.selectOptions(at.getByRole('combobox', { name: 'Hour' }), '08')
@@ -153,7 +158,7 @@ describe('The daily reminder', () => {
     await act(async () => void render(<App />))
     await openThePack()
     await putAway()
-    await userEvent.click(within(offer()!).getByRole('button', { name: 'Not now' }))
+    await userEvent.click(within(await offered()).getByRole('button', { name: 'Not now' }))
     expect(offer()).toBeNull()
     expect(device.set).toEqual([])
     // Another day's pack, put away.
@@ -162,8 +167,54 @@ describe('The daily reminder', () => {
     await act(async () => void render(<App />))
     await openThePack()
     await putAway()
+    await new Promise((resolve) => setTimeout(resolve, 3500))
     expect(offer()).toBeNull()
-  })
+  }, 30_000)
+
+  // The owner's word, 14 December, before the merge: a tap outside declined it for good.
+  it('closed by a tap outside it, is left unanswered, and offered again as another day’s pack is put away', async () => {
+    await act(async () => void render(<App />))
+    await openThePack()
+    await putAway()
+    const dialog = await offered()
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+    await userEvent.click(dialog.parentElement!, { position: { x: 5, y: 5 } })
+    expect(offer()).toBeNull()
+    expect(localStorage.getItem('nib-daily-asked')).toBeNull()
+    cleanup()
+    for (const key of ['nib-stamps', 'nib-book']) localStorage.removeItem(key)
+    await act(async () => void render(<App />))
+    await openThePack()
+    await putAway()
+    await offered()
+  }, 30_000)
+
+  // Found by the break test of 14 December: come up a moment later, it came over the writing, and took a Return meant for it.
+  it('waits for the caret to leave the writing', async () => {
+    await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ferry at 07:40' }] }] }, { id: 'ferry' })
+    await act(async () => void render(<App />))
+    await openThePack()
+    await putAway()
+    await userEvent.click(await screen.findByText('Ferry at 07:40', {}, { timeout: 3000 }))
+    // Waited for: the note opens a moment after its card is clicked.
+    await waitFor(() => expect(document.querySelector('main .ProseMirror p')).not.toBeNull())
+    await userEvent.click(document.querySelector<HTMLElement>('main .ProseMirror p')!)
+    await new Promise((resolve) => setTimeout(resolve, 3500))
+    expect(offer()).toBeNull()
+    act(() => (document.activeElement as HTMLElement).blur())
+    await offered()
+    expect(localStorage.getItem('nib-daily-asked')).toBeNull()
+  }, 30_000)
+
+  // Found by the break test of 14 December: turned off while it waited, it offered a reminder for packs that are off.
+  it('isn’t offered once Stamps are turned off meanwhile', async () => {
+    await act(async () => void render(<App />))
+    await openThePack()
+    await putAway()
+    act(() => setFeature('stamps', false))
+    await new Promise((resolve) => setTimeout(resolve, 3500))
+    expect(offer()).toBeNull()
+  }, 30_000)
 
   it('waits while the pack is put off, or left to write from its prompt', async () => {
     await act(async () => void render(<App />))
@@ -182,7 +233,7 @@ describe('The daily reminder', () => {
     await act(async () => void render(<App />))
     await openThePack()
     await putAway()
-    await userEvent.click(within(offer()!).getByRole('button', { name: 'Remind me' }))
+    await userEvent.click(within(await offered()).getByRole('button', { name: 'Remind me' }))
     expect(await within(offer()!).findByRole('alert')).toHaveProperty('textContent', 'Notifications are off for Nib. Turn them on in Settings, under Notifications.')
     expect(localStorage.getItem('nib-daily-reminder')).toBeNull()
   })

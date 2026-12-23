@@ -2,10 +2,17 @@ import Dexie from 'dexie'
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { db, type Item, type Revision } from '../db/db'
 import * as revisions from '../db/revisions'
-import { BackupError, buildBackup, folderPreferences, parseBackup, savedLookPreferences, submissionPreferences, todoPreferences, putBack, serializeBackup, type BackupFile, type BackupPreferences } from './backup'
+import { BackupError, besidePreferences, buildBackup, parseBackup, putBack, putBackBeside, serializeBackup, type BackupFile, type BackupPreferences } from './backup'
+import { FOLDERS_CHANGED } from './folderSettings'
+import { LOOKS_CHANGED } from './look'
 import { createSaveQueue } from './saveQueue'
 import { readSort } from './sort'
+import { SUBMISSIONS_CHANGED } from './submissions'
 import { readTheme } from './theme'
+import { TODOS_CHANGED } from './todoStore'
+
+/** What each store kept beside the writing says as it changes. */
+const BESIDE = [FOLDERS_CHANGED, LOOKS_CHANGED, SUBMISSIONS_CHANGED, TODOS_CHANGED]
 
 /**
  * The iOS app's copy of everything, kept where iOS will not clear it.
@@ -192,16 +199,24 @@ async function restoreIfCleared(): Promise<boolean> {
   return false
 }
 
-/** The index, from its temp file if a crash left only that (see above). Null if there has never been one. */
+/**
+ * The index, from its temp file if a crash left only that (see above). Null if there has never been one.
+ * An index that names no writing gives way to a whole temp file: the temp is only ever there because the app died
+ * before it took the index's place, so it is the newer, and here it may name the library's first note, which the
+ * index's cleaning up would otherwise delete (the break check of 15 December, F1).
+ */
 async function readIndex(): Promise<Index | null> {
   let torn = false
+  let bare: Index | null = null
   for (const path of [MIRROR_INDEX, INDEX_TEMP]) {
     const text = await readText(path)
     if (text === null) continue
     const index = asIndex(text)
-    if (index) return index
-    torn = true
+    if (!index) torn = true
+    else if (Object.keys(index.documents).length === 0) bare = index
+    else return index
   }
+  if (bare) return bare
   if (torn) throw new BackupError('This backup is damaged.')
   return null
 }
@@ -243,7 +258,8 @@ async function restoreFromFiles(index: Index): Promise<boolean> {
       }),
     )
   }
-  if (items.length === 0 && history.length === 0) return false
+  // No writing in the files: a library of to-dos and no note, whose to-dos went with the database (the audit of 15 December, R4).
+  if (items.length === 0 && history.length === 0) return putBackBeside(index.preferences)
   await putBack({ items, revisions: history, preferences: index.preferences })
   return true
 }
@@ -321,7 +337,8 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
       preferences: {},
       documents: Object.fromEntries([...wanted].map(([id, keys]) => [id, { keys, files: null }])),
     }
-    unsaved = !found
+    // A temp file still there is saved over, so the index on file is the one that was read.
+    unsaved = !found || (await there(INDEX_TEMP))
     const named = new Set(Object.values(made.documents).flatMap((entry) => (entry.files ?? []).map((file) => `${file}.json`)))
     const { files } = await Filesystem.readdir({ path: MIRROR_DIR, ...documents }).catch(() => ({ files: [] }))
     for (const { name } of files) if (/^\d+\.json$/.test(name) && !named.has(name)) await deleteIfThere(`${MIRROR_DIR}/${name}`)
@@ -390,13 +407,37 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
     return true
   }
 
+  /**
+   * Whether writing a library with no writing in it could lose none: the index names no document and no old file, or
+   * there is no index, no old file and not one file in the folder. Then nothing is deleted by the write, and nothing
+   * an emptied database had is gone from the files (the audit of 15 December, R4). An index that can't be read: no.
+   */
+  async function holdsNoWriting(): Promise<boolean> {
+    let found = index
+    try {
+      found ??= await readIndex()
+    } catch (error) {
+      if (!(error instanceof BackupError)) throw error
+      return false
+    }
+    if (found) return Object.keys(found.documents).length === 0 && !found.old
+    if ((await there(MIRROR_FILE)) || (await there(MIRROR_TEMP))) return false
+    const { files } = await Filesystem.readdir({ path: MIRROR_DIR, ...documents }).catch((error: unknown) => {
+      if (missing(error)) return { files: [] }
+      throw error
+    })
+    return files.length === 0
+  }
+
   async function bringUpToDate() {
     newer = false
     const { wanted, epoch } = await shelf()
+    const preferences = { theme: readTheme(), sort: readSort(), ...besidePreferences() }
     // An empty library only once there was writing to empty: then the
     // writer emptied it here. Otherwise something else emptied the
-    // database, and the files may be the only copy left.
-    if (wanted.size === 0 && !seen) return
+    // database, and the files may be the only copy left. Unless there are
+    // to-dos to keep and the files hold no writing: a library of to-dos alone.
+    if (wanted.size === 0 && !seen && !(Object.keys(besidePreferences()).length > 0 && (await holdsNoWriting()))) return
     seen = true
     index ??= await openIndex(wanted, epoch)
     const current = index
@@ -405,7 +446,6 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
       current.epoch = epoch
       unsaved = true
     }
-    const preferences = { theme: readTheme(), sort: readSort(), ...folderPreferences(), ...savedLookPreferences(), ...submissionPreferences(), ...todoPreferences() }
     if (JSON.stringify(current.preferences) !== JSON.stringify(preferences)) {
       current.preferences = preferences
       unsaved = true
@@ -473,6 +513,10 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
   function onMutated(parts: Record<string, unknown>) {
     // The writing, not sync's own bookkeeping, which moves on every poll.
     if (!Object.keys(parts).some((part) => part.startsWith(`idb://${db.name}/items/`) || part.startsWith(`idb://${db.name}/revisions/`))) return
+    soon()
+  }
+
+  function soon() {
     const hidden = document.visibilityState === 'hidden'
     // A while after the first change, not put off by each one after: on screen, writing goes on, and the copy
     // can wait for it. Writing a long page's file again at every pause was a hitch just as typing began again.
@@ -487,6 +531,10 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
   }
 
   Dexie.on('storagemutated', onMutated)
+  // What's kept beside the writing and copied with it (`preferences` above): to-dos, folders' settings, looks and
+  // submissions changed on this device reached the files only with the next note written or the next launch (the audit
+  // of 15 December). Those come in from another device still do: they're on the server.
+  for (const changed of BESIDE) window.addEventListener(changed, soon)
   document.addEventListener('visibilitychange', onHide)
   // Once at start, so a library written before the mirror existed gets a copy
   // without waiting for its next edit, and what the last session didn't get
@@ -496,6 +544,7 @@ export function startMirror(onError: (error: unknown) => void, delay = DELAY): (
   return () => {
     clearTimeout(timer)
     Dexie.on('storagemutated').unsubscribe(onMutated)
+    for (const changed of BESIDE) window.removeEventListener(changed, soon)
     document.removeEventListener('visibilitychange', onHide)
   }
 }

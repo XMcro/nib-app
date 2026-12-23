@@ -15,7 +15,7 @@ private final class BridgeGate: NSObject, WKScriptMessageHandler {
     /// `jsName` here), and Capacitor's own for the console's lines.
     private static let plugins: Set<String> = [
         "NibStore", "NibKeychain", "NibPdf", "NibSave", "NibWindow", "NibLock", "NibClipboard", "NibReminders",
-        "NibInbox", "NibText", "NibPicture", "NibSpeech", "NibRecorder", "NibCloud", "NibPreview", "NibBlog", "NibFolder", "Filesystem", "Share", "Console",
+        "NibInbox", "NibText", "NibPicture", "NibSpeech", "NibRecorder", "NibCloud", "NibPreview", "NibMotion", "NibBlog", "NibFolder", "Filesystem", "Share", "Console",
     ]
     private weak var bridge: WKScriptMessageHandler?
     private let page: URL
@@ -131,6 +131,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(NibRecorderPlugin())
         bridge?.registerPluginInstance(NibCloudPlugin())
         bridge?.registerPluginInstance(NibPreviewPlugin())
+        bridge?.registerPluginInstance(NibMotionPlugin())
 
         // Every call from the page to a plugin passes the gate below first. Capacitor puts its own handler on the
         // page under the name "bridge"; the gate takes that name, and hands on what it lets through. Done here,

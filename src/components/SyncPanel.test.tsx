@@ -179,6 +179,34 @@ describe('SyncPanel', () => {
     expect(sync.join).toHaveBeenCalledWith(CODE)
   })
 
+  // The owner's word, 14 December: a new device's switches don't start it as a note-taker when it syncs; what its
+  // library was made with is turned on once it's here (lib/madeWith). A device with writing of its own keeps its own.
+  it('expects a library on a device with nothing on it, and not on one with writing of its own', async () => {
+    localStorage.removeItem('nib-features-arriving')
+    const fresh = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(fresh.sync.join).toHaveBeenCalledWith(CODE)
+    expect(localStorage.getItem('nib-features-arriving')).toBe('true')
+    cleanup()
+
+    localStorage.removeItem('nib-features-arriving')
+    const written = setup({ here: 12 })
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    await userEvent.click(screen.getByRole('button', { name: 'Connect and send them' }))
+    expect(written.sync.join).toHaveBeenCalledWith(CODE)
+    expect(localStorage.getItem('nib-features-arriving')).toBeNull()
+    cleanup()
+
+    // A code that opens no library expects nothing.
+    const wrong = setup()
+    vi.mocked(wrong.sync.join).mockRejectedValueOnce(new SyncHttpError(404, 'No library for that code.'))
+    await userEvent.click(screen.getByRole('button', { name: 'Use a code from another device' }))
+    await userEvent.type(screen.getByLabelText('Sync code'), `${CODE}{Enter}`)
+    expect(localStorage.getItem('nib-features-arriving')).toBeNull()
+  })
+
   // The audit of 2026-11-29 (Low 8): joining sends this device's writing groups too, and their keys with them, and the
   // question counted only notes and pages.
   it('says this device’s writing groups go too, and what whoever has the code can do in them', async () => {

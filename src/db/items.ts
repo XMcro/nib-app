@@ -6,6 +6,7 @@ import { attachedIn, hasAttachment, keptApart } from '../lib/attachment'
 import { letGo } from '../lib/fileUse'
 import { filesIn, originalsIn } from '../lib/image'
 import type { Status } from '../lib/manuscript'
+import { forgetLibrary } from '../lib/libraryExpected'
 import { forgetPlace } from '../lib/places'
 import { oneLine } from '../lib/text'
 import { localDay } from '../lib/time'
@@ -126,7 +127,9 @@ export function get(id: string): Promise<Item | undefined> {
 /**
  * `updatedAt` and `pinnedAt` are for imports, which bring their own; a new
  * document has neither. `folder` and `categories`: what the library was
- * showing when it was written (lib/folders).
+ * showing when it was written (lib/folders). `arrived`: brought with the
+ * library as it syncs (sync/inbox), not written on this device, which would
+ * make its switches the writer's (lib/libraryExpected).
  */
 export async function create(
   kind: Kind,
@@ -141,7 +144,8 @@ export async function create(
     deviceOnly,
     template,
     screenplay,
-  }: { id?: string; createdAt?: number; updatedAt?: number; pinnedAt?: number; folder?: string; categories?: Category[]; deviceOnly?: boolean; template?: boolean; screenplay?: boolean } = {},
+    arrived,
+  }: { id?: string; createdAt?: number; updatedAt?: number; pinnedAt?: number; folder?: string; categories?: Category[]; deviceOnly?: boolean; template?: boolean; screenplay?: boolean; arrived?: boolean } = {},
 ): Promise<string> {
   const now = createdAt ?? Date.now()
   await db.items.add({
@@ -161,6 +165,7 @@ export async function create(
     ...(screenplay && kind === 'page' ? { screenplay: true as const } : {}),
   })
   await tryRecord(id, body, { now: updatedAt ?? now, version: 1 })
+  if (!arrived) forgetLibrary()
   return id
 }
 
@@ -189,6 +194,8 @@ export async function createMany(documents: { kind: Kind; body: JSONContent; id:
     await db.items.bulkAdd(rows)
     await db.revisions.bulkAdd(rows.map(({ id, body, updatedAt }) => ({ id: crypto.randomUUID(), itemId: id, body, createdAt: updatedAt })))
   })
+  // Another app's notes, brought here: the device's own (lib/libraryExpected).
+  if (rows.length) forgetLibrary()
 }
 
 /** Thrown by `update` for text opened unlocked, saved after its document was locked elsewhere. */
@@ -867,4 +874,6 @@ export async function replaceAll(nextItems: Item[], nextRevisions: Revision[]): 
     await db.items.bulkPut(nextItems.map((item) => ({ ...item, rev: item.version })))
     await db.revisions.bulkPut(nextRevisions)
   })
+  // A backup put back is the writer's own, as what they write here is (lib/libraryExpected).
+  forgetLibrary()
 }

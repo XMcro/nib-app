@@ -6,7 +6,7 @@ import { CSV_ACCEPT, insertTable, pickFile, rowsOf, tableAtCaret, tableFromCsv, 
 import { BackupError, restoreBackup, takeBackup } from './lib/backup'
 import { BLOG_PLUS, BlogError, blogPlugin, sendPost } from './lib/blog'
 import { count } from './lib/counts'
-import { bookFilename, compileDocx, csvFilename, compileHtml, documentFilename, fileNamed, makeFile, printScreenplay, standardDocx, standardHtml, toDocx, toHtml, type BookFormat, type RichFormat } from './lib/documentExport'
+import { bookFilename, compileDocx, csvFilename, compileHtml, documentFilename, fileNamed, makeFile, printScreenplay, RICH_EXPORT_PLUS, standardDocx, standardHtml, toDocx, toHtml, type BookFormat, type RichFormat } from './lib/documentExport'
 import { isScreenplay, nameOf, SCREENPLAY_PLUS, toFountain } from './lib/fountain'
 import { toFdx } from './lib/fdx'
 import { scriptDocx, scriptHtml } from './lib/scriptExport'
@@ -39,9 +39,6 @@ import * as vault from './lib/vault'
 
 /** Why the Plus sheet opened, when a manuscript was to be compiled without it. */
 const COMPILE_PLUS = 'Compiling a manuscript into one Word, PDF or EPUB file is part of Nib Plus.'
-
-/** Why the Plus sheet opened, when Word, PDF or HTML was asked for without it. */
-export const RICH_EXPORT_PLUS = 'Word, PDF and HTML export are part of Nib Plus. Markdown export is free, always.'
 
 /** A locked document asked for with the vault shut. */
 const LOCKED_EXPORT = 'This is locked. Open the vault to export it.'

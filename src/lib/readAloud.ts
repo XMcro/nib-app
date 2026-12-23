@@ -69,6 +69,29 @@ export function toRead(doc: PMNode, selection: { from: number; to: number; empty
   return here < 0 ? all : all.slice(here)
 }
 
+/** A taste has this many words at least, where there are as many: a title alone is no taste of being read to. */
+export const TASTE_WORDS = 15
+
+/**
+ * A taste of what `toRead` gave, without Nib Plus (lib/tastes): whole
+ * paragraphs from where it starts, to the end of the first that brings it to
+ * TASTE_WORDS. So one paragraph, or a title and short lines with the paragraph after them.
+ */
+export function tasteOf(doc: PMNode, sentences: Sentence[]): Sentence[] {
+  const taste: Sentence[] = []
+  let words = 0
+  let end = -1
+  for (const sentence of sentences) {
+    if (sentence.from >= end) {
+      if (words >= TASTE_WORDS) break
+      end = doc.resolve(sentence.from).end()
+    }
+    taste.push(sentence)
+    words += sentence.text.split(/\s+/).filter(Boolean).length
+  }
+  return taste
+}
+
 /** How a sentence's speaking ended: read to its end, cut short (paused, stopped), or the voice failed. */
 type Spoken = 'end' | 'cut' | 'failed'
 /** Speaks a sentence, in `voice` where it can be asked for (the app's): the system's own without one. */

@@ -92,7 +92,7 @@ export function HistoryPanel({
 
       {revisions.length === 0 ? (
         <div className="px-4 py-[22px] text-[12px] text-muted">
-          No earlier versions yet.
+          No earlier versions yet. Nib keeps them as you write.
         </div>
       ) : (
         <div className="flex flex-col gap-px px-2">

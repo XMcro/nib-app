@@ -29,7 +29,7 @@ function setup(items: Item[]) {
 describe('TrashList', () => {
   it('says when the trash is empty and offers nothing to empty', () => {
     setup([])
-    expect(screen.getByText('Trash is empty.')).toBeTruthy()
+    expect(screen.getByText('Trash is empty. What you delete waits here until you empty it.')).toBeTruthy()
     expect(screen.queryByText('Empty trash')).toBeNull()
   })
 

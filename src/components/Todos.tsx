@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { addDays } from '../lib/earning'
 import { addList, addTodo, changeTodo, clearDone, listsOf, readTodos, removeList, removeTodo, renameList, restoreTodo, useTodos, type Todo, type TodoChanges, type Todos as All } from '../lib/todoStore'
 import { countIn, dueWords, shownIn, timeWords, todayIs, type Place, type Shown } from '../lib/todoViews'
@@ -190,7 +190,7 @@ function NewList({ onMade }: { onMade: (id: string) => void }) {
       onChange={(event) => setName(event.target.value)}
       onBlur={make}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') make()
+        if (returned(event)) make()
         if (event.key === 'Escape') {
           event.stopPropagation()
           setNaming(false)
@@ -224,7 +224,7 @@ function ListHead({ place, name, all, onGone }: { place: Place; name: string; al
               setRenaming(false)
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter') event.currentTarget.blur()
+              if (returned(event)) event.currentTarget.blur()
               if (event.key === 'Escape') {
                 event.stopPropagation()
                 setRenaming(false)
@@ -312,9 +312,9 @@ function ListBody({ all, place, today, editing, setEditing, onTick, onRemove }: 
 }
 
 const EMPTY: Record<Place['kind'], string> = {
-  today: 'Nothing due today.',
+  today: 'Nothing due today. Anything you add below is due today.',
   upcoming: 'Nothing coming up. Give a to-do a day after today, and it shows here.',
-  list: 'Nothing to do here yet.',
+  list: 'Nothing to do here yet. Add a to-do below.',
 }
 
 function TodoRow({ todo, all, place, today, editing, onEdit, onTick, onRemove }: { todo: Shown; all: All; place: Place; today: string; editing: boolean; onEdit: () => void; onTick: (todo: Shown, done: boolean) => void; onRemove: (todo: Shown) => void }) {
@@ -369,6 +369,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 // 16px where a touch types: smaller, iOS zooms the page in to a field as it's tapped.
+/**
+ * A Return that is the writer's own, not the keyboard's picking a word from its choices (Japanese, Chinese): taken as
+ * theirs, it made the list or closed the field with the words half written (the audit of 15 December). WebKit says
+ * the composing is over by then, and gives the key code 229.
+ */
+const returned = (event: KeyboardEvent) => event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229
+
 const INPUT = 'min-w-0 flex-1 rounded-md border border-line bg-paper px-2 py-1 text-[14px] outline-none focus:border-ink pointer-coarse:min-h-11 pointer-coarse:text-[16px] phone:text-[16px]'
 
 function TodoEditor({ todo, all, onRemove }: { todo: Shown; all: All; onRemove: () => void }) {
@@ -395,7 +402,7 @@ function TodoEditor({ todo, all, onRemove }: { todo: Shown; all: All; onRemove: 
           maxLength={500}
           onChange={(event) => void (pending.current.text = event.target.value)}
           onBlur={keepTyped}
-          onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+          onKeyDown={(event) => returned(event) && event.currentTarget.blur()}
           className={INPUT}
         />
       </Field>
@@ -478,7 +485,7 @@ function AddTodo({ place, today }: { place: Place; today: string }) {
         maxLength={500}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && !event.nativeEvent.isComposing) add()
+          if (returned(event)) add()
         }}
         enterKeyHint="done"
         className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-[15px] outline-none focus:border-ink pointer-coarse:text-[16px] phone:text-[16px]"

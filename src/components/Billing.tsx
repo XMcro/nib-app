@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import badge from '../assets/plus-badge.png'
 import { motion } from '../lib/motion'
 import { nativeApp } from '../lib/platform'
-import { PRIVACY_URL, store, TERMS_URL, type Entitlement, type PlusProduct } from '../lib/plus'
+import { PLUS_WHY, PRIVACY_URL, store, TERMS_URL, type Entitlement, type PlusProduct } from '../lib/plus'
 import { usePurchase } from '../lib/usePurchase'
 import { GROUPS } from './plusGroups'
 import { useOpenOut } from './useOpenOut'
@@ -51,6 +51,9 @@ const FEATURES = [
   'A colour and an icon for each folder',
   'On iPhone and iPad, twelve more app icons: Paper, Blue, Green, Rose, one for each of Nib’s six themes, Nib Plus and Inkwell',
   'As many templates as you like, past the one that’s free',
+  'Writing groups of your own, for up to eight writers: share your pieces with them, and start sprints to write together',
+  'Voice notes as long as you like, the recording kept with the note',
+  'Seven more wallpapers behind your library',
 ]
 
 export { FEATURES }
@@ -69,10 +72,13 @@ const APP_STORE = 'https://apps.apple.com/app/nib-private-notes/id6815422995'
 export function Billing({
   entitlement,
   pointsUntil = null,
+  reason,
   onEntitlement,
   onOpenSync,
 }: {
   entitlement: Entitlement
+  /** What sent the writer here, when something of Plus's in Settings did: said above the plans, as the Plus sheet says it (copy draft §40). */
+  reason?: string
   /** When days of Plus's features end, from coins, feedback or sharing Nib (lib/plus `Entitled`), while they run without the subscription. */
   pointsUntil?: number | null
   onEntitlement: (entitlement: Entitlement) => void
@@ -157,6 +163,7 @@ export function Billing({
 
   return (
     <div ref={root} className="relative @container">
+      {reason && <p className="mb-3.5 rounded-lg bg-plus-wash px-3 py-2 text-[13px] leading-[1.45] text-plus-ink">{reason}</p>}
       <div inert={panel !== null ? true : undefined} className="grid gap-3.5 @min-[600px]:grid-cols-[300px_1fr] @min-[600px]:items-start @min-[600px]:gap-4">
         <div>
           <div className="nib-plus-night grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3.5 gap-y-3 rounded-[20px] p-4">
@@ -267,6 +274,8 @@ export function Billing({
               </a>
             </div>
           )}
+          {/* Why it's there, and the promise, as the Plus sheet says them (copy draft §40). */}
+          <p className="mt-2.5 px-2 text-center text-[12px] leading-[1.5] text-muted">{PLUS_WHY}</p>
         </div>
 
         <ul aria-label="What Nib Plus gives" className="grid grid-cols-2 gap-2.5 @min-[600px]:gap-3">

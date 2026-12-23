@@ -1,5 +1,6 @@
-import { useId, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLook } from '../lib/look'
+import { Wallpaper } from './Wallpaper'
 
 /** Settings' nine places (components/Settings), each a tile on its home and a page of its own. */
 export type Place = 'look' | 'writing' | 'features' | 'goals' | 'plus' | 'backup' | 'data' | 'privacy' | 'help'
@@ -218,14 +219,30 @@ export function Switch({ on, label, disabled, describedBy, onClick }: { on: bool
   )
 }
 
-export function SwitchRow({ label, sub, on, disabled, onChange, children }: { label: string; sub?: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void; children?: ReactNode }) {
+export function SwitchRow({ label, mark, sub, on, disabled, onChange, children }: { label: string; /** After the name, smaller: Plus, or Partly Plus (lib/featureList PLUS_MARKS). */ mark?: string; sub?: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void; children?: ReactNode }) {
   // Its line read with it: VoiceOver said "Lock Nib, switch, dimmed", and not why (the audit of 2026-12-12).
   const said = useId()
+  const marked = useId()
   return (
     <div className="px-4 py-2.5">
       <div className="flex min-h-7 items-center gap-3 text-[14.5px]">
-        <Words label={label} sub={sub} subId={said} />
-        <Switch on={on} label={label} disabled={disabled} describedBy={sub ? said : undefined} onClick={() => onChange(!on)} />
+        <Words
+          label={
+            mark ? (
+              <>
+                {label}{' '}
+                <span id={marked} className="ml-0.5 text-[11.5px] font-medium whitespace-nowrap text-muted">
+                  {mark}
+                </span>
+              </>
+            ) : (
+              label
+            )
+          }
+          sub={sub}
+          subId={said}
+        />
+        <Switch on={on} label={label} disabled={disabled} describedBy={[mark && marked, sub && said].filter(Boolean).join(' ') || undefined} onClick={() => onChange(!on)} />
       </div>
       {children}
     </div>
@@ -241,7 +258,9 @@ const WORDS = ['The kettle had boiled twice before she sat down. Outside, the st
 /**
  * A page as the look (lib/look) would set it: in the theme and style in use,
  * and in the pages' font, size, line spacing, width, paragraphs and edges, so
- * a choice in Look or Writing shows at once. Only to look at.
+ * a choice in Look or Writing shows at once. Only to look at. Not made larger
+ * by iOS's Larger Text, as the writing it pictures isn't (lib/textSize): at an
+ * accessibility size it filled the sheet (the review of 16 December).
  */
 export function PagePreview({ compact = false }: { compact?: boolean }) {
   const look = useLook()
@@ -250,7 +269,7 @@ export function PagePreview({ compact = false }: { compact?: boolean }) {
   return (
     <div
       aria-hidden
-      className="w-full rounded-xl border border-line bg-paper px-5 py-4 text-ink"
+      className="w-full rounded-xl border border-line bg-paper px-5 py-4 text-ink [-webkit-text-size-adjust:100%]"
       style={{ fontFamily: FONT[look.pagesFont], fontSize: TEXT_PX[look.size] - (compact ? 1.5 : 0), lineHeight: lh, textAlign: look.align === 'justified' ? 'justify' : 'left' }}
     >
       <div className="mx-auto transition-[max-width]" style={{ maxWidth: MEASURE[look.width] }}>
@@ -264,6 +283,73 @@ export function PagePreview({ compact = false }: { compact?: boolean }) {
         ))}
       </div>
       {look.wordCount && <span className={`mt-2 text-right font-sans text-[12px] text-muted ${compact ? 'hidden @2xl:block' : 'block'}`}>1,204 words</span>}
+    </div>
+  )
+}
+
+const NOTES = [
+  ['The kettle', 'It had boiled twice before she sat down.', 'Today'],
+  ['Things to bring', 'The thermos, the red notebook, two pencils.', 'Yesterday'],
+  ['For the ending', 'She leaves the door open. Nobody says so.', 'Monday'],
+] as const
+
+/**
+ * The library as the look (lib/look) would set it, small: the wallpaper
+ * behind three notes in the style in use, a quarter of it left bare for the picture, which a page alone shows little of
+ * (a style is the shape of cards, a wallpaper is behind them). The library's
+ * own card, by its classes, so src/styles.css draws it as it draws those.
+ * Only to look at: nothing in it takes a tap or the focus.
+ */
+export function LibraryPreview({ className = '' }: { className?: string }) {
+  const { wallpaper } = useLook()
+  return (
+    <div aria-hidden inert className={`nib-library-preview isolate overflow-hidden rounded-xl border border-line bg-shell [-webkit-text-size-adjust:100%] ${className}`}>
+      {/* Drawn twice the box's size and halved, so it looks as behind a window: a tile's way (components/StyleTiles). */}
+      {wallpaper !== 'none' && (
+        <span className="absolute top-0 left-0 isolate block h-[200%] w-[200%] origin-top-left scale-50">
+          <Wallpaper id={wallpaper} />
+        </span>
+      )}
+      <div className="relative grid h-full grid-cols-2 grid-rows-2 gap-2.5 p-3">
+        {NOTES.map(([title, words, when]) => (
+          <div key={title} data-arrived className="nib-card relative min-h-0">
+            <button tabIndex={-1} className="flex h-full w-full flex-col gap-1 overflow-hidden rounded-xl border border-line bg-paper px-3 pt-2.5 pb-2 text-left">
+              <span data-title className="w-full shrink-0 truncate text-[13.5px] font-semibold tracking-[-0.005em] text-ink">
+                {title}
+              </span>
+              {/* One line, whole: a card this small cut a second through its middle. */}
+              <span className="w-full shrink-0 truncate text-[11.5px] leading-[1.45] text-muted">{words}</span>
+              <span className="mt-auto shrink-0 text-[10.5px] text-muted">{when}</span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * What Settings → Look's choices are seen on: the page, or the library
+ * (`library`) for what is seen there, a style and a wallpaper. One fades into
+ * the other in the page's box, so the tray under it doesn't move. A choice
+ * made shows as a ring in the accent that fades (index.css .nib-look-set),
+ * as much as Motion lets: `set` is everything that's drawn, as one word.
+ */
+export function LookStage({ library, set, className = '' }: { library: boolean; set: string; className?: string }) {
+  const [was, setWas] = useState(set)
+  const [changes, setChanges] = useState(0)
+  if (was !== set) {
+    setWas(set)
+    setChanges(changes + 1)
+  }
+  const fade = 'transition-opacity duration-[calc(220ms*var(--m))]'
+  return (
+    <div data-stage={library ? 'library' : 'page'} className={`relative ${className}`}>
+      <div className={`${fade} ${library ? 'opacity-0' : ''}`}>
+        <PagePreview />
+      </div>
+      <LibraryPreview className={`absolute inset-0 ${fade} ${library ? '' : 'opacity-0'}`} />
+      {changes > 0 && <span key={changes} aria-hidden className="nib-look-set pointer-events-none absolute inset-0 rounded-xl" />}
     </div>
   )
 }

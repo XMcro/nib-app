@@ -3,7 +3,7 @@ import { getSchema } from '@tiptap/core'
 import { Node as PMNode } from '@tiptap/pm/model'
 import type { JSONContent } from '@tiptap/react'
 import { nibExtensions } from '../editor/extensions'
-import { piecesOf, readAloud, sentencesIn, toRead, type Sentence } from './readAloud'
+import { piecesOf, readAloud, sentencesIn, tasteOf, toRead, type Sentence } from './readAloud'
 
 const schema = getSchema(nibExtensions(true))
 const run = (text: string): JSONContent => ({ type: 'text', text })
@@ -31,6 +31,36 @@ describe('sentencesIn', () => {
       { type: 'image', attrs: { src: 'data:image/png;base64,AAAA', alt: 'The quay' } },
     )
     expect(texts(sentencesIn(page))).toEqual(['Mr. Smith met Dr. Jones  at the quay.'])
+  })
+})
+
+describe('tasteOf: what Read aloud reads as a taste, without Nib Plus', () => {
+  const long = 'The kettle had boiled twice before she sat down at the table by the window.'
+  const taste = (page: PMNode, from = 1) => texts(tasteOf(page, toRead(page, { from, to: from, empty: true })))
+
+  it('is the paragraph it starts in, whole, and no more', () => {
+    expect(taste(doc(para(run(`${long} Outside it rained.`)), para(run('Two goes.'))))).toEqual([long, 'Outside it rained.'])
+  })
+
+  it('goes on past a title and short lines, to the end of the first paragraph that makes it fifteen words', () => {
+    const page = doc({ type: 'heading', attrs: { level: 1 }, content: [run('Re: proofs')] }, para(run('A short line.')), para(run(`${long} Outside it rained.`)), para(run('Four goes.')))
+    expect(taste(page)).toEqual(['Re: proofs', 'A short line.', long, 'Outside it rained.'])
+  })
+
+  it('from the middle of a paragraph, is the rest of it, and the next if that was short', () => {
+    const page = doc(para(run(`One goes. ${long}`)), para(run('Three goes.')))
+    expect(taste(page, 12)).toEqual([long])
+    expect(taste(doc(para(run(`${long} The end.`)), para(run(long)), para(run('Not this.'))), long.length + 3)).toEqual(['The end.', long])
+  })
+
+  it('of a short page is all of it, and of nothing, nothing', () => {
+    expect(taste(doc(para(run('One goes.')), para(run('Two goes.'))))).toEqual(['One goes.', 'Two goes.'])
+    expect(tasteOf(doc(para()), [])).toEqual([])
+  })
+
+  it('of words chosen, is as much of them', () => {
+    const page = doc(para(run(long)), para(run('Two goes.')))
+    expect(texts(tasteOf(page, toRead(page, { from: 1, to: page.content.size, empty: false })))).toEqual([long])
   })
 })
 

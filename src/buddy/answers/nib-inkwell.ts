@@ -24,7 +24,7 @@ export const NIB_INKWELL: Answer[] = [
     topic: 'nib',
     q: 'How do I bring Inkwell back?',
     also: ['where did the buddy go', 'turn the buddy on', 'buddy missing', 'where did inkwell go', 'turn inkwell on'],
-    a: 'In Settings → Help & about, turn on Inkwell, and the nib comes back to its corner at the bottom left. It steps away in focus mode, and on an iPhone or iPad while you’re typing, then comes back. It’s on or off for each device.',
+    a: 'In Settings → Features, turn on Inkwell, and the nib comes back to its corner at the bottom left. It steps away in focus mode, and on an iPhone or iPad while you’re typing, then comes back. It’s on or off for each device.',
     see: ['nib-buddy-off'],
   },
   {
@@ -32,7 +32,7 @@ export const NIB_INKWELL: Answer[] = [
     topic: 'nib',
     q: 'How do I turn Inkwell off?',
     also: ['hide the buddy', 'turn the writing buddy off', 'hide inkwell', 'get rid of the nib in the corner'],
-    a: 'In Settings → Help & about, turn off Inkwell. It goes from its corner on this device, and you can turn it on again there whenever you like.',
+    a: 'In Settings → Features, turn off Inkwell. It goes from its corner on this device, and you can turn it on again there whenever you like.',
   },
   // Inkwell's own story, in its own voice (asked for 2026-11-13: "The last drop"); its conversation's Who are you? opens it too (components/BuddyAsk).
   {

@@ -28,7 +28,7 @@
   --radius-2xl: 4px;
 }
 
-:root[data-style='notebook'] .nib-library {
+:root[data-style='notebook'] :is(.nib-library, .nib-library-preview) {
   background-image:
     linear-gradient(to right, transparent 11px, color-mix(in srgb, #d4573b 55%, transparent) 11px 12px, transparent 12px),
     repeating-linear-gradient(to bottom, transparent 0 27px, color-mix(in srgb, var(--color-accent) 16%, transparent) 27px 28px);
@@ -267,7 +267,7 @@
   --radius-2xl: 24px;
 }
 
-:root[data-style='glass'] .nib-library {
+:root[data-style='glass'] :is(.nib-library, .nib-library-preview) {
   background-image:
     radial-gradient(circle at 15% 8%, color-mix(in srgb, var(--color-accent) 38%, transparent), transparent 45%),
     radial-gradient(circle at 88% 88%, color-mix(in srgb, var(--color-highlight) 90%, transparent), transparent 45%),
@@ -302,7 +302,7 @@
   --radius-2xl: 0px;
 }
 
-:root[data-style='blueprint'] .nib-library {
+:root[data-style='blueprint'] :is(.nib-library, .nib-library-preview) {
   background-image:
     linear-gradient(color-mix(in srgb, var(--color-accent) 18%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 18%, transparent) 1px, transparent 1px),
@@ -405,7 +405,7 @@
   --radius-2xl: 2px;
 }
 
-:root[data-style='scrapbook'] .nib-library {
+:root[data-style='scrapbook'] :is(.nib-library, .nib-library-preview) {
   background-color: color-mix(in srgb, #b8935a 26%, var(--color-shell));
   background-image: radial-gradient(color-mix(in srgb, var(--color-ink) 9%, transparent) 1px, transparent 1.4px);
   background-size: 9px 9px;
@@ -547,4 +547,68 @@
   background-color: var(--color-accent);
   color: var(--color-paper);
   font-family: 'Silkscreen', monospace;
+}
+
+/* On a phone a sheet that is the whole screen (Settings, To-dos, Inkwell: `phone:border-0`) has no edge of its own to
+   frame: a style's frame drawn there ran under the status bar and was cut off by the screen's round corners (the
+   owner's word on build 76, of Typewriter; on build 77, of Sketch and Bold, whose lines were still drawn there). Its
+   frame is drawn inside the screen's safe area instead, curved as the screen's corners are, and the sheet's own edge
+   is bare, as in Plain. What scrolls out past the frame's line (a row of tiles swiped along) is not seen outside it:
+   the frame is a window, the paper round it. The media is the `phone` variant's (index.css). */
+@media (max-width: 639px), (pointer: coarse) and (max-height: 500px) {
+  /* The sheet starts and ends a little inside its frame, so nothing at its head or foot touches the frame's line, nor
+     the bar's Done at its side (4 px from Deco's line, on the test iPhone). */
+  :root:is([data-style='typewriter'], [data-style='letterpress'], [data-style='deco'], [data-style='bold'], [data-style='sketch']) [role='dialog'].phone\:border-0 {
+    border-width: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding-top: calc(max(8px, env(safe-area-inset-top)) + 6px);
+    padding-right: calc(env(safe-area-inset-right) + 6px);
+    padding-bottom: calc(max(8px, env(safe-area-inset-bottom)) + 6px);
+    padding-left: calc(env(safe-area-inset-left) + 6px);
+  }
+
+  /* Its curve is the screen's own, as near as a page can tell it: a phone with round corners keeps a space at its
+     foot, and the corner is a little more than that; a screen or a window with square ones gets a small curve. */
+  :root:is([data-style='typewriter'], [data-style='letterpress'], [data-style='deco'], [data-style='bold'], [data-style='sketch']) [role='dialog'].phone\:border-0::after {
+    --frame-curve: max(16px, calc(env(safe-area-inset-bottom) + 4px));
+    content: '';
+    position: fixed;
+    inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    z-index: 20;
+    border-radius: var(--frame-curve);
+    box-shadow: 0 0 0 100vmax var(--color-paper);
+    pointer-events: none;
+  }
+
+  :root[data-style='typewriter'] [role='dialog'].phone\:border-0::after {
+    border: 4px double color-mix(in srgb, var(--color-ink) 55%, transparent);
+  }
+
+  :root[data-style='letterpress'] [role='dialog'].phone\:border-0::after {
+    border: 1px solid var(--color-line);
+  }
+
+  :root[data-style='deco'] [role='dialog'].phone\:border-0::after {
+    border: 1px solid var(--color-accent);
+    box-shadow:
+      inset 0 0 0 3px var(--color-paper),
+      inset 0 0 0 4px var(--color-accent),
+      0 0 0 100vmax var(--color-paper);
+  }
+
+  /* Bold's thick line, standing on its hard shadow, which the space at the screen's side has room for. */
+  :root[data-style='bold'] [role='dialog'].phone\:border-0::after {
+    border: 2px solid var(--color-ink);
+    box-shadow:
+      3px 3px 0 var(--color-ink),
+      0 0 0 100vmax var(--color-paper);
+  }
+
+  /* Sketch's line by hand: no two corners quite alike. */
+  :root[data-style='sketch'] [role='dialog'].phone\:border-0::after {
+    border: 1.5px solid var(--color-ink);
+    border-radius: calc(var(--frame-curve) + 8px) calc(var(--frame-curve) - 6px) calc(var(--frame-curve) + 4px) calc(var(--frame-curve) - 3px) / calc(var(--frame-curve) - 4px)
+      calc(var(--frame-curve) + 6px) calc(var(--frame-curve) - 6px) calc(var(--frame-curve) + 8px);
+  }
 }

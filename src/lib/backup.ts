@@ -337,15 +337,34 @@ export async function putBack(backup: Pick<BackupFile, 'items' | 'revisions' | '
   // A locked note's shares and blog posts, held sealed (db Item `sealedLinks`), opened at once if the vault is open; if not, when it opens.
   // Not the restore's to fail by: it's done, and they're opened the next time the vault is (db/items `sealCopies`).
   await sealLinks().catch((error) => console.warn('Nib: could not open a restored locked note’s shares yet', error))
-  if (backup.preferences.theme) writeTheme(backup.preferences.theme)
-  if (backup.preferences.sort) writeSort(backup.preferences.sort)
+  putBackPreferences(backup.preferences)
+}
+
+function putBackPreferences(preferences: BackupPreferences) {
+  if (preferences.theme) writeTheme(preferences.theme)
+  if (preferences.sort) writeSort(preferences.sort)
   // A backup from before there were any leaves this device's as they are.
-  const folders = asFolderSettings(backup.preferences.folders)
+  const folders = asFolderSettings(preferences.folders)
   if (folders) replaceFolderSettings(folders)
-  const looks = asSavedLooks(backup.preferences.looks)
+  const looks = asSavedLooks(preferences.looks)
   if (looks) replaceSavedLooks(looks)
-  const submissions = asSubmissions(backup.preferences.submissions)
+  const submissions = asSubmissions(preferences.submissions)
   if (submissions) replaceSubmissions(submissions)
-  const todos = asTodos(backup.preferences.todos)
+  const todos = asTodos(preferences.todos)
   if (todos) replaceTodos(todos)
+}
+
+/** What's kept beside the writing (to-dos, saved looks, submissions, folders' settings), as a backup carries it: empty when there is none. */
+export const besidePreferences = (): BackupPreferences => ({ ...folderPreferences(), ...savedLookPreferences(), ...submissionPreferences(), ...todoPreferences() })
+
+/**
+ * A copy that holds no writing, only what's kept beside it, put back where this device has none of that either: what a
+ * cleared web view leaves. Nothing of the database is touched. False, and nothing done, where the device has any of its
+ * own (which is then the newer) or the copy holds none.
+ */
+export function putBackBeside(preferences: BackupPreferences): boolean {
+  if (Object.keys(besidePreferences()).length > 0) return false
+  if (!asFolderSettings(preferences.folders) && !asSavedLooks(preferences.looks) && !asSubmissions(preferences.submissions) && !asTodos(preferences.todos)) return false
+  putBackPreferences(preferences)
+  return true
 }

@@ -5,6 +5,7 @@ import type { ComponentProps } from 'react'
 import { Library } from './Library'
 import { LinkRow, Words } from './SettingsParts'
 import { StyleTiles, WallpaperTiles } from './StyleTiles'
+import { setLetters } from '../lib/letters'
 import '../index.css'
 // The app's own face (main.tsx): "Pages" is wider in it than in the system's.
 import '@fontsource-variable/inter'
@@ -71,6 +72,9 @@ describe('the library’s title on a phone at the largest text', () => {
   ] as const)('is whole at %i points wide, for %ss, beside the coins', async (width, kind, title) => {
     await page.viewport(width, 800)
     twice()
+    // As it was before the mailbox (letters off): the mailbox's own case is below.
+    setLetters(false)
+    onTestFinished(() => localStorage.clear())
     await document.fonts.load('700 30px "Inter Variable"')
     render(<Library {...props({ kind })} />)
     const heading = screen.getByRole('heading', { name: title })
@@ -84,6 +88,22 @@ describe('the library’s title on a phone at the largest text', () => {
     // Not shrunk to nothing to do it: still as large as the rows' own words at this size.
     expect(parseFloat(getComputedStyle(heading).fontSize)).toBeGreaterThanOrEqual(24)
     for (const name of ['Stampbook', 'Settings']) expect(screen.getByRole('button', { name }).getBoundingClientRect().width, name).toBe(44)
+  })
+
+  // The mailbox beside the gear (lib/letters, 1.20.0) takes 48 more points: at 375 the title comes to about 20px here,
+  // under the 24px the rows' words have. Whole all the same, and the owner's to decide (asked 15 December).
+  it.each([
+    [402, 'Notes', 24],
+    [375, 'Notes', 20],
+  ] as const)('is whole at %i points wide beside the coins and the mailbox', async (width, title, least) => {
+    await page.viewport(width, 800)
+    twice()
+    await document.fonts.load('700 30px "Inter Variable"')
+    render(<Library {...props()} />)
+    const heading = screen.getByRole('heading', { name: title })
+    expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth)
+    expect(parseFloat(getComputedStyle(heading).fontSize)).toBeGreaterThanOrEqual(least)
+    for (const name of ['Stampbook', 'Mailbox: a parcel is waiting', 'Settings']) expect(screen.getByRole('button', { name }).getBoundingClientRect().width, name).toBe(44)
   })
 
   it('is the size it was at the default text', async () => {
@@ -188,22 +208,27 @@ describe('the style and wallpaper tiles on a phone', () => {
     render(
       <>
         <StyleTiles plus={false} onPlus={() => {}} />
-        <WallpaperTiles plus={false} onPlus={() => {}} />
+        <WallpaperTiles plus={false} />
       </>,
       { container: column },
     )
   }
 
-  it('are two across at the default text, as they were', () => {
+  const rows = (name: string) => new Set(tiles(name).map((tile) => Math.round(tile.top))).size
+
+  // Rows to swipe along since Look became one screen (16 December): the styles in two, the wallpapers in one, each tile the width it had two across.
+  it('are rows to swipe along at the default text, each tile as wide as it was', () => {
     show()
-    expect([across('Styles'), across('Wallpapers')]).toEqual([2, 2])
+    expect([rows('Styles'), rows('Wallpapers')]).toEqual([2, 1])
+    expect([across('Styles'), across('Wallpapers')]).toEqual([7, 9])
+    for (const tile of [...tiles('Styles'), ...tiles('Wallpapers')]) expect(Math.round(tile.width)).toBe(150)
   })
 
-  it('are one across at the largest, each as wide as the page and no wider', () => {
+  it('are no wider than the page at the largest text, so each can be seen whole', () => {
     twice()
     show()
-    expect([across('Styles'), across('Wallpapers')]).toEqual([1, 1])
-    for (const tile of [...tiles('Styles'), ...tiles('Wallpapers')]) expect(Math.round(tile.width)).toBe(330)
+    expect([rows('Styles'), rows('Wallpapers')]).toEqual([2, 1])
+    for (const tile of [...tiles('Styles'), ...tiles('Wallpapers')]) expect(Math.round(tile.width)).toBeLessThanOrEqual(330)
   })
 })
 

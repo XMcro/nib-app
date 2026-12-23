@@ -43,6 +43,11 @@ const sheet = (name: string) => screen.queryByRole('dialog', { name })
 /** Up to the few seconds it waits, and the sync and iCloud looks before them. */
 const arrives = (name: string) => screen.findByRole('dialog', { name }, { timeout: 6000 })
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** Nib opened, and clicked: what it asks waits for that (lib/quiet leftAlone). On the Notes tab, chosen already, to answer nothing. */
+async function launched() {
+  await act(async () => void render(<App />))
+  await userEvent.click(await screen.findByRole('tab', { name: 'Notes' }))
+}
 
 beforeEach(async () => {
   localStorage.clear()
@@ -62,8 +67,9 @@ afterEach(cleanup)
 describe('What Nib asks once', () => {
   it('asks about counts at the second launch, a few seconds in', async () => {
     localStorage.setItem('nib-launches', '2')
-    await act(async () => void render(<App />))
-    await pause(2500)
+    await launched()
+    // Never within two seconds of the click, however long Nib took to open before it: the few seconds may be up already.
+    await pause(1000)
     expect(sheet(COUNTS)).toBeNull()
     expect(await arrives(COUNTS)).toBeTruthy()
   })
@@ -91,7 +97,7 @@ describe('What Nib asks once', () => {
 
   it('asks nothing at the first launch', async () => {
     localStorage.setItem('nib-launches', '1')
-    await act(async () => void render(<App />))
+    await launched()
     await pause(5000)
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -110,19 +116,19 @@ describe('What Nib asks once', () => {
   it('offers feedback from the third launch, once ever, with counts already answered', async () => {
     localStorage.setItem('nib-launches', '3')
     localStorage.setItem('nib-counts-answer', 'no')
-    await act(async () => void render(<App />))
+    await launched()
     const offer = await arrives(FEEDBACK)
     await userEvent.click(within(offer).getByRole('button', { name: 'Not now' }))
     expect(chain.kept.has('feedback-offered')).toBe(true)
     cleanup()
-    await act(async () => void render(<App />))
+    await launched()
     await pause(5000)
     expect(sheet(FEEDBACK)).toBeNull()
   })
 
   it('asks at most one thing a launch', async () => {
     localStorage.setItem('nib-launches', '3')
-    await act(async () => void render(<App />))
+    await launched()
     const asked = await arrives(COUNTS)
     await userEvent.click(within(asked).getByRole('button', { name: 'No thanks' }))
     await pause(5000)
@@ -160,7 +166,7 @@ describe('the writing buddy', () => {
 
   it('is offered once, after counts and feedback; Say hello opens it, and leaves it in its corner', async () => {
     updated()
-    await act(async () => void render(<App />))
+    await launched()
     const offer = await offered()
     expect(corner()).toBeNull()
     await userEvent.click(within(offer).getByRole('button', { name: 'Say hello' }))
@@ -173,7 +179,7 @@ describe('the writing buddy', () => {
     await userEvent.click(corner()!)
     expect(await screen.findByRole('dialog', { name: 'Inkwell' })).toBeTruthy()
     cleanup()
-    await act(async () => void render(<App />))
+    await launched()
     await pause(5000)
     expect(sheet(OFFER)).toBeNull()
     expect(corner()).toBeTruthy()
@@ -181,13 +187,13 @@ describe('the writing buddy', () => {
 
   it('stays out of the corner after Not now, till it’s turned on in Settings', async () => {
     updated()
-    await act(async () => void render(<App />))
+    await launched()
     await userEvent.click(within(await offered()).getByRole('button', { name: 'Not now' }))
     expect(corner()).toBeNull()
     expect(localStorage.getItem('nib-buddy')).toBe('off')
     await userEvent.click(screen.getAllByRole('button', { name: 'Settings' })[0])
     const settings = await screen.findByRole('dialog', { name: 'Settings' })
-    await userEvent.click(within(settings).getByRole('button', { name: /^Help & about,/ }))
+    await userEvent.click(within(settings).getByRole('button', { name: /^Features,/ }))
     await userEvent.click(within(settings).getByRole('switch', { name: 'Inkwell' }))
     expect(within(settings).getByRole('switch', { name: 'Inkwell' }).getAttribute('aria-checked')).toBe('true')
     await userEvent.click(within(settings).getByRole('button', { name: 'Done' }))

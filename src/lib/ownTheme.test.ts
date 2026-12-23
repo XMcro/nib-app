@@ -59,6 +59,7 @@ describe('a theme of one’s own', () => {
     })
 
     // The muted text is drawn on the library too: 2,000 chosen backgrounds the text reads on.
+    // About 3.5 s alone, so the 5 s default ran out in a full run on a busy machine (2026-12-14): 20 s.
     it('works out muted text that reads on the chosen library as on the page', () => {
       const next = colours(11)
       let tried = 0
@@ -73,7 +74,7 @@ describe('a theme of one’s own', () => {
         expect(contrast(vars.muted, vars.paper), context).toBeGreaterThanOrEqual(OWN_MIN)
         expect(contrast(vars.muted, vars.shell), context).toBeGreaterThanOrEqual(OWN_MIN)
       }
-    })
+    }, 20_000)
   })
 
   it('is dark when its page is', () => {

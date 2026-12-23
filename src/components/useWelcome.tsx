@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as items from '../db/items'
 import type { useFirsts } from '../lib/firsts'
+import { latestLetter, markRead } from '../lib/letters'
 import { askedAboutDevices, markAskedAboutDevices } from '../lib/newDevice'
 import { nativeApp } from '../lib/platform'
 import type { Sync } from '../sync'
@@ -36,6 +37,8 @@ export function useWelcome({ sync, firsts, importFiles, write, openSync }: {
 
   function endWelcome() {
     markAskedAboutDevices()
+    // New here, so this version's letter isn't news: it doesn't wait in the mailbox (lib/letters).
+    markRead(latestLetter().version)
     setGreeting(false)
   }
 

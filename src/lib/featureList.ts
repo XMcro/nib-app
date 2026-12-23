@@ -86,11 +86,45 @@ export const SWITCH_GROUPS = switchGroups(nativeApp)
 export const SWITCHES: Switch[] = SWITCH_GROUPS.flatMap((group) => group.switches)
 export const FEATURES_HERE = SWITCHES.filter((one): one is Feature => one !== 'inkwell')
 
+/**
+ * Nib Plus's part in each switch, after its name in Settings → Features, in the app and without Plus (copy draft §40,
+ * approved 14 December, each row checked against the code that gates it): Plus, Nib Plus's; Partly Plus, free, with
+ * more in Nib Plus. To-dos and Inkwell are free, all of them. Not on the welcome's chips: on the first screen, before
+ * anything's written, it read as a paywall (the owner's word, 14 December).
+ */
+export const PLUS_MARKS: Partial<Record<Switch, 'Plus' | 'Partly Plus'>> = {
+  manuscripts: 'Partly Plus',
+  screenplays: 'Plus',
+  voiceNotes: 'Partly Plus',
+  templates: 'Partly Plus',
+  reminders: 'Partly Plus',
+  tabs: 'Plus',
+  readAloud: 'Plus',
+  styleCheck: 'Partly Plus',
+  notesToSelf: 'Partly Plus',
+  focusSounds: 'Plus',
+  sprints: 'Plus',
+  dailyGoal: 'Partly Plus',
+  shareDraft: 'Partly Plus',
+  groups: 'Partly Plus',
+  submissions: 'Plus',
+  blog: 'Plus',
+  stamps: 'Partly Plus',
+}
+/**
+ * Settings → Features' last group: the ribbon on new notes (lib/ribbon) and the letter after an update (lib/letters),
+ * each a switch kept on its own, as Inkwell is. Not among the welcome's chips, and no kind of writer turns them on or off.
+ */
+export const FROM_NIB = 'From Nib'
+/** Under the last of Settings → Features' groups: where they're kept, and with the marks, what they mean. */
+export const ON_THIS_DEVICE = 'These switches are for this device.'
+export const MARKS_SAID = 'Plus means it’s part of Nib Plus. Partly Plus means it’s free, with more in Nib Plus.'
+
 // Each writer, named, not what's turned on (the owner's word, 13 December).
 export const TYPE_NAMES: Record<WriterType, string> = { notes: 'Note-taker', books: 'Author', screenplays: 'Screenwriter', everything: 'All-rounder' }
 export const TYPE_LINES: Record<WriterType, string> = {
   notes: 'Quick notes, to-dos, voice notes and reminders.',
   books: 'Chapters and a manuscript, goals, and a group to read it.',
   screenplays: 'Pages set out as a script, goals, and a group to read them.',
-  everything: 'All of it on, to find what you use.',
+  everything: 'Every feature on. Inkwell and Stamps are their own choice.',
 }
