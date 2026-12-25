@@ -230,6 +230,10 @@ p{margin:0}
 .gcol p,#groups h2+p{text-wrap:balance}
 /* the line under New in 1.21.0 whole on a phone, over two lines, not cut short */
 @media (max-width:600px){.newpill .np-t{white-space:normal;line-height:1.3;text-wrap:balance}.newpill{border-radius:24px}}
+/* that line's pill, with the same room all round its black label: no taller than the label asks, and still 44 to a finger */
+.newpill{position:relative;min-height:0}.newpill::after{content:"";position:absolute;inset:-5px 0}
+@media (max-width:526px){.newpill{padding-left:10px}}
+@media (max-width:374px){.newpill{gap:7px;padding-right:10px}}
 /* no taller than its phones where they're drawn small */
 @media (max-width:1180px){.split .stg{min-height:0!important}}
 /* three side by side: the one in front never over the others' words */
