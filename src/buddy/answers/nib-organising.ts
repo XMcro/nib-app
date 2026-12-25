@@ -57,7 +57,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I jump straight to a note by its title?',
     also: ['open a note quickly', 'quick open', 'jump to a note'],
-    a: 'Open Commands (⌘K on a Mac, or the Commands button at the top on an iPhone or iPad) and start typing the note’s title. Notes and pages whose titles match show under the commands; choose one to open it.',
+    a: 'Open Commands (⌘K on a Mac, or All commands at the foot of a note’s ••• menu) and start typing the note’s title. Notes and pages whose titles match show under the commands; choose one to open it.',
   },
 
   // Sorting and pinning.
@@ -66,7 +66,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I sort my notes?',
     also: ['sort alphabetically', 'change the order of my notes', 'newest first', 'A to Z'],
-    a: 'Tap the button beside Select, at the right of the row of folders: it says how the list is sorted now, and each tap changes it.\n- Recent: the one changed last first.\n- Created: the newest first.\n- A–Z: by title.\n\nPinned notes stay at the top, whichever you choose.',
+    a: 'Tap the button beside Select, at the right of the row of folders: it says how the list is sorted now, and opens the ways there are.\n- Recent: the one changed last first.\n- Created: the newest first.\n- A–Z: by title.\n\nPinned notes stay at the top, whichever you choose.',
     see: ['nib-folder-sort', 'nib-pin'],
   },
   {
@@ -82,7 +82,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I pin a note to the top?',
     also: ['keep a note at the top', 'unpin a note', 'pinned notes'],
-    a: 'Open it and choose Pin this in Commands, or tap the pin at the top right of its card (on a Mac, it shows as you point at the card). Pinned notes stay at the top of the list however it’s sorted, the last one pinned first.\n\nTo unpin it, tap the pin again, or choose Unpin this.',
+    a: 'Open it and choose Pin in its ••• menu, or tap the pin at the top right of its card (on a Mac, it shows as you point at the card). Pinned notes stay at the top of the list however it’s sorted, the last one pinned first.\n\nTo unpin it, tap the pin again, or choose Unpin this.',
   },
 
   // Folders.
@@ -91,7 +91,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I create a new folder?',
     also: ['add a folder', 'new folder', 'start a folder'],
-    a: 'In the library, tap + New folder in the row at the top, type its name and press Return. It opens, empty, ready for what you put in it.\n\nYou can also make one as you file a note: choose Move to folder… in Commands, type a name under New folder, and press Add. Three folders are free; with Nib Plus, as many as you like.',
+    a: 'In the library, tap + New folder in the row at the top, type its name and press Return. It opens, empty, ready for what you put in it.\n\nYou can also make one as you file a note: choose Move to folder… in its ••• menu, type a name under New folder, and press Add. Three folders are free; with Nib Plus, as many as you like.',
     see: ['nib-folder-file', 'nib-subfolder', 'nib-free-limits'],
   },
   {
@@ -99,7 +99,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I put a note in a folder?',
     also: ['move a note to a folder', 'store a note in a folder', 'drag a note into a folder'],
-    a: 'Open the note and choose Move to folder… in Commands, then the folder. Or, in the library, drag its card onto the folder’s name in the row at the top: on an iPhone or iPad, rest your finger on the card a moment first.\n\nA note you write while a folder is showing goes straight into it.',
+    a: 'Open the note and choose Move to folder… in its ••• menu, then the folder. Or, in the library, drag its card onto the folder’s name in the row at the top: on an iPhone or iPad, rest your finger on the card a moment first.\n\nA note you write while a folder is showing goes straight into it.',
     see: ['nib-select-move', 'nib-folder-unfile'],
   },
   {
@@ -107,7 +107,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I take a note out of a folder?',
     also: ['unfile a note', 'note in no folder'],
-    a: 'Open it, choose Move to folder… in Commands, and choose No folder. It stays with your notes, in no folder.',
+    a: 'Open it, choose Move to folder… in its ••• menu, and choose No folder. It stays with your notes, in no folder.',
   },
   {
     id: 'nib-folder-open',
@@ -204,7 +204,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I give a note a category?',
     also: ['tag a note', 'add a label to a note', 'take a category off a note'],
-    a: 'Open it and choose Categories… in Commands, then tap each category it belongs in; tap one again to take it off. Or drag its card onto the category in the row at the top of the library.',
+    a: 'Choose Move to folder… in its ••• menu, then tap each category it belongs in; tap one again to take it off. Or drag its card onto the category in the row at the top of the library.',
     see: ['nib-category-make'],
   },
   {
@@ -212,7 +212,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I make a new category?',
     also: ['create a category', 'add a category', 'new tag'],
-    a: 'Open a note and choose Categories… in Commands. Type the name under New category, choose its colour below, and press Add: it’s made, and the note is given it.\n\nOnce you have a folder or category, you can add one under Edit, at the end of the row of folders, too. Three categories are free; with Nib Plus, as many as you like.',
+    a: 'Choose Move to folder… in a note’s ••• menu. Type the name under New category, choose its colour below, and press Add: it’s made, and the note is given it.\n\nOnce you have a folder or category, you can add one under Edit, at the end of the row of folders, too. Three categories are free; with Nib Plus, as many as you like.',
   },
   {
     id: 'nib-category-colour',
@@ -260,11 +260,19 @@ export const NIB_ORGANISING: Answer[] = [
     a: 'In the library, tap Select, tap each one (or Select all), then Trash at the foot. They go to the trash, where you can still restore them.',
   },
   {
+    id: 'nib-menu',
+    topic: 'nib',
+    q: 'What are the three dots (•••) for?',
+    also: ['three dots', 'three dot menu', 'more options', 'where are the options for a note', 'right click a note'],
+    a: 'Everything you can do with one note or page: pin it, move it to a folder, see its earlier versions, lock it, archive it or trash it. Some rows open a list:\n- Add to it…: a picture from a link, a file, or a table on a page.\n- Writing tools…: focus mode, a goal, a sprint, focus sounds, the style check, and your notes to self.\n- Share…: a link for readers, a writing group, your blog, and where you’ve sent it.\n- Export…: Markdown, Word, PDF and more.\n- More…: duplicate it, make it read-only, give it an expiry date, or save it as a template.\n\nIt’s at the top of an open note or page, and on every card in the library (on a Mac, it shows as you point at the card, and a right-click opens it too). Add to it… and Writing tools… are only over an open one. At its foot over an open one, All commands is the whole list, to search.',
+    see: ['nib-duplicate', 'nib-history'],
+  },
+  {
     id: 'nib-duplicate',
     topic: 'nib',
     q: 'How do I make a copy of a note?',
     also: ['duplicate a note', 'copy a page', 'clone a note'],
-    a: 'Open it and choose Duplicate this in Commands. The copy opens at once, in the same folder and categories, ready to change. It doesn’t take the reminder or the expiry date.',
+    a: 'Choose Duplicate under More… in its ••• menu: the ••• at the top once it’s open, or on its card in the library. The copy opens at once, in the same folder and categories, ready to change. It doesn’t take the reminder or the expiry date.',
   },
 
   // The archive.
@@ -273,7 +281,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I archive a note?',
     also: ['put a note away without deleting it', 'hide old notes', 'archive several notes'],
-    a: 'Open it and choose Move to the archive in Commands. It leaves your notes and your searches, and waits in the Archive, kept as it was.\n\nFor several, tap Select in the library, then Archive at the foot. Once the Archive is in the row at the top, you can drag a card onto it too.',
+    a: 'Choose Move to the archive in its ••• menu, on its card or at the top once it’s open. It leaves your notes and your searches, and waits in the Archive, kept as it was.\n\nFor several, tap Select in the library, then Archive at the foot. Once the Archive is in the row at the top, you can drag a card onto it too.',
     see: ['nib-archive-see', 'nib-archive-out'],
   },
   {
@@ -289,7 +297,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I take a note out of the archive?',
     also: ['unarchive', 'bring back an archived note', 'restore from the archive'],
-    a: 'Open it and choose Take out of the archive in Commands. Or show the Archive, tap Select, mark them, and press Take out at the foot. Each goes back to its list, in its folder.',
+    a: 'Choose Take out of the archive in its ••• menu, on its card or at the top once it’s open. Or show the Archive, tap Select, mark them, and press Take out at the foot. Each goes back to its list, in its folder.',
   },
   {
     id: 'nib-archive-or-trash',
@@ -306,7 +314,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I delete a note?',
     also: ['delete a page', 'trash a note', 'throw a note away', 'bin a page'],
-    a: 'Tap × at the top right of its card in the library (on a Mac, it shows as you point at the card). Or, with the note open, choose Move this to trash in Commands. It goes to the trash, where you can restore it.',
+    a: 'Tap ••• at the top right of its card in the library (on a Mac, it shows as you point at the card) and choose Move to trash. Or, with the note open, the same in the ••• menu at the top. It goes to the trash, where you can restore it.',
     see: ['nib-trash-restore', 'nib-trash-empty'],
   },
   {
@@ -345,7 +353,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I go back to an earlier version of a note?',
     also: ['version history', 'restore an old version', 'undo changes from yesterday', 'see an older draft'],
-    a: 'Open it and choose Version history in Commands. Its versions are listed newest first, Current at the top; tap one to see it (with Nib Plus, what’s changed since), then press Restore this whole version.\n\nThe text you had before is kept in History too, so you can go back to it the same way.',
+    a: 'Choose Version history in its ••• menu, on its card or at the top once it’s open. Its versions are listed newest first, Current at the top; tap one to see it (with Nib Plus, what’s changed since), then press Restore this whole version.\n\nThe text you had before is kept in History too, so you can go back to it the same way.',
     see: ['nib-history-reach', 'nib-history-paragraph'],
   },
   {
@@ -360,7 +368,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I see what I changed since an earlier version?',
     also: ['compare two drafts', 'compare with an old version', 'what changed since then', 'compare an earlier draft with what I have now'],
-    a: 'With Nib Plus, in Version history (in Commands), tap an earlier version. You see only what’s changed since: words taken out struck through, words put in highlighted, and the paragraphs that haven’t changed folded away, a tap from being shown. Without Plus, you see the version as it was, to read and restore whole.',
+    a: 'With Nib Plus, in Version history (in the ••• menu), tap an earlier version. You see only what’s changed since: words taken out struck through, words put in highlighted, and the paragraphs that haven’t changed folded away, a tap from being shown. Without Plus, you see the version as it was, to read and restore whole.',
     see: ['nib-history-paragraph'],
   },
   {
@@ -368,7 +376,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'Can I bring back one paragraph from an old version?',
     also: ['restore just one paragraph', 'get back a paragraph I cut', 'get back a paragraph I deleted'],
-    a: 'Yes, with Nib Plus. In Version history (in Commands), tap the version it’s in. Under each paragraph changed or taken out since, press Bring back, and that paragraph alone comes back. The text before is kept in History.',
+    a: 'Yes, with Nib Plus. In Version history (in the ••• menu), tap the version it’s in. Under each paragraph changed or taken out since, press Bring back, and that paragraph alone comes back. The text before is kept in History.',
   },
   {
     id: 'nib-history-often',
@@ -382,7 +390,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'Why is there no Version history for this note?',
     also: ['version history not in commands', 'history gone after sealing a note'],
-    a: 'A locked note keeps no history: its earlier versions are deleted as it’s sealed, and Version history isn’t in Commands for it. Once it’s unlocked, History starts again.',
+    a: 'A locked note keeps no history: its earlier versions are deleted as it’s sealed, and Version history isn’t in the ••• menu for it. Once it’s unlocked, History starts again.',
     see: ['nib-unlock'],
   },
 
@@ -407,7 +415,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I delete a template?',
     also: ['remove a template', 'get rid of a template'],
-    a: 'Show Templates in the library and tap × on its card, or open it and choose Move this to trash in Commands. It goes to the trash like any note, and stops counting towards your three free templates.',
+    a: 'Show Templates in the library, tap ••• on its card and choose Move to trash, or open it and choose the same there. It goes to the trash like any note, and stops counting towards your three free templates.',
   },
   {
     id: 'nib-template-blank',
@@ -460,7 +468,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I open a second note beside the one I’m writing?',
     also: ['side by side', 'split screen', 'two notes at once'],
-    a: 'Choose Open beside… in Commands and pick the note or page. It opens on the right half, to read and to copy from, while you write on the left. Close it with × at its top, or Close the document beside in Commands.\n\nIt’s part of Nib Plus, on an iPad or a Mac.',
+    a: 'Choose Open beside… under More… in the ••• menu and pick the note or page. It opens on the right half, to read and to copy from, while you write on the left. Close it with × at its top, or Close the document beside in the same list.\n\nIt’s part of Nib Plus, on an iPad or a Mac.',
     see: ['nib-beside-swap'],
   },
   {
@@ -487,7 +495,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I set an expiry date on a note?',
     also: ['make a note delete itself', 'self destructing note', 'remove an expiry date'],
-    a: 'Open it and choose Set an expiry date… in Commands. Pick In a week, In a month, In a year, or a day of your own and press Set. Its card says when it expires.\n\nChange expiry date…, in Commands, changes it, and Remove expiry date there takes it off. Setting or changing a date is part of Nib Plus; one set already stands without it, and can still be taken off.',
+    a: 'Choose Set an expiry date… under More… in its ••• menu. Pick In a week, In a month, In a year, or a day of your own and press Set. Its card says when it expires.\n\nChange expiry date…, in the same list, changes it, and Remove expiry date there takes it off. Setting or changing a date is part of Nib Plus; one set already stands without it, and can still be taken off.',
     see: ['nib-expiry-what'],
   },
   {
@@ -503,7 +511,7 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I set a reminder on a note?',
     also: ['remind me about a note', 'notification for a note', 'alarm on a note'],
-    a: 'Open it and choose Remind me… in Commands, then one of the times offered, or a time of your own and Set. A notification with its title comes at that time, on every device your library is on.\n\nReminders are in the Nib app, on iPhone, iPad and Mac.',
+    a: 'Open it and choose Remind me… in its ••• menu, then one of the times offered, or a time of your own and Set. A notification with its title comes at that time, on every device your library is on.\n\nReminders are in the Nib app, on iPhone, iPad and Mac.',
     see: ['nib-reminder-repeat', 'nib-reminder-change'],
   },
   {
@@ -511,14 +519,14 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'Can a reminder repeat?',
     also: ['weekly reminder', 'recurring reminder'],
-    a: 'Yes, with Nib Plus. In Remind me… (in Commands), choose Daily, Weekly, Monthly or Yearly under Repeat first, then the time. It comes again each time after that. A reminder that rings once is free.',
+    a: 'Yes, with Nib Plus. In Remind me… (in the ••• menu), choose Daily, Weekly, Monthly or Yearly under Repeat first, then the time. It comes again each time after that. A reminder that rings once is free.',
   },
   {
     id: 'nib-reminder-change',
     topic: 'nib',
     q: 'How do I change or remove a reminder?',
     also: ['cancel a reminder', 'turn off a reminder'],
-    a: 'Open the note and choose Change reminder… in Commands, or tap the Reminder line under its text. Choose a new time, or press Remove reminder.',
+    a: 'Open the note and choose Change reminder… in its ••• menu, or tap the Reminder line under its text. Choose a new time, or press Remove reminder.',
   },
 
   // This device only.
@@ -527,6 +535,6 @@ export const NIB_ORGANISING: Answer[] = [
     topic: 'nib',
     q: 'How do I keep a note on this device only?',
     also: ['keep a note off my other devices', 'stop one note syncing', 'this device only'],
-    a: 'With sync on, open it and choose Keep on this device only in Commands. It comes off your other devices at the next sync, with no copy anywhere else but your backups, and its card and the line at the bottom right of the writing say This device only.\n\nTo send it to your other devices again, pick Sync to my other devices again in Commands.',
+    a: 'With sync on, choose Keep on this device only under More… in its ••• menu. It comes off your other devices at the next sync, with no copy anywhere else but your backups, and its card and the line at the bottom right of the writing say This device only.\n\nTo send it to your other devices again, pick Sync to my other devices again there.',
   },
 ]

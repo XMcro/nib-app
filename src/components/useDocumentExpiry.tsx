@@ -8,6 +8,10 @@ type Row = { id: string; label: string; kept?: boolean; run: () => void }
 
 const EXPIRY_PLUS = 'A date for a note or page to move itself to the trash is part of Nib Plus.'
 
+/** `item`'s row in the palette and in its card's ··· menu, as Plus's rows are (`plusRow`, App); with a date there, whatever Plus says, to take it off. */
+export const expiryRow = (item: Item, plusRow: (row: Row, reason: string) => Row[], run: () => void): Row[] =>
+  item.expires ? [{ id: 'expiry', label: 'Change expiry date…', kept: true, run }] : plusRow({ id: 'expiry', label: 'Set an expiry date…', run }, EXPIRY_PLUS)
+
 /** The open document's expiry date (lib/expiry): its dialog, the row under its text, and its row in the palette. */
 export function useDocumentExpiry(activeItem: Item | undefined, focusMode: boolean, features: boolean) {
   const [setting, setSetting] = useState(false)
@@ -28,11 +32,7 @@ export function useDocumentExpiry(activeItem: Item | undefined, focusMode: boole
         Expires · {describeExpiry(current)}
       </button>
     ),
-    /**
-     * Its row in the palette, with a document open. With a date there it's offered whatever Plus says, to take the
-     * date off; with none, as Plus's rows are (`plusRow`, App).
-     */
-    commands: (plusRow: (row: Row, reason: string) => Row[]): Row[] =>
-      !activeItem ? [] : current ? [{ id: 'expiry', label: 'Change expiry date…', kept: true, run: () => setSetting(true) }] : plusRow({ id: 'expiry', label: 'Set an expiry date…', run: () => setSetting(true) }, EXPIRY_PLUS),
+    /** Its row in the palette, with a document open. */
+    commands: (plusRow: (row: Row, reason: string) => Row[]): Row[] => (activeItem ? expiryRow(activeItem, plusRow, () => setSetting(true)) : []),
   }
 }

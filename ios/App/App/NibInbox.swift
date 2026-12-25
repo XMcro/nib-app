@@ -1,8 +1,8 @@
 import Foundation
 
 /// Quick capture's inbox: one JSON file per capture in the App Group container,
-/// shared by the app, the share extension and Shortcuts. They only ever add
-/// here, and never read the library, so they work while Nib is locked. The app
+/// shared by the app and the share extension. The sheet only ever adds
+/// here, and never reads the library, so it works while Nib is locked. The app
 /// saves each capture as a note and only then deletes its file
 /// (NibInboxPlugin.swift), so a crash between the two never loses one.
 ///

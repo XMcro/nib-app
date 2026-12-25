@@ -213,7 +213,7 @@ export function Welcome({
         if (event.key === 'ArrowRight') go(current + 1)
         else if (event.key === 'ArrowLeft') go(current - 1)
       }}
-      className="nib-pop flex max-h-[calc(100dvh-2rem)] w-[min(820px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[18px] bg-paper text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_30px_80px_rgba(10,20,40,0.28)] phone:h-full phone:max-h-none phone:w-full phone:rounded-none phone:bg-shell phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)] phone:shadow-none"
+      className="nib-pop nib-wide-sheet flex max-h-[calc(100dvh-2rem)] w-[min(820px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[18px] bg-paper text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_30px_80px_rgba(10,20,40,0.28)] phone:h-full phone:max-h-none phone:w-full phone:rounded-none phone:bg-shell phone:pt-[env(safe-area-inset-top)] phone:pr-[env(safe-area-inset-right)] phone:pb-[env(safe-area-inset-bottom)] phone:pl-[env(safe-area-inset-left)] phone:shadow-none"
     >
       <div
         ref={track}

@@ -7,8 +7,8 @@ export const NIB_BOOKS: Answer[] = [
     id: 'nib-export-markdown',
     topic: 'nib',
     q: 'How do I export a note as Markdown?',
-    also: ['save a note as an md file', 'markdown copy of one note', 'export a page as markdown'],
-    a: 'Open it and choose Export this one as Markdown in Commands, or use the same row in Settings → Import & export. Markdown export is free, always, wherever you use Nib.\n\nOn a Mac you pick where the file is saved. On an iPhone or iPad the share sheet opens, where Save to Files keeps it.',
+    also: ['export a note', 'export a page', 'save a note as an md file', 'markdown copy of one note', 'export a page as markdown'],
+    a: 'Open it and choose Export… in its ••• menu, then Markdown, or use the same row in Settings → Import & export. Markdown export is free, always, wherever you use Nib.\n\nOn a Mac you pick where the file is saved. On an iPhone or iPad the share sheet opens, where Save to Files keeps it.',
     see: ['nib-export-all', 'nib-export-where'],
   },
   {
@@ -16,7 +16,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I export to Word?',
     also: ['save as a docx', 'open my writing in microsoft word', 'word document export'],
-    a: 'Open the note or page and choose Export this one as Word in Commands. Its headings, lists, quotes, code, links, footnotes and pictures go across with it.\n\nWord, PDF and HTML export are part of Nib Plus; Markdown is free. For a whole book in one Word file, use its Manuscript.',
+    a: 'Open the note or page and choose Export… in its ••• menu, then Word. Its headings, lists, quotes, code, links, footnotes and pictures go across with it.\n\nWord, PDF and HTML export are part of Nib Plus; Markdown is free. For a whole book in one Word file, use its Manuscript.',
     see: ['nib-book-compile', 'nib-export-pdf'],
   },
   {
@@ -24,7 +24,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I save a note as a PDF?',
     also: ['export pdf', 'make a pdf of my page', 'turn a note into a pdf'],
-    a: 'Open it and choose Export this one as PDF in Commands. PDF export is part of Nib Plus, in the Nib app on iPhone, iPad and Mac.\n\nFor several at once, tap Select in the library, mark them, and press Export… at the bottom: you get one zip with a PDF of each.',
+    a: 'Open it and choose Export… in its ••• menu, then PDF. PDF export is part of Nib Plus, in the Nib app on iPhone, iPad and Mac.\n\nFor several at once, tap Select in the library, mark them, and press Export… at the bottom: you get one zip with a PDF of each.',
     see: ['nib-export-several'],
   },
   {
@@ -32,7 +32,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I export a note as HTML?',
     also: ['save as a web page file', 'html for my website'],
-    a: 'Open it and choose Export this one as HTML in Commands. You get a single .html file of the note or page, ready to open in a browser or put on a site. HTML export is part of Nib Plus.\n\nFor a blog on WordPress, Ghost or Micro.blog, Send to your blog in Commands puts it there as a draft instead.',
+    a: 'Open it and choose Export… in its ••• menu, then HTML. You get a single .html file of the note or page, ready to open in a browser or put on a site. HTML export is part of Nib Plus.\n\nFor a blog on WordPress, Ghost or Micro.blog, Send to your blog, under Share… in the same menu, puts it there as a draft instead.',
     see: ['nib-blog'],
   },
   {
@@ -70,7 +70,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I export a screenplay?',
     also: ['export to final draft', 'save as fdx', 'screenplay pdf', 'industry standard script pdf', 'fountain file', 'send my script to a producer'],
-    a: 'Open it and choose one in Commands:\n- Export this one as PDF: industry format, Courier 12 on US Letter, each line at its indent, (MORE) and (CONT’D) where a speech runs over a page, numbered pages and the title page first.\n- Export this one as Final Draft: an .fdx to open in Final Draft.\n- Export this one as Word or HTML: set out as a script.\n- Export this one as Fountain: plain text that most screenwriting apps open.\n\nFountain is free; the others are part of Nib Plus, and PDF is made in the Nib app on iPhone, iPad and Mac.',
+    a: 'Open it, choose Export… in its ••• menu, then one:\n- PDF: industry format, Courier 12 on US Letter, each line at its indent, (MORE) and (CONT’D) where a speech runs over a page, numbered pages and the title page first.\n- Final Draft: an .fdx to open in Final Draft.\n- Word or HTML: set out as a script.\n- Fountain: plain text that most screenwriting apps open.\n\nFountain is free; the others are part of Nib Plus, and PDF is made in the Nib app on iPhone, iPad and Mac.',
     see: ['nib-screenplay-import', 'nib-screenplay'],
   },
   {
@@ -156,7 +156,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I set a goal for just this note or page?',
     also: ['word goal for one document', 'chapter word count target', 'goal for this piece'],
-    a: 'Open it and choose Set a goal for this… in Commands, or tap the word count at the bottom right and Set a goal for this. Give it the words, and a date in By if there’s a deadline, and press Save. Good for a chapter, a story or an essay.\n\nAfter that, the word count shows how far along it is, as in 1,240 of 5,000. With sync on, the goal goes with the piece to your other devices. A goal for each note and page is part of Nib Plus, in the Nib app on iPhone, iPad and Mac.',
+    a: 'Open it and choose Set a goal for this… under Writing tools… in the ••• menu, or tap the word count at the bottom right and Set a goal for this. Give it the words, and a date in By if there’s a deadline, and press Save. Good for a chapter, a story or an essay.\n\nAfter that, the word count shows how far along it is, as in 1,240 of 5,000. With sync on, the goal goes with the piece to your other devices. A goal for each note and page is part of Nib Plus, in the Nib app on iPhone, iPad and Mac.',
     see: ['nib-deadline', 'nib-goal-change'],
   },
   {
@@ -164,7 +164,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I set a deadline for a piece of writing?',
     also: ['due date for my draft', 'words per day to finish by a date', 'how many words a day to make my deadline'],
-    a: 'Give it a goal with Set a goal for this… in Commands, and fill in By with the date. The word count at the bottom right works out how many words a day would make it, counting today, as in 1,240 of 5,000 · 310/day to make Nov 30. Once the date has passed, it says so.\n\nDeadlines are part of Nib Plus.',
+    a: 'Give it a goal with Set a goal for this… under Writing tools… in the ••• menu, and fill in By with the date. The word count at the bottom right works out how many words a day would make it, counting today, as in 1,240 of 5,000 · 310/day to make Nov 30. Once the date has passed, it says so.\n\nDeadlines are part of Nib Plus.',
     see: ['nib-book-goal'],
   },
   {
@@ -172,7 +172,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I change or remove a goal?',
     also: ['delete my word goal', 'clear the goal', 'edit the target'],
-    a: 'For a note or page’s own goal, choose Change the goal… in Commands, or tap the word count at the bottom right and Change the goal. Change the words or the date and press Save, or press Remove.\n\nFor the daily goal, open Settings → Goals and change the number, or empty it to turn the goal off.',
+    a: 'For a note or page’s own goal, choose Change the goal… under Writing tools… in the ••• menu, or tap the word count at the bottom right and Change the goal. Change the words or the date and press Save, or press Remove.\n\nFor the daily goal, open Settings → Goals and change the number, or empty it to turn the goal off.',
   },
 
   // Sprints
@@ -181,22 +181,22 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I do a writing sprint?',
     also: ['timed writing session', 'word sprint timer', 'sprint for 25 minutes'],
-    a: 'Choose Start a 15-minute sprint, Start a 25-minute sprint or Start a 45-minute sprint in Commands. While it runs, the word count at the bottom right shows the words you’ve written and the minutes left; when time’s up it says how many you wrote, and in how long.\n\nA sprint counts your writing in every note and page. Sprints are part of Nib Plus, in the Nib app on iPhone, iPad and Mac.',
-    see: ['nib-sprint-length', 'nib-sprint-end', 'nib-shortcuts'],
+    a: 'Choose Start a sprint… under Writing tools… in the ••• menu, then 15, 25 or 45 minutes. While it runs, the word count at the bottom right shows the words you’ve written and the minutes left; when time’s up it says how many you wrote, and in how long.\n\nA sprint counts your writing in every note and page. Sprints are part of Nib Plus, in the Nib app on iPhone, iPad and Mac.',
+    see: ['nib-sprint-length', 'nib-sprint-end'],
   },
   {
     id: 'nib-sprint-length',
     topic: 'nib',
     q: 'How long can a sprint be?',
     also: ['sprint of my own length', 'custom sprint time', '10 minute sprint'],
-    a: 'Besides 15, 25 and 45 minutes, it can be any length up to 240 minutes. Use Start a sprint… in Commands, or tap the word count at the bottom right and press Other beside Sprint. Type the minutes and press Start.',
+    a: 'Besides 15, 25 and 45 minutes, it can be any length up to 240 minutes. Use Start a sprint… under Writing tools… in the ••• menu, or tap the word count at the bottom right and press Other beside Sprint. Type the minutes and press Start.',
   },
   {
     id: 'nib-sprint-end',
     topic: 'nib',
     q: 'How do I end a sprint early?',
     also: ['stop the sprint', 'cancel my sprint', 'finish a sprint now'],
-    a: 'Choose End the sprint in Commands, or tap the word count at the bottom right and press End the sprint. It stops there and says how many words you wrote in the minutes it ran.',
+    a: 'Choose End the sprint under Writing tools… in the ••• menu, or tap the word count at the bottom right and press End the sprint. It stops there and says how many words you wrote in the minutes it ran.',
   },
   {
     id: 'nib-sprint-closed',
@@ -305,7 +305,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I move a chapter into another part?',
     also: ['chapter in the wrong part', 'move chapter between parts'],
-    a: 'Open the chapter, choose Move to folder… in Commands, and pick that part’s folder. In the Manuscript, drag it to its place within the part.',
+    a: 'Open the chapter, choose Move to folder… in its ••• menu, and pick that part’s folder. In the Manuscript, drag it to its place within the part.',
   },
   {
     id: 'nib-book-compile',
@@ -334,8 +334,8 @@ export const NIB_BOOKS: Answer[] = [
     id: 'nib-submissions',
     topic: 'nib',
     q: 'How do I keep track of where I’ve sent my writing?',
-    also: ['submission tracker', 'which magazines have my story', 'query tracker', 'keep track of agent queries'],
-    a: 'With Nib Plus. Open the piece and choose Submissions of this one… in Commands, or press Submissions in a book’s Manuscript, then Add a submission: where it went and when, and later what came back. All submissions… in Commands lists every one, those still waiting first.\n\nEach says Waiting, Asked for more, Accepted, Declined, Withdrawn or No answer, with a note if you like. They go to your other devices by sync, and into backups.\n\nIf Plus ends, the ones you’ve kept stay: open them the same way to read, change or delete them. Only adding a new one needs Plus.',
+    also: ['submission tracker', 'which magazines have my story', 'query tracker', 'keep track of agent queries', 'sent it', 'what’s out on submission', 'pieces waiting to hear back'],
+    a: 'Turn on Submissions in Settings → Features. Then tap Sent it? at the top of a note or page as you send it off, or press the paper plane in the library’s bar (under Features, the four squares, when several are on), and add where it went and when. After you export or share a piece, Nib asks too: Sending it somewhere? Keep track of it. Keeping track is part of Nib Plus.\n\nOut lists what’s still waiting, with what to follow up first; Answered has what came back; and each piece has its own list. Answer one in a tap, over its row on a Mac, or swiped on an iPhone or an iPad: Accepted, Declined, or ··· for Asked for more, Withdrawn or No answer. A piece that’s out says so on its card, Out · 2. They go to your other devices by sync, and into backups.\n\nIf Plus ends, the ones you’ve kept stay: open them the same way to read, change or delete them. Only adding a new one needs Plus.',
     see: ['nib-submission-follow-up', 'nib-manuscript-format'],
   },
   {
@@ -343,7 +343,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'Can Nib remind me to follow up on a submission?',
     also: ['follow up on a query', 'nudge an editor', 'chase a submission'],
-    a: 'Yes, in the app. A new submission’s follow-up day is 90 days after it was sent; change it or clear it in its form. That morning at nine, Nib reminds you, “Follow up with Granta about Salt and weed”, as long as you’re still waiting or they asked for more. Mark what came back, and the reminder goes.',
+    a: 'Yes, in the app. A new submission’s follow-up day is 90 days after it was sent; change it or clear it in its form. That morning at nine, Nib reminds you, “Follow up with Granta about Salt and weed”, as long as you’re still waiting or they asked for more. Mark what came back, and the reminder goes. On its day it moves to the top of Out, under Follow up now.',
     see: ['nib-submissions'],
   },
   {
@@ -506,8 +506,8 @@ export const NIB_BOOKS: Answer[] = [
     id: 'nib-share-draft',
     topic: 'nib',
     q: 'How do I share a draft with someone?',
-    also: ['send my writing to a friend', 'get feedback on a draft', 'let someone read my story', 'share with my editor'],
-    a: 'Open it, choose Share a draft… in Commands, and press Create link. Copy link gives you the link to send. Readers open it in their browser; they don’t need Nib. They see it as it is now: what you write after stays with you.\n\nA free link lasts 7 days, one at a time. With Nib Plus, links last up to 90 days, readers can leave notes, and you can share as many as you like. Sharing is in the Nib app on iPhone, iPad and Mac.',
+    also: ['share a note', 'send my writing to a friend', 'get feedback on a draft', 'let someone read my story', 'share with my editor'],
+    a: 'Choose Share a draft… in its ••• menu, or under Share… there, and press Create link. Copy link gives you the link to send. Readers open it in their browser; they don’t need Nib. They see it as it is now: what you write after stays with you.\n\nA free link lasts 7 days, one at a time. With Nib Plus, links last up to 90 days, readers can leave notes, and you can share as many as you like. Sharing is in the Nib app on iPhone, iPad and Mac.',
     see: ['nib-share-password', 'nib-reader-notes', 'nib-share-stop'],
   },
   {
@@ -529,7 +529,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I see what readers said about my draft?',
     also: ['readers notes', 'feedback from readers', 'comments on my shared draft'],
-    a: 'Choose Notes from readers in Commands, or press it in Share a draft…. Each note sits under the passage it’s about: tap that passage to see it in your draft, and a note on words you’ve since changed says On an earlier draft. Only you see them. You can delete any, or press Turn notes off.\n\nReaders’ notes are part of Nib Plus.',
+    a: 'Choose Notes from readers under Share… in its ••• menu, or press it in Share a draft…. Each note sits under the passage it’s about: tap that passage to see it in your draft, and a note on words you’ve since changed says On an earlier draft. Only you see them. You can delete any, or press Turn notes off.\n\nReaders’ notes are part of Nib Plus.',
   },
   {
     id: 'nib-share-reader',
@@ -551,7 +551,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I stop sharing a draft?',
     also: ['unshare', 'take down a shared link', 'delete a share link'],
-    a: 'Open it, choose Share a draft… in Commands, and press Stop sharing. The link stops working for everyone at once, and readers’ notes are deleted.',
+    a: 'Choose Share a draft… in its ••• menu, or under Share… there, and press Stop sharing. The link stops working for everyone at once, and readers’ notes are deleted.',
   },
   {
     id: 'nib-share-trashed',
@@ -596,7 +596,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do groups work in Nib?',
     also: ['make a group in nib', 'a private group of writers in nib', 'what nib groups are for'],
-    a: 'A private group of up to eight writers you know, in the Nib app on iPhone, iPad and Mac. You share pieces, comment on each other’s passages, and write side by side in sprints. No one outside it can find it or read it, and there are no accounts.\n\nChoose Writing groups… in Commands, then New group, and give it a name and yours in it. Making one takes Nib Plus. Anyone you invite can join, read, comment and take part in sprints for free.',
+    a: 'A private group of up to eight writers you know, in the Nib app on iPhone, iPad and Mac. You share pieces, comment on each other’s passages, and write side by side in sprints. No one outside it can find it or read it, and there are no accounts.\n\nPress the two writers in the library’s bar, or choose Writing groups… in Commands, then New group, and give it a name and yours in it. Making one takes Nib Plus. Anyone you invite can join, read, comment and take part in sprints for free, and share one piece of their own.',
     see: ['nib-groups-join', 'nib-groups-share', 'nib-groups-sprint', 'nib-groups-private'],
   },
   {
@@ -604,7 +604,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I join a writing group?',
     also: ['join with a code', 'open an invite link', 'invite someone to my group', 'invite code'],
-    a: 'Open the link you were sent, or choose Writing groups… in Commands, then Join with a code, and type the code. Give the name the others will know you by, and press Agree and join.\n\nTo invite someone to a group you own, open it and press Invite someone, then send them the link or the code. An invite lasts 7 days, until the group has eight. New code ends the old one, and End the invite ends it now.',
+    a: 'Open the link you were sent, or press the two writers in the library’s bar, then Join with a code, and type the code. Give the name the others will know you by, and press Agree and join.\n\nTo invite someone to a group you own, open it and press Invite someone, then send them the link or the code. An invite lasts 7 days, until the group has eight. New code ends the old one, and End the invite ends it now.',
     see: ['nib-groups'],
   },
   {
@@ -612,7 +612,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I share a piece with my group in Nib?',
     also: ['comment on a passage in my group', 'feedback from my group in nib', 'group comments as notes to self', 'share a piece with my group'],
-    a: 'Open the note or page, choose Share with a writing group… in Commands, and pick the group. Members see it as it was then: share it again to bring it up to date, and its comments stay. Sharing takes Nib Plus.\n\nTo comment, open the piece in the group, choose a passage, and press Comment on the passage chosen. Comments on your pieces come back to you as notes to self at their passages, in your own document, with who left them. Stop sharing takes a piece and its comments out of the group.',
+    a: 'Choose Share with a writing group… under Share… in the ••• menu of the note or page, and pick the group. Members see it as it was then: share it again to bring it up to date, and its comments stay. Sharing takes Nib Plus, but for one piece: without it you can share one, once, and keep it up to date.\n\nTo comment, open the piece in the group, choose a passage, and press Comment on the passage chosen. Comments on your pieces come back to you as notes to self at their passages, in your own document, with who left them. Stop sharing takes a piece and its comments out of the group.',
     see: ['nib-groups', 'nib-note-to-self'],
   },
   {
@@ -654,7 +654,7 @@ export const NIB_BOOKS: Answer[] = [
     topic: 'nib',
     q: 'How do I send a note to my blog?',
     also: ['post to wordpress', 'publish to ghost', 'post to micro.blog', 'send to my blog', 'export for a blog', 'blog from nib'],
-    a: 'With Nib Plus, in the app, connect your blog once in Settings → Import & export → Your blog: choose WordPress, Ghost or Micro.blog and give it what it asks for. Then open the note or page and choose Send to your blog in Commands. It arrives as a draft, its pictures with it, for you to publish there, and Open it takes you to it.\n\nIts first line is the post’s title. Change it and send it again, and the same post changes to match, still a draft or already published.',
+    a: 'With Nib Plus, in the app, connect your blog once in Settings → Import & export → Your blog: choose WordPress, Ghost or Micro.blog and give it what it asks for. Then open the note or page and choose Send to your blog under Share… in its ••• menu. It arrives as a draft, its pictures with it, for you to publish there, and Open it takes you to it.\n\nIts first line is the post’s title. Change it and send it again, and the same post changes to match, still a draft or already published.',
     see: ['nib-blog-key', 'nib-blog-private'],
   },
   {
@@ -733,7 +733,7 @@ export const NIB_BOOKS: Answer[] = [
     q: 'Can I add to a note I already have from the share sheet?',
     also: ['append to an existing note', 'add a link to my reading list note', 'save to an existing page'],
     a: 'Yes. In the share sheet’s Save to, pick one of the ten notes and pages you edited most recently, and what you share goes on the end of it. Read-only and archived ones aren’t offered.',
-    see: ['nib-shortcuts'],
+    see: ['nib-share-sheet'],
   },
   {
     id: 'nib-widgets',
@@ -741,7 +741,7 @@ export const NIB_BOOKS: Answer[] = [
     q: 'What widgets does Nib have?',
     also: ['home screen widget', 'lock screen widget', 'add nib to my home screen', 'word count widget', 'streak widget', 'pinned note widget', 'book progress widget'],
     a: 'On an iPhone or iPad, touch and hold an empty part of the Home Screen, choose to add a widget, and search for Nib. New note and New page are free. With Nib Plus there are four more:\n- Daily goal: today’s words as a ring around your goal, on the Home Screen or the Lock Screen.\n- Streak: the days in a row you’ve met it, on either.\n- Book: a book’s words, against its goal if it has one.\n- Pinned note: a note’s title and first lines.\n\nThey show what Nib saw when you last left it, and today’s words go back to none at midnight. Book and Pinned note need iOS or iPadOS 17 or later.',
-    see: ['nib-widget-choose', 'nib-shortcuts'],
+    see: ['nib-widget-choose'],
   },
   {
     id: 'nib-widget-choose',
@@ -755,9 +755,9 @@ export const NIB_BOOKS: Answer[] = [
     id: 'nib-shortcuts',
     topic: 'nib',
     q: 'Can I use Nib with Shortcuts or Siri?',
-    also: ['shortcuts actions', 'siri and nib', 'automate nib', 'append to a note from shortcuts', 'start a sprint with siri', 'ask siri for my word count'],
-    a: 'Yes, on iPhone and iPad. In the Shortcuts app, Nib’s actions are under Nib: Add to Nib saves text as a new note without opening Nib, and New Nib note opens Nib on one. With Nib Plus there are three more:\n- Append to a Nib note: text on the end of a pinned or recent note, added the next time Nib opens.\n- Start a Nib sprint: 15, 25 or 45 minutes.\n- Today’s words in Nib: the number, to use in a shortcut, or said aloud.\n\nSiri knows them too: say “Start a sprint in Nib” or “Today’s words in Nib”.',
-    see: ['nib-widgets', 'nib-share-sheet'],
+    also: ['shortcuts actions', 'siri and nib', 'automate nib', 'append to a note from shortcuts', 'start a sprint with siri', 'ask siri for my word count', 'my nib shortcut stopped working'],
+    a: 'Not any more. Nib’s actions in the Shortcuts app, and the phrases Siri knew for them, were taken out in Nib 1.21.0, so a shortcut made with one of them no longer runs.\n\nOn iPhone and iPad, the share sheet still saves to Nib from another app, as a new note or on the end of one you have. To start a note, use the New note widget.\n\nWith Nib Plus, a shortcut of your own can still send a note to your inbox’s address.',
+    see: ['nib-share-sheet', 'nib-widgets'],
   },
 
   // Words from a picture, and comparing drafts

@@ -10,7 +10,7 @@ import { localDay } from './lib/time'
 
 /** The library's select mode, exporting what's marked as one zip, in the app. The zip's making is lib/exportMany's test, and the printing the system's. */
 
-const state = vi.hoisted(() => ({ active: false, download: vi.fn(async () => {}) }))
+const state = vi.hoisted(() => ({ active: false, download: vi.fn(async () => true) }))
 vi.mock('./lib/platform', async (importOriginal) => ({ ...(await importOriginal<typeof import('./lib/platform')>()), nativeApp: true, macApp: true, touchApp: false }))
 vi.mock('./lib/download', async (importOriginal) => ({ ...(await importOriginal<typeof import('./lib/download')>()), download: state.download }))
 vi.mock('./lib/plus', async (importOriginal) => ({

@@ -30,6 +30,7 @@ import { GROUP_ID_SHAPE, GROUP_SPRINT_MINUTES, INVITE_ID_SHAPE, MAX_SEALED_COMME
  *   DELETE /v1/groups/:group                                                   the owner: the group, and everything in it
  *   GET    /v1/groups/:group/pieces                                            a member: the pieces shared, without their text
  *   PUT    /v1/groups/:group/pieces/:piece     { title, body, jws }            share a piece, or again in place, with Nib Plus
+ *                                              { title, body }                 or without it, the one piece a member may (worker/group `share`)
  *   GET    /v1/groups/:group/pieces/:piece                                     a member: a piece whole, and its comments
  *   DELETE /v1/groups/:group/pieces/:piece                                     its author, or the owner: not shared any more
  *   POST   /v1/groups/:group/pieces/:piece/comments          { body }          a comment on a passage
@@ -252,6 +253,9 @@ export async function handleGroups(request: Request, deps: GroupDeps): Promise<R
         if (!sealed(body?.title, MAX_SEALED_NAME)) return bad('a sealed title')
         if (!sealed(body.body, MAX_SEALED_PIECE)) return bad('a sealed piece')
         const [title, text]: string[] = [body.title, body.body]
+        // No receipt at all is the member's one free share (the owner's, 19 December): asked of no subscription, and
+        // taking no place in one. A Nib from before never sends one: without Plus it never asked (src/components/GroupsPanel).
+        if (body.jws === undefined) return reply(await group.share(proof, pieceId, title, text, true))
         return paidFor(body.jws, 'Sharing a piece in a writing group takes Nib Plus.', () => group.share(proof, pieceId, title, text))
       }
     }

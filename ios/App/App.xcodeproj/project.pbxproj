@@ -42,7 +42,6 @@
 		C1D2E3F4A5B60718293A4B02 /* NibSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B01 /* NibSnapshot.swift */; };
 		C1D2E3F4A5B60718293A4B03 /* NibSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1D2E3F4A5B60718293A4B01 /* NibSnapshot.swift */; };
 		A1B2C3D4E5F60718293A4B2E /* NibInboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B2D /* NibInboxPlugin.swift */; };
-		A1B2C3D4E5F60718293A4B30 /* NibIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B2F /* NibIntents.swift */; };
 		A876108F91A99E63DE4680B2 /* NibShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6997A2E42B12EF7F3186661F /* NibShare.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		DCA0A1DFA4CAD417AD8075E5 /* NibInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B2B /* NibInbox.swift */; };
 		E9B2D18D7A7CCDA3A9F2015C /* NibWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C45B1A5B0604F44CCD7F06 /* NibWidgets.swift */; };
@@ -129,7 +128,6 @@
 		A1B2C3D4E5F60718293A4B2B /* NibInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NibInbox.swift; sourceTree = "<group>"; };
 		C1D2E3F4A5B60718293A4B01 /* NibSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NibSnapshot.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B2D /* NibInboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NibInboxPlugin.swift; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B2F /* NibIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NibIntents.swift; sourceTree = "<group>"; };
 		A8B5FCE2D686DF88D424566C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		E991784F92630FDFF039148D /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A6D01 /* Page.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = Page.js; sourceTree = "<group>"; };
@@ -224,7 +222,6 @@
 				C1D2E3F4A5B60718293A4B01 /* NibSnapshot.swift */,
 				C1D2E3F4A5B60718293A4B06 /* NibEntities.swift */,
 				A1B2C3D4E5F60718293A4B2D /* NibInboxPlugin.swift */,
-				A1B2C3D4E5F60718293A4B2F /* NibIntents.swift */,
 				A1B2C3D4E5F60718293A4B03 /* MainViewController.swift */,
 				A1B2C3D4E5F60718293A4B01 /* NibStorePlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -409,7 +406,6 @@
 				C1D2E3F4A5B60718293A4B02 /* NibSnapshot.swift in Sources */,
 				C1D2E3F4A5B60718293A4B07 /* NibEntities.swift in Sources */,
 				A1B2C3D4E5F60718293A4B2E /* NibInboxPlugin.swift in Sources */,
-				A1B2C3D4E5F60718293A4B30 /* NibIntents.swift in Sources */,
 				A1B2C3D4E5F60718293A4B04 /* MainViewController.swift in Sources */,
 				A1B2C3D4E5F60718293A4B02 /* NibStorePlugin.swift in Sources */,
 			);
@@ -480,7 +476,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibWidgets/NibWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 82;
+				CURRENT_PROJECT_VERSION = 87;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibWidgets/Info.plist;
@@ -490,7 +486,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.20.0;
+				MARKETING_VERSION = 1.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -619,7 +615,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "App/App-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 82;
+				CURRENT_PROJECT_VERSION = 87;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				INFOPLIST_FILE = App/Info.plist;
@@ -628,7 +624,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.20.0;
+				MARKETING_VERSION = 1.21.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -648,7 +644,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "App/App-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 82;
+				CURRENT_PROJECT_VERSION = 87;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				INFOPLIST_FILE = App/Info.plist;
@@ -657,7 +653,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.20.0;
+				MARKETING_VERSION = 1.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				"PRODUCT_NAME[sdk=macosx*]" = Nib;
@@ -673,7 +669,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibShare/NibShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 82;
+				CURRENT_PROJECT_VERSION = 87;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibShare/Info.plist;
@@ -683,7 +679,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.20.0;
+				MARKETING_VERSION = 1.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -700,7 +696,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibWidgets/NibWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 82;
+				CURRENT_PROJECT_VERSION = 87;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibWidgets/Info.plist;
@@ -710,7 +706,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.20.0;
+				MARKETING_VERSION = 1.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -727,7 +723,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = NibShare/NibShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 82;
+				CURRENT_PROJECT_VERSION = 87;
 				DEVELOPMENT_TEAM = ALF2442YT3;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = NibShare/Info.plist;
@@ -737,7 +733,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.20.0;
+				MARKETING_VERSION = 1.21.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.nib.ios.share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

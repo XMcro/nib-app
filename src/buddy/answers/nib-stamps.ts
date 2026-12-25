@@ -15,7 +15,7 @@ export const NIB_STAMPS: Answer[] = [
     topic: 'nib',
     q: 'How do I use a code for coins?',
     also: ['redeem a code', 'promo code', 'coin code', 'gift code'],
-    a: 'Open the Market, from its button in the library’s bar or from the Stampbook, press A code for coins at its foot, and type the code. Press Redeem. Each code works once for you, and its coins buy packs and another go at today’s stamp, not Plus.',
+    a: 'Open the Market, from its button in the library’s bar (under Features, the four squares, when several are on) or from the Stampbook, press A code for coins at its foot, and type the code. Press Redeem. Each code works once for you, and its coins buy packs and another go at today’s stamp, not Plus.',
   },
   {
     id: 'nib-stamps-on',
@@ -38,7 +38,7 @@ export const NIB_STAMPS: Answer[] = [
     topic: 'nib',
     q: 'Where do I see my stamps?',
     also: ['stampbook', 'my stamp collection', 'keepsakes', 'stamp album', 'stamp binder'],
-    a: 'In the Stampbook: press its button in the library’s bar, or choose Stampbook in Commands. It opens on how many you’ve found, then a tab for each part: Rarity, Series, Holidays, Keepsakes and Tales. Tap a rarity or a series for its stamps, in sleeves a page at a time: swipe, or use the arrows under them. Tap a stamp for its own page, and search at the top for one by its name or number.\n\nYour stamps are kept on this device, and through iCloud on your others.',
+    a: 'In the Stampbook: press its button in the library’s bar (under Features, the four squares, when several are on), or choose Stampbook in Commands. It opens on how many you’ve found, then a tab for each part: Rarity, Series, Holidays, Keepsakes and Tales. Tap a rarity or a series for its stamps, in sleeves a page at a time: swipe, or use the arrows under them. Tap a stamp for its own page, and search at the top for one by its name or number.\n\nYour stamps are kept on this device, and through iCloud on your others.',
     see: ['nib-stamp-search', 'nib-stamp-on-note', 'nib-stamps-on'],
   },
   {
@@ -77,7 +77,7 @@ export const NIB_STAMPS: Answer[] = [
     topic: 'nib',
     q: 'What can I buy in the market?',
     also: ['spend coins', 'buy a pack', 'reroll todays stamp', 'better odds', 'lucky pack'],
-    a: 'Open it from the Market button in the library’s bar, or from Market in the Stampbook. Everything’s in tiles: your coins and this week’s, today’s pick, the packs, the Forge, Sell and more. With coins:\n- A pack of 1, 3 or 10 stamps, for 50, 150 or 500 coins.\n- A pack with better odds, a stamp each: Lucky for 150 coins, Rare or better for 400, Unique or better for 1,500. Each shows its odds, and today’s pick is one of them.\n- Today’s stamp, again: a new draw in place of today’s, for 50 coins.\n- Days of Nib Plus’s features, everything but sync.\n\nTen packs a day, of any kind, and ten re-rolls; with Nib Plus, 15 packs and 30 re-rolls. They start again at midnight.',
+    a: 'Open it from the Market button in the library’s bar (under Features, the four squares, when several are on), or from Market in the Stampbook. Everything’s in tiles: your coins and this week’s, today’s pick, the packs, the Forge, Sell and more. With coins:\n- A pack of 1, 3 or 10 stamps, for 50, 150 or 500 coins.\n- A pack with better odds, a stamp each: Lucky for 150 coins, Rare or better for 400, Unique or better for 1,500. Each shows its odds, and today’s pick is one of them.\n- Today’s stamp, again: a new draw in place of today’s, for 50 coins.\n- Days of Nib Plus’s features, everything but sync.\n\nTen packs a day, of any kind, and ten re-rolls; with Nib Plus, 15 packs and 30 re-rolls. They start again at midnight.',
     see: ['nib-sell-repeats', 'nib-stars', 'nib-plus-coins'],
   },
   {

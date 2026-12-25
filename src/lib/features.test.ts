@@ -39,9 +39,9 @@ describe('the features a writer picks', () => {
     expect(result.current).toMatchObject({ manuscripts: true, screenplays: true, todos: true, stamps: true })
   })
 
-  it('has everything Nib did before on for a writer from before, but to-dos and stamps; and nothing unknown kept', async () => {
+  it('has everything Nib did before on for a writer from before, but to-dos, Submissions (from 1.21.0) and stamps; and nothing unknown kept', async () => {
     const { parseFeatures, FEATURES, DEFAULT_FEATURES } = await import('./features')
-    expect(FEATURES.filter((feature) => !DEFAULT_FEATURES[feature])).toEqual(['todos', 'stamps'])
+    expect(FEATURES.filter((feature) => !DEFAULT_FEATURES[feature])).toEqual(['todos', 'submissions', 'stamps'])
     expect(Object.keys(parseFeatures({ other: true, blog: false })).sort()).toEqual([...FEATURES].sort())
     expect(parseFeatures({ blog: false }).blog).toBe(false)
   })
@@ -134,6 +134,109 @@ describe('the features a writer picks', () => {
     try {
       act(() => features.setFeature('todos', true))
       expect(result.current.todos).toBe(true)
+    } finally {
+      refuse.mockRestore()
+    }
+  })
+})
+
+/**
+ * Submissions starts off from 1.21.0 (the owner's word, 18 December, Docs/scope-1.21.0.md), and is turned off once as
+ * 1.21.0 first opens, where it was on by the old default or left on by a switch or a kind: a preference, never a
+ * submission. Not for a Books, Screenwriter or All-rounder start, which still has it. A card is owed where it was turned
+ * off (components/TrackerOff), to say so where submissions are kept.
+ */
+describe('Submissions, off from 1.21.0', () => {
+  const opened = async (stored?: object) => {
+    localStorage.clear()
+    if (stored) localStorage.setItem('nib-features', JSON.stringify(stored))
+    vi.resetModules()
+    return import('./features')
+  }
+  const reopened = async () => {
+    vi.resetModules()
+    return import('./features')
+  }
+  const MINE = { manuscripts: true, screenplays: false, todos: true, voiceNotes: false, submissions: true, stamps: true, later: 'kept as it was' }
+
+  it('starts off for a writer who never chose, nothing written, so a library on its way is still to come', async () => {
+    localStorage.clear()
+    localStorage.setItem('nib-features-arriving', 'true')
+    vi.resetModules()
+    const features = await import('./features')
+    expect(features.DEFAULT_FEATURES.submissions).toBe(false)
+    expect(features.readFeatures().submissions).toBe(false)
+    expect(localStorage.getItem('nib-features')).toBeNull()
+    expect(localStorage.getItem('nib-features-arriving')).toBe('true')
+    expect(features.trackerToTell()).toBe(true)
+  })
+
+  it('turns it off once where a switch left it on, and nothing else of what was chosen', async () => {
+    const features = await opened(MINE)
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toEqual({ ...MINE, submissions: false })
+    expect(features.trackerToTell()).toBe(true)
+    // Turned on again, it stays on: once only.
+    features.setFeature('submissions', true)
+    expect((await reopened()).readFeatures().submissions).toBe(true)
+  })
+
+  it('has nothing to tell where it was off already', async () => {
+    const features = await opened({ ...MINE, submissions: false })
+    expect(JSON.parse(localStorage.getItem('nib-features')!)).toEqual({ ...MINE, submissions: false })
+    expect(features.trackerToTell()).toBe(false)
+  })
+
+  it('turns it off where it was on by the default, stored before it was one of them', async () => {
+    const { submissions: _, ...before } = MINE
+    const features = await opened(before)
+    expect(features.readFeatures().submissions).toBe(false)
+    expect(features.trackerToTell()).toBe(true)
+  })
+
+  it.each(['books', 'screenplays', 'everything'] as const)('leaves it on for a %s start, which still has it, and the kind as it was', async (type) => {
+    const { TYPE_FEATURES } = await opened()
+    const features = await opened(TYPE_FEATURES[type])
+    expect(features.readFeatures().submissions).toBe(true)
+    expect(features.typeOf(features.readFeatures())).toBe(type)
+    expect(features.trackerToTell()).toBe(false)
+  })
+
+  it('turns it off for a kind’s start with a switch of the writer’s own since', async () => {
+    const { TYPE_FEATURES } = await opened()
+    const features = await opened({ ...TYPE_FEATURES.books, todos: true })
+    expect(features.readFeatures().submissions).toBe(false)
+    expect(features.trackerToTell()).toBe(true)
+  })
+
+  // The review of 18 December: owed still, it came to a writer who'd turned it off herself, long after.
+  it('has nothing more to tell once the writer has changed it, by any way', async () => {
+    let features = await opened(MINE)
+    features.setFeature('todos', false)
+    expect(features.trackerToTell()).toBe(true)
+    features.setFeature('submissions', true)
+    expect(features.trackerToTell()).toBe(false)
+    features = await opened(MINE)
+    features.setFeatures({ ...features.readFeatures(), submissions: true })
+    expect(features.trackerToTell()).toBe(false)
+  })
+
+  it('is told once', async () => {
+    const features = await opened(MINE)
+    features.trackerTold()
+    expect(features.trackerToTell()).toBe(false)
+    expect((await reopened()).trackerToTell()).toBe(false)
+  })
+
+  it('opens all the same with storage refused, and off', async () => {
+    localStorage.clear()
+    const refuse = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('refused')
+    })
+    try {
+      vi.resetModules()
+      const features = await import('./features')
+      expect(features.readFeatures().submissions).toBe(false)
+      expect(features.trackerToTell()).toBe(false)
     } finally {
       refuse.mockRestore()
     }

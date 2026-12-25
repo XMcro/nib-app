@@ -5,11 +5,11 @@ import userEvent from '@testing-library/user-event'
 import { groupsApi } from '../groups/api'
 import { fakeGroupServer } from '../groups/fakeServer'
 import { createGroup, groupToMake, joinGroup, makeInvite, previewInvite, removeMember } from '../groups/index'
-import { commentOn, notesFrom, placeNote, readPiece, sharePiece, sharedPieces } from '../groups/pieces'
+import { commentOn, notesFrom, placeNote, readPiece, sharePiece, sharedPieces, unsharePiece } from '../groups/pieces'
 import { dayPrompt, groupSprint, sendWeek, startGroupSprint } from '../groups/together'
 import { mondayOf } from '../lib/writingStats'
-import { keepMembership, readGroups, replaceGroups } from '../groups/store'
-import { GROUPS_PLUS, GROUPS_SPRINT_PLUS, GroupsPanel, ShareToGroup } from './GroupsPanel'
+import { forgetMembership, keepMembership, readFreeShare, readGroups, keepFreeShare, replaceGroups } from '../groups/store'
+import { GROUPS_PLUS, GROUPS_SHARE_PLUS, GROUPS_SPRINT_PLUS, GroupsPanel, ShareToGroup } from './GroupsPanel'
 import { MAX_GROUPS } from '../../worker/subscriber'
 
 // Customize's Motion (lib/motion): off unless a test turns it on, so counts show at once.
@@ -36,12 +36,15 @@ vi.mock('../groups/report', async (importOriginal) => ({ ...(await importOrigina
 /** Writing groups in the library (components/GroupsPanel), against the groups' server itself (groups/fakeServer). */
 
 let api: ReturnType<typeof groupsApi>
+let server: ReturnType<typeof fakeGroupServer>
 
 beforeEach(async () => {
   moving.m = 0
   localStorage.clear()
   await replaceGroups({})
-  api = groupsApi('https://sync.test', fakeGroupServer().fetcher)
+  await keepFreeShare(null)
+  server = fakeGroupServer()
+  api = groupsApi('https://sync.test', server.fetcher)
 })
 afterEach(() => {
   cleanup()
@@ -270,7 +273,7 @@ async function benReading() {
 
 /** The passage `text` chosen in the piece shown, as a reader's finger or mouse would. */
 function choose(text: string) {
-  const node = [...document.querySelectorAll('[aria-label="The piece"] > *')].map((p) => p.firstChild!).find((one) => one.textContent!.includes(text))!
+  const node = [...document.querySelectorAll('h2, [aria-label="The piece"] > *')].map((p) => p.firstChild!).find((one) => one.textContent!.includes(text))!
   const at = node.textContent!.indexOf(text)
   const range = document.createRange()
   range.setStart(node, at)
@@ -509,13 +512,328 @@ describe('sharing a document with a group', () => {
     expect((await sharedPieces(api, ada)).map((one) => one.title)).toEqual(['The crossing'])
   })
 
-  it('without Nib Plus, asks for it', async () => {
-    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
-    await keepMembership(ada)
-    const onPlus = vi.fn()
-    render(<ShareToGroup api={api} item={page('x')} jws={undefined} onPlus={onPlus} onDone={vi.fn()} onClose={vi.fn()} />)
+})
+
+// 1.21.0 (the owner's, 19 December; copy draft §50): a member without Nib Plus shares one piece, once.
+describe('sharing a document with a group, without Nib Plus', () => {
+  const FREE_LINE = 'Your one free share. Its text goes, as it is now; not its pictures, or your notes to self. Share it again to update it.'
+  const LINE = 'Its text goes, as it is now; not its pictures, or your notes to self. Share it again to update it.'
+  const other = (text: string) => ({ ...page(text), id: 'doc-2' })
+
+  /** Ada made the group; Ben joined, has no Plus, and is the one using Nib here. */
+  async function benIn(title = 'Thursday writers') {
+    const ada = await createGroup(api, { title, name: 'Ada', jws: 'plus' })
+    const ben = await joinGroup(api, (await previewInvite(api, (await makeInvite(api, ada)).code))!, 'Ben')
+    await keepMembership(ben)
+    return { ada, ben }
+  }
+  function sheet(item: ReturnType<typeof page>, props: Partial<Parameters<typeof ShareToGroup>[0]> = {}) {
+    const handlers = { onPlus: vi.fn(), onDone: vi.fn(), onClose: vi.fn() }
+    const shown = render(<ShareToGroup api={api} item={item} jws={undefined} {...handlers} {...props} />)
+    return { ...handlers, ...shown }
+  }
+  const row = (name = /^Thursday writers/) => screen.findByRole('button', { name })
+
+  it('shares one piece, saying it’s the one: no Plus mark, no receipt sent, and the device remembers which', async () => {
+    const { ben } = await benIn()
+    const { onPlus, onDone } = sheet(page('The ferry left at dawn.'))
+    expect((await row()).textContent).not.toContain('Plus')
+    expect(screen.getByText(FREE_LINE)).toBeTruthy()
+    server.seen.length = 0
+    await userEvent.click(await row())
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Shared with “Thursday writers”. Their comments come back as notes to self. That was your free share.'))
+    expect(onPlus).not.toHaveBeenCalled()
+    expect((await sharedPieces(api, ben)).map((one) => one.title)).toEqual(['The crossing'])
+    expect(server.seen.length).toBe(1)
+    expect(Object.keys(JSON.parse(server.seen[0]))).toEqual(['title', 'body'])
+    expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1' })
+  })
+
+  it('brings that piece up to date when it’s open again, in the words every share has', async () => {
+    const { ben } = await benIn()
+    const first = sheet(page('The ferry left at dawn.'))
+    await userEvent.click(await row())
+    await waitFor(() => expect(first.onDone).toHaveBeenCalled())
+    first.unmount()
+
+    const { onPlus, onDone } = sheet(page('The ferry left at dusk.'))
+    expect((await row()).textContent).not.toContain('Plus')
+    expect(screen.getByText(LINE)).toBeTruthy()
+    await userEvent.click(await row())
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Shared with “Thursday writers”. Their comments come back as notes to self.'))
+    expect(onPlus).not.toHaveBeenCalled()
+    const [listed] = await sharedPieces(api, ben)
+    expect((await readPiece(api, ben, listed.id)).blocks.map((block) => block.text).join(' ')).toContain('dusk')
+  })
+
+  it('asks for Nib Plus for anything else, marked so, and sends nothing', async () => {
+    const { ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-1' })
+    const { onPlus, onDone } = sheet(other('Another one.'))
+    expect((await row()).textContent).toContain('Plus')
+    expect(screen.getByText(LINE)).toBeTruthy()
+    server.seen.length = 0
+    await userEvent.click(await row())
+    expect(onPlus).toHaveBeenCalledOnce()
+    expect(onDone).not.toHaveBeenCalled()
+    expect(server.seen).toEqual([])
+    expect(GROUPS_SHARE_PLUS).toBe('You’ve shared your free piece. Sharing more with a writing group is part of Nib Plus.')
+  })
+
+  it('is one piece in one group: the same document asks for Plus in another', async () => {
+    const { ben } = await benIn()
+    await benIn('Sunday poets')
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-1' })
+    const { onPlus } = sheet(page('The ferry left at dawn.'))
+    expect((await row()).textContent).not.toContain('Plus')
+    expect((await row(/^Sunday poets/)).textContent).toContain('Plus')
+    await userEvent.click(await row(/^Sunday poets/))
+    expect(onPlus).toHaveBeenCalledOnce()
+  })
+
+  it('learns from the server that it’s used, where this device didn’t know, and asks for Plus from then on', async () => {
+    const { ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    const { onPlus, onDone } = sheet(other('Another one.'))
+    expect(screen.getByText(FREE_LINE)).toBeTruthy()
+    await userEvent.click(await row())
+    await waitFor(() => expect(onPlus).toHaveBeenCalledOnce())
+    expect(onDone).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+    // Which piece it was, this device doesn't know: the server goes on saying, for anything shared in this group.
+    expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: null, unsure: true })
+    await waitFor(() => expect(screen.getByText(LINE)).toBeTruthy())
+    expect((await row()).hasAttribute('disabled')).toBe(false)
+    await userEvent.click(await row())
+    await waitFor(() => expect(onPlus).toHaveBeenCalledTimes(2))
+    expect(onDone).not.toHaveBeenCalled()
+  })
+
+  // The review of 19 December: told by the server that it was used, this device took every piece for another, and the
+  // free one itself asked for Plus where the server would have taken it (a second device, the memberships synced to it).
+  it('still brings the free piece up to date from a device that never knew which it was, and knows from then on', async () => {
+    const { ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: null, unsure: true })
+    const { onPlus, onDone } = sheet(page('The ferry left at dusk.'))
+    expect((await row()).textContent).not.toContain('Plus')
+    await userEvent.click(await row())
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
+    expect(onPlus).not.toHaveBeenCalled()
+    expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1' })
+    const [listed] = await sharedPieces(api, ben)
+    expect((await readPiece(api, ben, listed.id)).blocks.map((block) => block.text).join(' ')).toContain('dusk')
+    cleanup()
+    const next = sheet(other('Another one.'))
+    expect((await row()).textContent).toContain('Plus')
+    await userEvent.click(await row())
+    expect(next.onPlus).toHaveBeenCalledOnce()
+  })
+
+  it('is used up once the group’s owner has taken the piece down, as the server says when it’s shared again', async () => {
+    const { ada, ben } = await benIn()
+    const piece = await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-1' })
+    await api.unshare(ada, piece)
+    const { onPlus } = sheet(page('The ferry left at dusk.'))
+    expect((await row()).textContent).not.toContain('Plus')
+    await userEvent.click(await row())
+    await waitFor(() => expect(onPlus).toHaveBeenCalledOnce())
+    expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1', over: true })
+    await waitFor(async () => expect((await row()).textContent).toContain('Plus'))
+  })
+
+  it('is used up by stopping it, which says so first; and not said to a member with Nib Plus', async () => {
+    const { ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-1' })
+    const withPlus = shown()
     await userEvent.click(await screen.findByRole('button', { name: /^Thursday writers/ }))
-    expect(onPlus).toHaveBeenCalled()
+    await userEvent.click(await screen.findByRole('button', { name: /^The crossing/ }))
+    await screen.findByLabelText('The piece')
+    await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }))
+    expect(screen.queryByText('This was your free share. Sharing again takes Nib Plus.')).toBeNull()
+    expect(withPlus.onPlus).not.toHaveBeenCalled()
+    cleanup()
+
+    shown({ jws: undefined })
+    await userEvent.click(await screen.findByRole('button', { name: /^Thursday writers/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^The crossing/ }))
+    await screen.findByLabelText('The piece')
+    await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }))
+    expect(await screen.findByText('This was your free share. Sharing again takes Nib Plus.')).toBeTruthy()
+    // Part of the question, which has the focus, so it's read with it.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Stop sharing this piece? It goes from the group, and its comments with it. The notes they made in your document stay.This was your free share. Sharing again takes Nib Plus.'))
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    await waitFor(async () => expect(await sharedPieces(api, ben)).toEqual([]))
+    await waitFor(() => expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1', over: true }))
+    cleanup()
+
+    const { onPlus } = sheet(page('The ferry left at dawn.'))
+    expect((await row()).textContent).toContain('Plus')
+    await userEvent.click(await row())
+    expect(onPlus).toHaveBeenCalledOnce()
+  })
+
+  it('says nothing more of a piece that isn’t the free one, stopped without Plus', async () => {
+    const { ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), 'plus')
+    shown({ jws: undefined })
+    await userEvent.click(await screen.findByRole('button', { name: /^Thursday writers/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^The crossing/ }))
+    await screen.findByLabelText('The piece')
+    await userEvent.click(screen.getByRole('button', { name: 'Stop sharing' }))
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy()
+    expect(screen.queryByText('This was your free share. Sharing again takes Nib Plus.')).toBeNull()
+  })
+
+  it('is used up by a locked note’s piece being taken out of its group too', async () => {
+    const { ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-1' })
+    await unsharePiece(api, ben, 'doc-1')
+    expect(readFreeShare()?.over).toBe(true)
+  })
+
+  it('stays used after leaving the group and joining it again, which is with another key', async () => {
+    const { ada, ben } = await benIn()
+    await sharePiece(api, ben, page('The ferry left at dawn.'), undefined)
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-1' })
+    await api.leave(ben, ben.member)
+    await forgetMembership(ben.group)
+    const again = await joinGroup(api, (await previewInvite(api, (await makeInvite(api, ada)).code))!, 'Ben')
+    await keepMembership(again)
+    expect(again.member).not.toBe(ben.member)
+    const { onPlus } = sheet(page('The ferry left at dawn.'))
+    expect((await row()).textContent).toContain('Plus')
+    server.seen.length = 0
+    await userEvent.click(await row())
+    expect(onPlus).toHaveBeenCalledOnce()
+    expect(server.seen).toEqual([])
+  })
+
+  it('waits for the App Store’s answer before anything is shared: a subscriber’s isn’t spent in the moment before it', async () => {
+    await benIn()
+    const { rerender, onPlus, onDone, onClose } = sheet(page('The ferry left at dawn.'), { known: false })
+    expect((await row()).hasAttribute('disabled')).toBe(true)
+    expect(screen.queryByText(FREE_LINE)).toBeNull()
+    expect(screen.getByText(LINE)).toBeTruthy()
+    rerender(<ShareToGroup api={api} item={page('The ferry left at dawn.')} jws="plus" known onPlus={onPlus} onDone={onDone} onClose={onClose} />)
+    await userEvent.click(await row())
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Shared with “Thursday writers”. Their comments come back as notes to self.'))
+    expect(readFreeShare()).toBeNull()
+  })
+
+  it('leaves a share with Nib Plus as it was: no mark kept, and none looked at', async () => {
+    const { ben } = await benIn()
+    await keepFreeShare({ group: ben.group, member: ben.member, document: 'doc-9', over: true })
+    const { onPlus, onDone } = sheet(page('The ferry left at dawn.'), { jws: 'plus' })
+    expect((await row()).textContent).not.toContain('Plus')
+    await userEvent.click(await row())
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Shared with “Thursday writers”. Their comments come back as notes to self.'))
+    expect(onPlus).not.toHaveBeenCalled()
+    expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-9', over: true })
+  })
+
+  it('doesn’t use it up when the share is refused outright: one too long to share', async () => {
+    await benIn()
+    const { onDone, onPlus } = sheet(page('word '.repeat(400_000)))
+    await userEvent.click(await row())
+    expect(await screen.findByText('Too long to share in a group: about 150,000 words at most.')).toBeTruthy()
+    expect(onDone).not.toHaveBeenCalled()
+    expect(onPlus).not.toHaveBeenCalled()
+    expect(readFreeShare()).toBeNull()
+    expect(screen.getByText(FREE_LINE)).toBeTruthy()
+  })
+
+  describe('when a first share’s answer never comes (the review of 19 December)', () => {
+    /** The server's, with a share's answer lost on the way back: `arrives`, after the server has taken it; or before it got there. */
+    function losing(arrives: boolean) {
+      const real = api.share
+      api.share = async (...args) => {
+        if (arrives) await real(...args)
+        throw new TypeError('Load failed')
+      }
+      return () => void (api.share = real)
+    }
+    /** Ben in two groups, and a first share of doc-1 in the first that he never heard back from. */
+    async function unanswered(arrives: boolean) {
+      const { ben } = await benIn()
+      const { ben: inSunday } = await benIn('Sunday poets')
+      const mend = losing(arrives)
+      const first = sheet(page('The ferry left at dawn.'))
+      await userEvent.click(await row())
+      expect(await screen.findByText(/Couldn’t reach Nib’s server/)).toBeTruthy()
+      expect(first.onDone).not.toHaveBeenCalled()
+      // Begun, and kept so: it may be there.
+      expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1', unsure: true })
+      expect(screen.getByText(FREE_LINE)).toBeTruthy()
+      mend()
+      cleanup()
+      return { ben, inSunday }
+    }
+
+    it('tried again, it’s shared in place, and said to be the one', async () => {
+      const { ben } = await unanswered(true)
+      const { onDone, onPlus } = sheet(page('The ferry left at dawn.'))
+      await userEvent.click(await row())
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Shared with “Thursday writers”. Their comments come back as notes to self. That was your free share.'))
+      expect(onPlus).not.toHaveBeenCalled()
+      expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1' })
+      expect((await sharedPieces(api, ben)).length).toBe(1)
+    })
+
+    it('and it had arrived: another piece in another group asks for Plus, the first group asked whether it’s there', async () => {
+      const { ben, inSunday } = await unanswered(true)
+      const { onDone, onPlus } = sheet(other('Another one.'))
+      expect((await row(/^Sunday poets/)).textContent).not.toContain('Plus')
+      await userEvent.click(await row(/^Sunday poets/))
+      await waitFor(() => expect(onPlus).toHaveBeenCalledOnce())
+      expect(onDone).not.toHaveBeenCalled()
+      expect(await sharedPieces(api, inSunday)).toEqual([])
+      expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1' })
+      await waitFor(async () => expect((await row(/^Sunday poets/)).textContent).toContain('Plus'))
+    })
+
+    it('and it had arrived: another piece in the same group asks for Plus, as the server says', async () => {
+      const { ben } = await unanswered(true)
+      const { onDone, onPlus } = sheet(other('Another one.'))
+      await userEvent.click(await row())
+      await waitFor(() => expect(onPlus).toHaveBeenCalledOnce())
+      expect(onDone).not.toHaveBeenCalled()
+      expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1' })
+      expect((await sharedPieces(api, ben)).map((one) => one.title)).toEqual(['The crossing'])
+    })
+
+    it('and it never got there: the free share is still to use, on another piece, in another group', async () => {
+      const { ben, inSunday } = await unanswered(false)
+      const { onDone, onPlus } = sheet(other('Another one.'))
+      await userEvent.click(await row(/^Sunday poets/))
+      await waitFor(() => expect(onDone).toHaveBeenCalledWith('Shared with “Sunday poets”. Their comments come back as notes to self. That was your free share.'))
+      expect(onPlus).not.toHaveBeenCalled()
+      expect(readFreeShare()).toEqual({ group: inSunday.group, member: inSunday.member, document: 'doc-2' })
+      expect(await sharedPieces(api, ben)).toEqual([])
+      expect((await sharedPieces(api, inSunday)).length).toBe(1)
+    })
+
+    it('and the first group can’t be asked: nothing is shared, and nothing is said of Plus', async () => {
+      const { ben, inSunday } = await unanswered(true)
+      const pieces = api.pieces
+      api.pieces = async () => {
+        throw new TypeError('Load failed')
+      }
+      const { onDone, onPlus } = sheet(other('Another one.'))
+      await userEvent.click(await row(/^Sunday poets/))
+      expect(await screen.findByText(/Couldn’t reach Nib’s server/)).toBeTruthy()
+      api.pieces = pieces
+      expect(onDone).not.toHaveBeenCalled()
+      expect(onPlus).not.toHaveBeenCalled()
+      expect(await sharedPieces(api, inSunday)).toEqual([])
+      expect(readFreeShare()).toEqual({ group: ben.group, member: ben.member, document: 'doc-1', unsure: true })
+      expect((await row(/^Sunday poets/)).hasAttribute('disabled')).toBe(false)
+    })
   })
 })
 
@@ -1277,6 +1595,82 @@ describe('a group, as the audit of 12 December found it', () => {
     choose('Nobody waved')
     await userEvent.click(within(piece).getAllByRole('button', { name: 'Comment on this paragraph' })[1])
     expect(screen.getByRole('textbox', { name: 'Your comment', description: '“Nobody waved”' })).toBeTruthy()
+  })
+
+  // Found sharing a piece for real, on 24 December: a note's opening line is its title here, and was left out of what can
+  // be commented on; a note of one paragraph was an empty card, with nothing in it to choose.
+  it('comments on a note’s opening line, shown as its title, from its own button or on a passage chosen in it', async () => {
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    const ben = await joinGroup(api, (await previewInvite(api, (await makeInvite(api, ada)).code))!, 'Ben')
+    await keepMembership(ben)
+    const line = 'The lamp went out at four, and nobody said so until morning.'
+    const note = { id: 'n1', kind: 'note' as const, body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: line }] }] } }
+    await sharePiece(api, ada, note, 'plus')
+    shown()
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: /^The lamp went out/ }))
+    expect(await screen.findByRole('heading', { level: 2, name: line })).toBeTruthy()
+    // It's all there is: no empty card under it.
+    expect(screen.queryByLabelText('The piece')).toBeNull()
+
+    choose('nobody said so')
+    await userEvent.click(screen.getByRole('button', { name: 'Comment on the passage chosen' }))
+    expect(screen.getByRole('textbox', { name: 'Your comment', description: '“nobody said so”' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    window.getSelection()!.removeAllRanges()
+    cleanup()
+
+    shown()
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: /^The lamp went out/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Comment on this paragraph' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your comment', description: `“${line}”` }), 'Why four?')
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Comments' }).textContent).toContain('Why four?'))
+    const { notes } = await notesFrom(api, ada, [note.id], async () => new Map([[ben.member, 'Ben']]))
+    expect(notes.map((one) => placeNote(note, one.quote, one.note))).toEqual([expect.objectContaining({ type: 'doc' })])
+  })
+
+  // The check before build 85: a triple-click on a Mac, or a handle dragged past the line, ends outside it, and the
+  // passage chosen before was kept, so the comment quoted one word of what was highlighted.
+  it('takes a passage that runs past the title, or into the text, as what’s highlighted of the piece, and no other words', async () => {
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    await keepMembership(ada)
+    await sharePiece(api, ada, page('Nobody said so until morning.', 'Mara climbed the steps.'), 'plus')
+    shown()
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: /^The crossing/ }))
+    await screen.findByLabelText('The piece')
+    const title = screen.getByRole('heading', { level: 2, name: 'The crossing' })
+    const [first, second] = [...screen.getByLabelText('The piece').children]
+    const byline = screen.getByText(/ words$/).closest('p')!
+    const pick = (from: Node, start: number, to: Node, end: number) => {
+      window.getSelection()!.setBaseAndExtent(from, start, to, end)
+      document.dispatchEvent(new Event('selectionchange'))
+    }
+    const quoted = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Comment on the passage chosen' }))
+      const field = screen.getByRole('textbox', { name: 'Your comment' })
+      const quote = document.getElementById(field.getAttribute('aria-describedby')!)!.textContent
+      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      return quote
+    }
+    // A word first, as a selection grows from one: then past the end of the line, into who it's by.
+    choose('cross')
+    pick(title.firstChild!, 4, byline, 0)
+    expect(await quoted()).toBe('“crossing”')
+    // And on into the text, without who it's by and how long it is, which are nowhere in the writer's.
+    choose('cross')
+    pick(title.firstChild!, 4, first.firstChild!, 6)
+    expect(await quoted()).toBe('“crossing Nobody”')
+    // The last paragraph, chosen whole: it ends after the piece.
+    choose('Mara')
+    pick(second.firstChild!, 0, screen.getByRole('button', { name: 'Comment on the passage chosen' }).parentElement!, 0)
+    expect(await quoted()).toBe('“Mara climbed the steps.”')
+    // Only who it's by: nothing of the piece, so nothing to comment on, not the words chosen before.
+    choose('cross')
+    pick(byline, 0, byline, byline.childNodes.length)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Comment on the passage chosen' }).hasAttribute('disabled')).toBe(true))
   })
 
   // U12: said in a plain paragraph under the settings, far from what failed, and not heard.

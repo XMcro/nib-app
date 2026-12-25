@@ -80,7 +80,8 @@ export const printScreenplay = (body: JSONContent, name: string) =>
 export const screenplayPdf = (body: JSONContent, name: string) => pdfPrinter.screenplay({ pages: scriptPages(withoutNotes(body)), name }).then(({ path }) => takeExport(path))
 
 /** Makes a file in `format`, and hands it over. The system prints the PDF (ios/App/App/NibPdfPlugin.swift), with `header` for a standard manuscript. */
-export function makeFile(format: RichFormat, name: string, { docx, html, header }: { docx: () => Promise<Blob>; html: () => string; header?: string }): Promise<void> {
+/** Whether it went, or the writer cancelled (lib/download share). */
+export function makeFile(format: RichFormat, name: string, { docx, html, header }: { docx: () => Promise<Blob>; html: () => string; header?: string }): Promise<boolean> {
   if (format === 'docx') return docx().then((file) => download(file, name))
   if (format === 'html') return download(html(), name, 'text/html;charset=utf-8')
   return pdfPrinter.render({ html: html(), name, ...(header ? { header } : {}) }).then(({ path }) => handOverFile(path, share))

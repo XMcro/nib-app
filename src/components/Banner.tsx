@@ -9,7 +9,7 @@ import type { NoticeAction } from '../lib/notices'
  * which a screen reader says at once; the rest are said when it gets to them.
  */
 export function Banner({ text, actions = [], foot = false, sign = '⚠', urgent = false }: { text: string; actions?: NoticeAction[]; foot?: boolean; sign?: ReactNode; urgent?: boolean }) {
-  // No sign (null) for what's only said, not warned of (lib/notices `plain`).
+  // No sign (null) for what's only said, not warned of (lib/notices `plain`, `good`).
   const words = (
     <>
       {sign !== null && (

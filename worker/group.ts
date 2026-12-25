@@ -2,7 +2,7 @@ import { answered, ok, Refused, type Call } from './answer'
 import type { Sql } from './library'
 import { inSignedWindow, memberOf, verifySignature } from './signing'
 import type { SubscriberRequests } from './subscriber'
-import { COMMENTS_PAGE, GROUP_REFUSED, INVITE_DAYS, MAX_COMMENTS_PER_MEMBER, MAX_COMMENTS_PER_PIECE, MAX_MEMBERS, MAX_PIECES_PER_MEMBER, MAX_PUSH_DEVICES, SPRINT_GRACE_MS } from './wire.mjs'
+import { COMMENTS_PAGE, FREE_SHARE_USED, GROUP_REFUSED, INVITE_DAYS, MAX_COMMENTS_PER_MEMBER, MAX_COMMENTS_PER_PIECE, MAX_MEMBERS, MAX_PIECES_PER_MEMBER, MAX_PUSH_DEVICES, SPRINT_GRACE_MS } from './wire.mjs'
 
 const DAY_MS = 86_400_000
 /**
@@ -329,6 +329,10 @@ export class Group {
       this.sql.run("UPDATE sprint SET by = '' WHERE by = ?", whom)
       this.sql.run('DELETE FROM meta WHERE k IN (?, ?)', `told share ${whom}`, `told comment ${whom}`)
       this.sql.run('DELETE FROM members WHERE id = ?', whom)
+      // And their free share (`share`): joining again is with another key (src/groups/store), so it's the device that
+      // remembers. Anyone's who isn't a member, not only theirs: a Worker from before, put back for a while, lets a
+      // member go and leaves it (the review of 19 December).
+      this.sql.run("DELETE FROM meta WHERE k LIKE 'free %' AND substr(k, 6) NOT IN (SELECT id FROM members)")
       // What they shared goes with them, and what was said of it; and what they said of others'.
       this.sql.run('DELETE FROM comments WHERE author = ? OR piece IN (SELECT id FROM pieces WHERE author = ?)', whom, whom)
       this.sql.run('DELETE FROM pieces WHERE author = ?', whom)
@@ -363,21 +367,32 @@ export class Group {
       .map((row) => ({ id: String(row.id), author: String(row.author), title: String(row.title), size: Number(row.size), updated: Number(row.updated), comments: Number(row.comments) }))
   }
 
-  /** A piece shared, or shared again in place by its author, its comments kept; up to MAX_PIECES_PER_MEMBER a member. */
-  share(member: string, id: string, title: string, body: string, now: number) {
+  /**
+   * A piece shared, or shared again in place by its author, its comments kept; up to MAX_PIECES_PER_MEMBER a member.
+   * `free`, without Nib Plus (which the route checks otherwise): the one piece a member may, once (the owner's, 19
+   * December). Which one is kept by the member (`free <member>`), from the first that's taken: that piece is shared
+   * again in place for as long as it's shared, and nothing else is, nor that one once it's been taken down. A share
+   * refused for another reason uses nothing up. One shared with Plus before can be the one.
+   */
+  share(member: string, id: string, title: string, body: string, now: number, free = false) {
     const held = this.sql.all('SELECT author FROM pieces WHERE id = ?', id)[0]
     if (held && held.author !== member) throw new Refused(403, 'Only whoever shared this piece can share it again.')
+    const used = free ? this.get(`free ${member}`) : null
+    if (used !== null && (used !== id || !held)) throw new Refused(403, 'You’ve shared your free piece. Sharing more with a writing group is part of Nib Plus.', FREE_SHARE_USED)
     if (!held && Number(this.sql.all('SELECT COUNT(*) AS n FROM pieces WHERE author = ?', member)[0].n) >= MAX_PIECES_PER_MEMBER) {
       throw new Refused(403, `You’ve ${MAX_PIECES_PER_MEMBER} pieces shared in this group already. Stop sharing one to share another.`)
     }
-    this.sql.run(
-      'INSERT INTO pieces (id, author, title, body, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, body = excluded.body, updated = excluded.updated',
-      id,
-      member,
-      title,
-      body,
-      now,
-    )
+    this.sql.transaction(() => {
+      this.sql.run(
+        'INSERT INTO pieces (id, author, title, body, updated) VALUES (?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET title = excluded.title, body = excluded.body, updated = excluded.updated',
+        id,
+        member,
+        title,
+        body,
+        now,
+      )
+      if (free && used === null) this.set(`free ${member}`, id)
+    })
     this.touch(now)
     return { shared: true, updated: now }
   }
@@ -702,10 +717,10 @@ export function groupRequests(group: Group, clock: () => number, effects: GroupE
     leave: (proof: GroupProof, whom: string) =>
       asked(proof, (member, now) => ok({ left: true, deleted: group.leave(member, whom, now) })),
     pieces: (proof: GroupProof) => asked(proof, () => ok({ pieces: group.pieces() })),
-    share: (proof: GroupProof, id: string, title: string, body: string) =>
+    share: (proof: GroupProof, id: string, title: string, body: string, free = false) =>
       asked(proof, (member, now) => {
         const fresh = group.authorOf(id) === null
-        const shared = group.share(member, id, title, body, now)
+        const shared = group.share(member, id, title, body, now, free)
         // A new piece, not one shared again in place.
         if (fresh) tell('share', { but: member }, now)
         return ok(shared)

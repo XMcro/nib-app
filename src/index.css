@@ -56,6 +56,28 @@
   color-scheme: light;
 }
 
+/* The Mac's three window buttons stand in Nib's own top row (lib/macWindow), and what comes first there starts this much
+   further in. In points, as the buttons are; and 2 points higher, on their line, with the rest of the row. Neither in full
+   screen, which has no buttons, nor anywhere else. */
+:root[data-window-buttons] {
+  --nib-buttons: 80px;
+  --nib-row-up: 2px;
+}
+
+/* In a small window, room in the library's row for all of "Search notes": the pen says Nib by itself. */
+@media (max-width: 759px) {
+  :root[data-window-buttons] .nib-name {
+    display: none;
+  }
+}
+
+/* And a sheet nearly as wide as the window stops short of the buttons, rather than lying under them. */
+@media (max-width: 1119px) {
+  :root[data-window-buttons] .nib-wide-sheet {
+    max-height: calc(100dvh - 5rem);
+  }
+}
+
 /* Outside @layer so it beats the theme layer. */
 .dark {
   color-scheme: dark;
@@ -1524,17 +1546,44 @@ textarea.nib-math-source {
   transition: box-shadow calc(260ms * var(--m)) ease;
 }
 
-/* A card's pin and ×, unseen till the pointer's over the card, and what's in
-   use sliding back from the edge to make room for them as its title gives way
-   (components/Library's Card), all together. */
+/* A card's pin and ···, unseen till the pointer's over the card, and what's in
+   use sliding back from the edge to make room for them (components/Library's
+   Card), together. */
 .nib-card-tool {
   transition:
     translate calc(260ms * var(--m)) var(--ease),
     opacity calc(200ms * var(--m)) ease;
 }
 
-.nib-card [data-title] {
-  transition: padding-right calc(260ms * var(--m)) var(--ease);
+/* The end of a title's first line, fading as the pin and ··· come over it: given room as they came, a title on two lines
+   was laid out again under the pointer. Every style draws its cards its own way, so it's the words that go, with nothing
+   put behind the tools. A right-to-left title starts there, and keeps room instead. */
+@media (pointer: fine) {
+  .nib-card [data-title] {
+    --fade: linear-gradient(to left, transparent var(--nib-tools, 0px), #000 calc(var(--nib-tools, 0px) + 20px)), linear-gradient(#000, #000);
+    -webkit-mask: var(--fade);
+    mask: var(--fade);
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-size: calc(100% + var(--nib-tools, 0px) + 20px) 1.35em, 100% calc(100% - 1.35em);
+    mask-size: calc(100% + var(--nib-tools, 0px) + 20px) 1.35em, 100% calc(100% - 1.35em);
+    -webkit-mask-position: 0 0, 0 100%;
+    mask-position: 0 0, 0 100%;
+    transition:
+      -webkit-mask-position calc(260ms * var(--m)) var(--ease),
+      mask-position calc(260ms * var(--m)) var(--ease);
+  }
+
+  .nib-card:is(:hover, :focus-within) [data-title] {
+    -webkit-mask-position: 100% 0, 0 100%;
+    mask-position: 100% 0, 0 100%;
+  }
+
+  .nib-card [data-title]:dir(rtl) {
+    -webkit-mask: none;
+    mask: none;
+    padding-right: calc(var(--nib-tools, 0px) + 10px);
+  }
 }
 
 @media (hover: hover) {
@@ -3346,6 +3395,108 @@ textarea.nib-math-source {
   }
 }
 
+/* The features list (components/BarFeatures): grown from its button; on a phone risen from the foot, its rows one
+   after another. */
+.nib-features {
+  transform-origin: 100% 0;
+  animation: featuresGrow calc(240ms * var(--m)) var(--ease) backwards;
+}
+
+@keyframes featuresGrow {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+
+@media (max-width: 639px), (pointer: coarse) and (max-height: 500px) {
+  .nib-features {
+    animation-name: featuresRise;
+    animation-duration: calc(320ms * var(--m));
+  }
+
+  .nib-features > button,
+  .nib-features > .nib-tiles {
+    animation: featuresRow calc(280ms * var(--m)) var(--ease) calc((80ms + var(--i) * 45ms) * var(--m)) backwards;
+  }
+}
+
+/* The submission tracker (components/Submissions): the highlight gliding to the view shown, a row swiped settling open
+   or back, an answer pressing in, and on a phone the form rising from the bottom. */
+.nib-glide {
+  transition:
+    top calc(260ms * var(--m)) var(--ease),
+    height calc(260ms * var(--m)) var(--ease);
+}
+
+.nib-swipe {
+  transition: transform calc(300ms * var(--m)) cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+/* To-dos' day (components/Todos): its bar moving on as each is ticked. */
+.nib-day {
+  transition: width calc(700ms * var(--m)) cubic-bezier(0.3, 0.9, 0.3, 1);
+}
+
+.nib-answer {
+  transition:
+    scale calc(150ms * var(--m)),
+    background-color calc(200ms * var(--m)),
+    color calc(200ms * var(--m)),
+    border-color calc(200ms * var(--m));
+}
+
+/* Opened from the bar's plane (components/SubmissionsButton), the tracker grows from where it went; on a phone it
+   rises from the foot, as Nib's screens do there. Where from is set on it as it's laid out. */
+.nib-grow {
+  animation: trackerGrow calc(380ms * var(--m)) var(--ease) both;
+}
+
+@keyframes trackerGrow {
+  from {
+    opacity: 0;
+    transform: scale(0.15);
+  }
+}
+
+/* A small sheet's moment plays on a still copy of it (components/SmallMoments): what moves in the sheet as it comes up
+   doesn't again in the copy. And where the moment lands, unseen till it has: Inkwell's corner, the bar's plane. */
+.nib-ghost,
+.nib-ghost *,
+.nib-ghost *::before,
+.nib-ghost *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-landing='inkwell'] [data-lands='inkwell'] > *,
+:root[data-landing='submissions'] [data-lands='submissions'] > * {
+  visibility: hidden;
+}
+
+/* The small sheets (components/SmallSheet) rise there too: they come from the bottom on a phone. */
+@media (max-width: 639px), (pointer: coarse) and (max-height: 500px) {
+  .nib-pop.nib-form-sheet,
+  .nib-pop.nib-small-sheet,
+  .nib-grow {
+    animation-name: featuresRise;
+    animation-duration: calc(320ms * var(--m));
+  }
+}
+
+@keyframes featuresRise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes featuresRow {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
 /* A document opening, its text arriving rather than appearing. */
 .ProseMirror.nib-editor {
   animation: docIn calc(220ms * var(--m)) var(--ease) backwards;
@@ -4360,6 +4511,14 @@ textarea.nib-math-source {
   .nib-new-ink,
   .nib-new-ink path,
   .nib-gear svg,
+  .nib-features,
+  .nib-features > button,
+  .nib-features > .nib-tiles,
+  .nib-glide,
+  .nib-day,
+  .nib-swipe,
+  .nib-answer,
+  .nib-grow,
   .nib-chrome,
   .nib-segknob,
   .nib-pop,
@@ -4397,7 +4556,9 @@ textarea.nib-math-source {
   .nib-trash-row,
   .nib-sleeve .nib-stamp,
   .nib-repeat,
-  .nib-market-in {
+  .nib-market-in,
+  .nib-features > button,
+  .nib-features > .nib-tiles {
     animation-delay: 0s !important;
   }
 }

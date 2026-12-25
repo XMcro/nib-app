@@ -46,7 +46,7 @@ describe('notesOf', () => {
   it('is the pinned ones, then the ten edited last, each with its first lines, never a locked one or one with no title', () => {
     const documents = [
       doc('old-pin', ['Shopping', 'Eggs', '', 'Milk'], { kind: 'note', pinnedAt: 1, updatedAt: 1 }),
-      doc('new-pin', ['Poem', 'A line'], { pinnedAt: 2, updatedAt: 2, readOnly: true }),
+      doc('new-pin', ['Poem', 'A line'], { pinnedAt: 2, updatedAt: 2 }),
       ...Array.from({ length: 12 }, (_, i) => doc(`recent-${i}`, [`Recent ${i}`], { kind: 'note', updatedAt: 100 + i })),
       doc('locked', ['Diary'], { kind: 'note', pinnedAt: 3, updatedAt: 500, ...LOCKED }),
       doc('untitled', [], { kind: 'note', updatedAt: 600 }),
@@ -55,8 +55,8 @@ describe('notesOf', () => {
     ]
     const notes = notesOf(documents)
     expect(notes.map((note) => note.id)).toEqual(['new-pin', 'old-pin', ...Array.from({ length: 10 }, (_, i) => `recent-${11 - i}`)])
-    expect(notes[0]).toEqual({ id: 'new-pin', kind: 'page', title: 'Poem', lines: 'A line', pinned: true, readOnly: true })
-    expect(notes[1]).toEqual({ id: 'old-pin', kind: 'note', title: 'Shopping', lines: 'Eggs\nMilk', pinned: true, readOnly: false })
+    expect(notes[0]).toEqual({ id: 'new-pin', kind: 'page', title: 'Poem', lines: 'A line', pinned: true })
+    expect(notes[1]).toEqual({ id: 'old-pin', kind: 'note', title: 'Shopping', lines: 'Eggs\nMilk', pinned: true })
     expect(notes[2].pinned).toBe(false)
   })
 

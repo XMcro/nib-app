@@ -184,6 +184,11 @@ export const PUSH_TOKEN_SHAPE = '[0-9a-f]{64,200}'
  * off offered to delete the group's keys (the audit of 2026-11-29).
  */
 export const GROUP_REFUSED = /** @type {const} */ ({ member: 'not a member', clock: 'clock', signature: 'not signed', taken: 'taken already' })
+/**
+ * Why a piece shared without Nib Plus was refused (a 403's `code`): the member's one free share is used (worker/group
+ * `share`). The app offers Nib Plus on it, where another 403 is only said.
+ */
+export const FREE_SHARE_USED = 'free share used'
 /** Devices one member has notifications on for in one group: the oldest goes past it. */
 export const MAX_PUSH_DEVICES = 5
 /** A group sprint's length, in minutes: from a short burst to a long session. */

@@ -10,6 +10,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #if targetEnvironment(macCatalyst)
         // Room for the library's header and a readable line of text.
         windowScene.sizeRestrictions?.minimumSize = CGSize(width: 720, height: 480)
+        // Nib's own top row is the top of the window (NibWindowPlugin.swift).
+        MacWindow.takeOffTitleBar(windowScene)
         #endif
         window = UIWindow(windowScene: windowScene)
         window?.rootViewController = MainViewController()
@@ -43,7 +45,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// smallest, they get a strip of their own that the system counts in the
     /// top safe area, which the page already keeps clear
     /// (env(safe-area-inset-top)). At full size there are none, and on the
-    /// Mac the window has its title bar.
+    /// Mac the page makes room for the window's buttons in its own top row
+    /// (MacWindow, NibWindowPlugin.swift).
     #if !targetEnvironment(macCatalyst)
     @available(iOS 26.0, *)
     func preferredWindowingControlStyle(for windowScene: UIWindowScene) -> UIWindowScene.WindowingControlStyle {

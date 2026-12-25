@@ -127,6 +127,8 @@ describe('a question Nib asks once, on an iPhone', { timeout: 40_000 }, () => {
     await relaunch(4)
     await touchNib()
     const offer = await arrives(FEEDBACK)
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await pause(1100)
     await userEvent.click(within(offer).getByRole('button', { name: 'Not now' }))
     await pause(300)
     expect(chain.kept.has('feedback-offered')).toBe(true)
@@ -166,6 +168,8 @@ describe('a question Nib asks once, on an iPhone', { timeout: 40_000 }, () => {
     await relaunch(5)
     await touchNib()
     const offer = await arrives(BUDDY)
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await pause(1100)
     await userEvent.click(within(offer).getByRole('button', { name: 'Not now' }))
     expect(localStorage.getItem('nib-buddy')).not.toBeNull()
   })
@@ -186,6 +190,8 @@ describe('a question Nib asks once, on an iPhone', { timeout: 40_000 }, () => {
     await relaunch(6)
     await touchNib()
     const offer = await arrives(INVITATIONS)
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await pause(1100)
     await userEvent.click(within(offer).getByRole('button', { name: 'Not now' }))
     expect(localStorage.getItem('nib-invitations-asked')).toBe('true')
   })

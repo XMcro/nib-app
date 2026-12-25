@@ -21,7 +21,7 @@ describe('the pack offered, its code not had', () => {
   it('is put off, for what comes after it to come', async () => {
     const closePack = vi.fn()
     const unprompted = { coinsOpen: false, closeCoins: vi.fn(), packOpen: 'offered', openPack: vi.fn(), closePack, offeringDaily: false, setOfferingDaily: vi.fn(), offerDaily: vi.fn() }
-    const rewards = { stamps: [], today: '2026-12-12', waiting: true, openPack: vi.fn(), christmas: false, market: { points: 0, login: null, collect: vi.fn() } }
+    const rewards = { stamps: [], today: '2026-12-12', waiting: true, openPack: vi.fn(), christmas: false, market: { points: 0, received: [], trades: [], login: null, collect: vi.fn() } }
     render(
       <Sheets
         on

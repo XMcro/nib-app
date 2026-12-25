@@ -52,8 +52,8 @@ export function ink(el: HTMLElement, str: string, still: boolean): void {
   else whole()
 }
 
-type Kind = 'ribbon' | 'kinds' | 'undo'
-const KINDS: Kind[] = ['ribbon', 'kinds', 'undo']
+type Kind = 'ribbon' | 'kinds' | 'undo' | 'tracker' | 'todos' | 'menu'
+const KINDS: Kind[] = ['ribbon', 'kinds', 'undo', 'tracker', 'todos', 'menu']
 
 /** The card's kicker, title and caption. */
 const tipWords = (kind: Kind, version: string): [string, string, string] =>
@@ -61,16 +61,27 @@ const tipWords = (kind: Kind, version: string): [string, string, string] =>
     ribbon: ['New in ' + version, 'A ribbon on new notes', 'Give the ribbon a tug. Each tug brings a new way to begin.'],
     kinds: ['New in ' + version, 'Ideas for how you write', 'Pick how you write, and the ribbon’s ideas lean that way.'],
     undo: ['Better in ' + version, 'Undo keeps your place', 'Tap Undo. Your words come back, and so does your place.'],
+    // 1.21.0's (copy draft §49).
+    tracker: ['Better in ' + version, 'Keeping track of where it goes', 'Sent a piece off? Tap Sent it? at the top of it, and Nib keeps where it went and reminds you to follow up. With Nib Plus.'],
+    todos: ['Better in ' + version, 'To-dos, a calm list', 'Tick one, and a line runs through it before it folds into Done. Today shows how much of the day is done.'],
+    menu: ['Better in ' + version, 'A menu on every note', 'Tap ••• at the top of a note, or on its card. Everything you can do with it is there.'],
   })[kind] as [string, string, string]
 
 const CLIP =
   '<svg class="clip" viewBox="0 0 22 56" aria-hidden="true"><path d="M7 50V13a5 5 0 0 1 10 0v33a7 7 0 0 1-14 0V9a9 9 0 0 1 18 0v29" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="2.6" stroke-linecap="round" transform="translate(.8 1.2)"/><path d="M7 50V13a5 5 0 0 1 10 0v33a7 7 0 0 1-14 0V9a9 9 0 0 1 18 0v29" fill="none" stroke="#a9b1b5" stroke-width="2.2" stroke-linecap="round"/><path d="M3 46V9a9 9 0 0 1 9-9" fill="none" stroke="rgba(255,255,255,.7)" stroke-width=".8" stroke-linecap="round" transform="translate(.2 .4)"/></svg>'
 
-/** A new feature's own switch, on its card: the feature each card shows, and the switch's words (off, then on). */
-const FEAT_OF: Partial<Record<Kind, FeatureKey>> = { ribbon: 'ribbon', kinds: 'ribbon' }
+/**
+ * A new feature's own switch, on its card: the feature each card shows, and the switch's words (off, then on). And the
+ * tracker's, though it's 1.21.0's improvement, since from then it starts off (copy draft §49).
+ */
+const FEAT_OF: Partial<Record<Kind, FeatureKey>> = { ribbon: 'ribbon', kinds: 'ribbon', tracker: 'submissions' }
 const FEAT_WORDS: Record<FeatureKey, [string, string, string]> = {
   ribbon: ['A ribbon on new notes', 'Off till you turn it on. Also in Settings → Features.', 'On for every new note. Also in Settings → Features.'],
+  submissions: ['Submissions', 'Off till you turn it on. Also in Settings → Features.', 'On, in the library’s bar and at the top of your writing. Also in Settings → Features.'],
 }
+
+/** More room on a card whose words run longer than the 1.20.0 cards' (1.21.0's): its switch's row, and the card. */
+const ROOM: Partial<Record<Kind, { row: number; card: number }>> = { tracker: { row: 12, card: 32 }, todos: { row: 0, card: 16 } }
 
 /** A Show me card while it's out: `react` is its demo's answer to the switch. */
 interface Card {
@@ -219,7 +230,8 @@ async function showMe(ctx: Ctx, L: Letter, kind: Kind, row: HTMLElement, keep: H
     lz = parseInt(L.w.style.zIndex) || 10,
     W = 252,
     feat = FEAT_OF[kind],
-    Hc = feat ? 364 : 310,
+    room = ROOM[kind] ?? { row: 0, card: 0 },
+    Hc = (feat ? 364 : 310) + room.card,
     rr = row.getBoundingClientRect()
   const y0 = ctx.local(rr.left, rr.top + rr.height / 2).y - Hc / 2,
     y1 = 40,
@@ -236,6 +248,7 @@ async function showMe(ctx: Ctx, L: Letter, kind: Kind, row: HTMLElement, keep: H
   cd.setAttribute('role', 'dialog')
   cd.setAttribute('aria-modal', 'true')
   cd.setAttribute('aria-label', tt)
+  cd.dataset.kind = kind
   cd.style.cssText = 'left:' + (FW / 2 - W / 2) + 'px;top:0;width:' + W + 'px;height:' + Hc + 'px;z-index:' + (lz - 1) + ';opacity:0;box-shadow:' + SHADOW(0.8)
   cd.appendChild(tipFace(W, Hc))
   markup(cd, CLIP + '<div class="k"></div><div class="tt"></div><div class="dm"></div><div class="cap"></div><button class="bk">‹ Back to the letter</button>', true)
@@ -245,8 +258,10 @@ async function showMe(ctx: Ctx, L: Letter, kind: Kind, row: HTMLElement, keep: H
   const dm = cd.querySelector<HTMLElement>('.dm')!,
     bk = cd.querySelector<HTMLElement>('.bk')!
   if (feat) {
-    cd.querySelector<HTMLElement>('.cap')!.style.top = '288px'
-    dm.after(featSwitch(ctx, feat, card))
+    cd.querySelector<HTMLElement>('.cap')!.style.top = 288 + room.row + 'px'
+    const row = featSwitch(ctx, feat, card)
+    row.style.height = 50 + room.row + 'px'
+    dm.after(row)
   }
   par.appendChild(cd)
   // The letter and its keep question out of reach of Tab and VoiceOver under the card: WebKit lets VoiceOver behind a
@@ -343,7 +358,7 @@ async function showMe(ctx: Ctx, L: Letter, kind: Kind, row: HTMLElement, keep: H
   }
   if (closing) return
   bk.focus({ preventScroll: true })
-  ;({ ribbon: demoRibbon, kinds: demoKinds, undo: demoUndo })[kind](ctx, dm, card)
+  ;({ ribbon: demoRibbon, kinds: demoKinds, undo: demoUndo, tracker: demoTracker, todos: demoTodos, menu: demoMenu })[kind](ctx, dm, card)
 }
 
 /**
@@ -868,6 +883,261 @@ function demoUndo(ctx: Ctx, dm: HTMLElement, card: Card): void {
   }
   run.on(ub, 'click', () => void play())
   void play()
+}
+
+/** The paper plane, as in the library's bar (components/SubmissionsButton). */
+const PLANE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.5 2.5 10.6 13.4"/><path d="M21.5 2.5 14.6 21.5l-4-8.1-8.1-4z"/></svg>'
+
+/** Where `el`'s middle is in `dm`, as laid out: the card's scale and turn left out. */
+function spot(el: HTMLElement, dm: HTMLElement): { x: number; y: number } {
+  let x = el.offsetWidth / 2,
+    y = el.offsetHeight / 2
+  for (let at: HTMLElement | null = el; at && at !== dm; at = at.offsetParent as HTMLElement | null) {
+    x += at.offsetLeft
+    y += at.offsetTop
+  }
+  return { x, y }
+}
+
+/** A point along the cubic from a to d, by b and c. */
+const cubic = (a: number, b: number, c: number, d: number, t: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d
+
+/**
+ * Keeping track (1.21.0, copy draft §49): the top of a page with Sent it?; tapped, a small paper plane takes off, loops
+ * once and a half, and lands by the plane in the library's bar below, its count one more. Turned on, it flies again;
+ * tapped or turned on while one's flying, another flies once it has landed (the review of 19 December).
+ */
+function demoTracker(ctx: Ctx, dm: HTMLElement, card: Card): void {
+  const { run, still } = ctx
+  markup(
+    dm,
+    '<div class="tp"><span class="tb" aria-hidden="true">‹</span><button class="ts">' +
+      PLANE +
+      'Sent it?</button></div><div class="tn">Salt and weed</div><div class="tl"><i></i><i></i><i></i></div><div class="tr"><span class="tq">' +
+      PLANE +
+      '<b class="tc" aria-live="polite"></b></span></div><span class="tf">' +
+      PLANE +
+      '</span>',
+  )
+  const ts = dm.querySelector<HTMLElement>('.ts')!,
+    tq = dm.querySelector<HTMLElement>('.tq')!,
+    icon = tq.querySelector('svg')!,
+    count = dm.querySelector<HTMLElement>('.tc')!,
+    plane = dm.querySelector<HTMLElement>('.tf')!
+  let busy = false,
+    sent = 0,
+    more = 0
+  const fly = async () => {
+    if (!still) ts.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1.05)' }, { transform: 'scale(1)' }], { duration: 380, easing: 'ease-out' })
+    if (busy) {
+      more++
+      return
+    }
+    busy = true
+    if (!still) {
+      const S = spot(ts, dm),
+        T = spot(tq, dm)
+      // The bar's plane, not its count: the middle of the 16 points it's drawn in, at the left of them both.
+      T.x += 8 - tq.offsetWidth / 2
+      const R = 22,
+        C = { x: dm.clientWidth / 2 - 12, y: 74 },
+        top = { x: C.x, y: C.y - R },
+        foot = { x: C.x, y: C.y + R }
+      // Off to the left and round to the loop's top; round it once and a half, heading left over its top; out of its
+      // foot heading right, and down to the bar.
+      const at = (q: number): [number, number] => {
+        if (q < 0.25) {
+          const t = q / 0.25
+          return [cubic(S.x, S.x - 34, top.x + 44, top.x, t), cubic(S.y, S.y - 6, top.y, top.y, t)]
+        }
+        if (q < 0.78) {
+          const a = ((q - 0.25) / 0.53) * 3 * Math.PI
+          return [C.x - R * Math.sin(a), C.y - R * Math.cos(a)]
+        }
+        const t = (q - 0.78) / 0.22
+        return [cubic(foot.x, foot.x + 36, T.x - 30, T.x, t), cubic(foot.y, foot.y, T.y - 16, T.y, t)]
+      }
+      let was = at(0)
+      await run.tween(
+        1800,
+        (t) => {
+          const now = at(t)
+          const heading = (Math.atan2(now[1] - was[1], now[0] - was[0]) * 180) / Math.PI
+          if (now[0] !== was[0] || now[1] !== was[1]) plane.style.rotate = heading + 45 + 'deg'
+          was = now
+          plane.style.translate = now[0] - 7 + 'px ' + (now[1] - 7) + 'px'
+          plane.style.scale = String(t < 0.78 ? 1 : 1 - 0.35 * ((t - 0.78) / 0.22))
+          plane.style.opacity = String(Math.min(1, t * 14, (1 - t) * 10))
+        },
+        E.sine,
+      )
+      if (!card.alive) return
+    }
+    count.textContent = String(++sent)
+    if (!still) {
+      count.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,.7,.3,1)' })
+      icon.animate([{ transform: 'none' }, { transform: 'translateY(2px)' }, { transform: 'none' }], { duration: 300, easing: 'ease-out' })
+    }
+    busy = false
+    if (more > 0) {
+      more--
+      void fly()
+    }
+  }
+  run.on(ts, 'click', () => void fly())
+  card.react = (on) => {
+    if (on) void fly()
+  }
+  run.later(() => {
+    if (card.alive) void fly()
+  }, still ? 0 : 650)
+}
+
+/**
+ * To-dos (1.21.0, copy draft §49): three for today under the day's bar. Ticked, a to-do's circle inks and its tick
+ * draws, a line's drawn through its words, and a moment later it folds away, the bar moving on; the last brings All
+ * done for today. The first ticks by itself.
+ */
+function demoTodos(ctx: Ctx, dm: HTMLElement, card: Card): void {
+  const { run, still } = ctx
+  const todos = ['Buy printer ink', 'Send the story to Granta', 'Read chapter two aloud']
+  markup(dm, '<div class="dh"><b>Today</b><span class="dn" aria-live="polite"></span></div><div class="db"><i></i></div><div class="dl"></div><div class="dd" aria-live="polite"></div>')
+  const count = dm.querySelector<HTMLElement>('.dn')!,
+    bar = dm.querySelector<HTMLElement>('.db i')!,
+    list = dm.querySelector<HTMLElement>('.dl')!,
+    all = dm.querySelector<HTMLElement>('.dd')!
+  let done = 0,
+    // The bar's move under way: one at a time, the latest from where the bar is (the review of 19 December).
+    move = 0
+  const say = () => (count.textContent = done + ' of ' + todos.length + ' done')
+  say()
+  const rows = todos.map((text) => {
+    const row = document.createElement('button')
+    row.className = 'dr'
+    row.setAttribute('role', 'checkbox')
+    row.setAttribute('aria-checked', 'false')
+    markup(row, '<span class="dc"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 8.3 2.4 2.4 4.6-5"/></svg></span><span class="dw"></span>')
+    row.querySelector('.dw')!.textContent = text
+    list.appendChild(row)
+    return row
+  })
+  const tick = async (row: HTMLElement) => {
+    if (row.classList.contains('on')) return
+    row.classList.add('on')
+    row.setAttribute('aria-checked', 'true')
+    const words = row.querySelector<HTMLElement>('.dw')!
+    if (!still) {
+      row.querySelector('.dc')!.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.3)' }, { transform: 'scale(1)' }], { duration: 300, easing: 'cubic-bezier(.3,.7,.3,1)' })
+      row.querySelector('path')!.animate([{ strokeDashoffset: 11 }, { strokeDashoffset: 0 }], { duration: 260, delay: 80, easing: 'ease-out', fill: 'backwards' })
+      words.animate([{ backgroundSize: '0 1.5px' }, { backgroundSize: '100% 1.5px' }], { duration: 340, delay: 160, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' })
+      // Time to undo, in Nib: here, to see it.
+      await run.wait(950)
+      if (!card.alive) return
+      const h = row.offsetHeight
+      row.style.overflow = 'hidden'
+      await run.tween(
+        380,
+        (t) => {
+          row.style.height = h * (1 - t) + 'px'
+          row.style.opacity = String(1 - t)
+        },
+        E.io,
+      )
+    }
+    // The keyboard on to the next still to do, or Back once there's none.
+    const next = rows.find((one) => one !== row && !one.classList.contains('on') && one.isConnected)
+    if (row === document.activeElement) (next ?? dm.parentElement?.querySelector<HTMLElement>('.bk'))?.focus({ preventScroll: true })
+    row.remove()
+    done++
+    say()
+    const from = parseFloat(bar.style.width) || 0,
+      to = (done / todos.length) * 100,
+      mine = ++move
+    if (still) bar.style.width = to + '%'
+    else
+      void run.tween(
+        520,
+        (t) => {
+          if (mine === move) bar.style.width = from + (to - from) * t + '%'
+        },
+        E.out,
+      )
+    if (done < todos.length) return
+    all.textContent = 'All done for today'
+    all.style.opacity = '1'
+    if (!still)
+      all.animate(
+        [
+          { opacity: 0, transform: 'translateY(6px)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 460, delay: 120, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' },
+      )
+  }
+  rows.forEach((row) => run.on(row, 'click', () => void tick(row)))
+  run.later(() => {
+    if (card.alive) void tick(rows[0])
+  }, still ? 0 : 700)
+}
+
+/** What's in the card's ••• menu: its name, what it does (lib/noteMenu's words), and its picture (components/NoteMenu's), if it stands at the top. */
+const MENU: [string, string, string?][] = [
+  ['Pin', 'Keep it at the top of your notes.', '<path d="M8.5 3.5h7M9.5 3.5V9c0 2.6-1.4 4-3.2 4.7h11.4C15.9 13 14.5 11.6 14.5 9V3.5M12 13.7V21"/>'],
+  ['Folder', 'File it in a folder, or give it a category.', '<path d="M3.5 7.5V6A1.5 1.5 0 0 1 5 4.5h4.2l2 2.5H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V7.5"/>'],
+  ['Remind me', 'Get a notification about it, when you choose.', '<path d="M6 16.5c1.2-1.4 1.5-3 1.5-6a4.5 4.5 0 0 1 9 0c0 3 .3 4.6 1.5 6zM10 19.5a2.2 2.2 0 0 0 4 0"/>'],
+  ['Find', 'Look for a word, or swap it for another.', '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'],
+  ['Add to it…', 'A note to self, a picture, a file or a table.'],
+  ['Writing tools…', 'Focus mode, goals, sprints, sounds and more.'],
+  ['Share…', 'Make a link for someone to read it.'],
+]
+
+/**
+ * The ••• menu (1.21.0, copy draft §59): the top of a note with •••; tapped, its menu drops from there, the most wanted
+ * side by side over the names of the rest. A tap on one says what it does along the foot. It opens by itself, at Pin.
+ */
+function demoMenu(ctx: Ctx, dm: HTMLElement, card: Card): void {
+  const { run, still } = ctx
+  const button = ([name, , icon]: (typeof MENU)[number]) => '<button class="' + (icon ? 'mt' : 'mr') + '">' + (icon ? '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg>' : '') + name + '</button>'
+  markup(
+    dm,
+    '<div class="tp"><span class="tb" aria-hidden="true">‹</span><button class="mb" aria-label="Note menu" aria-expanded="false">•••</button></div><div class="tn">Salt and weed</div><div class="tl"><i></i><i></i><i></i></div>' +
+      '<div class="mm" hidden><div class="mts">' + MENU.slice(0, 4).map(button).join('') + '</div>' + MENU.slice(4).map(button).join('') + '</div><div class="ms" aria-live="polite"></div>',
+  )
+  const dots = dm.querySelector<HTMLElement>('.mb')!,
+    menu = dm.querySelector<HTMLElement>('.mm')!,
+    said = dm.querySelector<HTMLElement>('.ms')!,
+    rows = [...menu.querySelectorAll<HTMLElement>('button')]
+  let used = false
+  const pick = (row: HTMLElement | null) => {
+    for (const one of rows) one.classList.toggle('on', one === row)
+    said.textContent = row ? MENU[rows.indexOf(row)][1] : ''
+  }
+  const show = (open: boolean) => {
+    menu.hidden = !open
+    dots.setAttribute('aria-expanded', String(open))
+    pick(null)
+    if (open && !still)
+      menu.animate(
+        [
+          { opacity: 0, transform: 'scale(.6)' },
+          { opacity: 1, transform: 'none' },
+        ],
+        { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.1)' },
+      )
+  }
+  run.on(dots, 'click', () => {
+    used = true
+    show(menu.hidden === true)
+  })
+  for (const row of rows) run.on(row, 'click', () => pick(row))
+  run.later(() => {
+    // Not if it's been opened, or opened and shut, already.
+    if (!card.alive || used) return
+    show(true)
+    run.later(() => {
+      if (card.alive && !menu.hidden && !said.textContent) pick(rows[0])
+    }, still ? 0 : 700)
+  }, still ? 0 : 650)
 }
 
 const KEPT = 'Kept on. Every letter waits in the mailbox for you.'

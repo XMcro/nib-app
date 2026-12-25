@@ -214,6 +214,12 @@ class MainViewController: CAPBridgeViewController {
         reloading = webView?.observe(\.isLoading) { [weak self] webView, _ in
             if webView.isLoading { self?.showLaunchFrame() }
         }
+        #if targetEnvironment(macCatalyst)
+        let hover = UIHoverGestureRecognizer(target: self, action: #selector(pointed(_:)))
+        hover.delegate = self
+        view.addGestureRecognizer(hover)
+        watchWindow()
+        #endif
         guard !ProcessInfo.processInfo.isMacCatalystApp else { return }
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardWillChangeFrame(_:)),
@@ -223,6 +229,47 @@ class MainViewController: CAPBridgeViewController {
             if scrollView.contentOffset != .zero { scrollView.setContentOffset(.zero, animated: false) }
         }
     }
+
+    #if targetEnvironment(macCatalyst)
+    /// The page starts at the window's top edge, under the Mac's three buttons,
+    /// which it makes room for itself (MacWindow, src/lib/macWindow.ts): the
+    /// height of the title bar taken back off what the page is told to keep
+    /// clear. Changed only when it differs, as changing it is told here again.
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        let bar = view.window?.safeAreaInsets.top ?? 0
+        if additionalSafeAreaInsets.top != -bar { additionalSafeAreaInsets.top = -bar }
+        MacWindow.clear(webView)
+    }
+
+    /// The pointer over the top row, or gone from it (MacWindow `hold`). Not
+    /// over the window's buttons: the green one offers to move the window.
+    @objc private func pointed(_ hover: UIHoverGestureRecognizer) {
+        let over = hover.state == .began || hover.state == .changed
+        let at = hover.location(in: view)
+        let buttons = at.x < 80 && at.y < 40
+        MacWindow.hold(over && !buttons && at.y < (view.window?.safeAreaInsets.top ?? 0))
+    }
+
+    /// The window no longer in front, and so free to be moved by the Mac
+    /// (MacWindow `hold`). And into full screen or out of it, as it begins:
+    /// the page keeps no room for buttons that aren't there.
+    private func watchWindow() {
+        NotificationCenter.default.addObserver(forName: NSNotification.Name("NSWindowDidResignKeyNotification"), object: nil, queue: .main) { _ in
+            MacWindow.hold(false)
+        }
+        NotificationCenter.default.addObserver(forName: NSNotification.Name("NSWindowDidExitFullScreenNotification"), object: nil, queue: .main) { [weak self] _ in
+            MacWindow.setToolbar(true, self?.view.window?.windowScene)
+        }
+        for (name, on) in [("NSWindowWillEnterFullScreenNotification", true), ("NSWindowWillExitFullScreenNotification", false)] {
+            NotificationCenter.default.addObserver(forName: NSNotification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                // Put back once it's out (below): given back on the way, the window doesn't take it.
+                if on { MacWindow.setToolbar(false, self?.view.window?.windowScene) }
+                self?.bridge?.triggerWindowJSEvent(eventName: "nibfullscreen", data: "{\"on\":\(on)}")
+            }
+        }
+    }
+    #endif
 
     /// The launch screen's own frame (LaunchScreen.storyboard), paper only,
     /// light or dark as the system is, laid over the web view till its
@@ -297,6 +344,15 @@ class MainViewController: CAPBridgeViewController {
         bridge?.triggerWindowJSEvent(eventName: "nibmenu", data: "{\"id\":\"\(id)\"}")
     }
 }
+
+#if targetEnvironment(macCatalyst)
+extension MainViewController: UIGestureRecognizerDelegate {
+    /// The page hears where the pointer is as well as the window (`pointed`).
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+}
+#endif
 
 extension CAPPlugin {
     /// Asks the writer, in an alert of the app's own, before a plugin goes to

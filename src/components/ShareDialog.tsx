@@ -34,6 +34,7 @@ export function ShareDialog({
   onShares,
   onOpenNotes,
   onPlus,
+  onKeepTrack,
   onClose,
 }: {
   item: Item
@@ -47,6 +48,8 @@ export function ShareDialog({
   onOpenNotes: () => void
   /** More than the free link asked for: Plus, saying why. */
   onPlus: (reason: string) => void
+  /** With the tracker on: its form, to keep track of where this is going, said once a link is made (Docs/scope-1.21.0.md); `plus`, marked as Nib Plus's. */
+  onKeepTrack?: { run: () => void; plus: boolean }
   onClose: () => void
 }) {
   const live = liveShare(item)
@@ -75,6 +78,8 @@ export function ShareDialog({
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [copied, setCopied] = useState<'link' | 'password' | null>(null)
+  // A link made here, now: it may be on its way somewhere.
+  const [made, setMade] = useState(false)
   const kept = (item.shares ?? []).filter((share) => share.expiresAt > Date.now())
 
   async function attempt(action: () => Promise<void>) {
@@ -93,6 +98,7 @@ export function ShareDialog({
     attempt(async () => {
       if (subscribed && !jws) throw new ShareError(402, 'Nib Plus isn’t active.')
       onShares([...kept, subscribed ? await createShare(item, days, jws, { password: password.trim(), once }) : await createShare(item, FREE_DAYS, undefined)])
+      setMade(true)
     })
   const extend = (next: number) =>
     attempt(async () => {
@@ -145,6 +151,11 @@ export function ShareDialog({
             </button>
             <span className="flex-1 text-[12px] text-muted">Shared as it was {until(live.createdAt)}, until {until(live.expiresAt)}</span>
           </div>
+          {made && onKeepTrack && (
+            <button onClick={onKeepTrack.run} className={`${quiet} mt-2 text-left`}>
+              Sending it somewhere? Keep track of it{onKeepTrack.plus ? ' · Plus' : ''} ›
+            </button>
+          )}
           {live.once ? (
             <p className="mt-2 text-[12px] text-muted">
               {!status

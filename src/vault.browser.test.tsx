@@ -3,8 +3,10 @@ import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import './index.css'
 import { db } from './db/db'
+import * as items from './db/items'
 import * as vault from './lib/vault'
 import { localDay } from './lib/time'
+import { backToLibrary, menu, onCard } from './test-menu'
 
 /**
  * The vault through the whole app: lock a note from the palette with a new
@@ -143,6 +145,22 @@ describe('the vault', () => {
     await userEvent.click(within(trash()).getByRole('button', { name: 'Restore' }))
     await expect.poll(async () => (await db.items.toArray())[0].deletedAt).toBeUndefined()
     expect((await search('Ferry')).getByText('Nothing matches.')).toBeTruthy()
+  })
+
+  it('is locked from its card’s ••• menu, which with the vault shut has nothing that would read its words', async () => {
+    await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Ferry at 07:40' }] }] })
+    await act(async () => void render(<App />))
+    await onCard('Ferry at 07:40', 'vault-lock')
+    await screen.findByRole('dialog', { name: 'Set a vault passcode' })
+    await userEvent.type(screen.getByLabelText('Passcode'), 'harbour lights')
+    await userEvent.type(screen.getByLabelText('The same again'), 'harbour lights')
+    await userEvent.click(screen.getByRole('button', { name: 'Lock' }))
+    await expect.poll(async () => (await db.items.toArray())[0].vault, { timeout: 5000 }).toBeDefined()
+
+    await command('Lock the vault now')
+    if (document.querySelector<HTMLElement>('.nib-library')!.dataset.open !== 'true') await backToLibrary()
+    await act(async () => (await screen.findByRole('button', { name: 'Menu for Locked' })).click())
+    expect(menu().getAllByRole('button').map((row) => row.getAttribute('data-row'))).toEqual(['pin', 'archive', 'trash-this'])
   })
 
   it('without Plus, offers the lock as a Plus feature', async () => {

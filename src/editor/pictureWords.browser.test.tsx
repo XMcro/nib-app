@@ -24,7 +24,7 @@ const picture = (name = 'page.png') => new File([PNG_BYTES], name, { type: 'imag
 
 function mount(item?: Item) {
   const bodies: JSONContent[] = []
-  const notices: { message: string; action?: NoticeAction }[] = []
+  const notices: { message: string; action?: NoticeAction; good?: boolean }[] = []
   let editor: TiptapEditor | null = null
   render(
     <div data-scroll>
@@ -34,7 +34,7 @@ function mount(item?: Item) {
         initialBody={item?.body}
         focus={false}
         onChange={(body) => bodies.push(written(body))}
-        onNotice={(message, action) => notices.push({ message, action })}
+        onNotice={(message, action, good) => notices.push({ message, action, good })}
         onEditor={(next) => (editor = next)}
       />
     </div>,
@@ -72,6 +72,8 @@ describe('pasting a picture with words in it', () => {
     expect(textsOf(bodies.at(-1)!)).toEqual(['The boats came in late.', 'It had been a long season.'])
     expect(bodies.flatMap(imagesIn)).toHaveLength(0)
     expect(notices[0].message).toBe('Typed out 11 words from the picture.')
+    // Good news: said without a warning's sign (lib/notices).
+    expect(notices[0].good).toBe(true)
     expect(notices[0].action?.label).toBe('Keep the picture')
   })
 

@@ -234,7 +234,7 @@ export function SyncPanel({
             <p className="text-[12.5px] leading-[1.5] text-muted">On this device, Nib then sends and fetches your writing only when you choose Sync now.</p>
             {/* What a card's "This device only" is, and where it's set (App's toggleDeviceOnly). */}
             <p className="text-[12.5px] leading-[1.5] text-muted">
-              To keep one note or page off your other devices and the server, open it and choose Commands → Keep on this device only. Its card then says This device only.
+              To keep one note or page off your other devices and the server, choose More… → Keep on this device only in its ••• menu. Its card then says This device only.
             </p>
           </div>
 

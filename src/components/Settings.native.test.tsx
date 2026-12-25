@@ -457,7 +457,7 @@ describe('the style check rules', () => {
     await open({ active: true })
     await userEvent.click(screen.getByRole('button', { name: /^Writing,/ }))
     // Commands, as Nib calls it everywhere else: not "the palette" (the audit of 2026-11-29).
-    expect(screen.getByText('Checked on this device. Turn it on for a document with Check style in Commands.')).toBeTruthy()
+    expect(screen.getByText('Checked on this device. To turn it on, open a note or page and choose Writing tools… → Check style in its ••• menu.')).toBeTruthy()
     const passive = screen.getByLabelText('Passive voice') as HTMLInputElement
     expect(passive.checked).toBe(true)
     await userEvent.click(passive)

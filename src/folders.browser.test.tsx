@@ -7,6 +7,7 @@ import { db } from './db/db'
 import * as items from './db/items'
 import { readFolderSettings, replaceFolderSettings } from './lib/folderSettings'
 import { removeCategory, removeFolder } from './lib/folders'
+import { openCommands } from './test-menu'
 
 /**
  * Folders and categories in the library (lib/folders, components/Places):
@@ -20,8 +21,6 @@ const library = () => within(document.querySelector<HTMLElement>('.nib-library')
 const titles = () => [...document.querySelectorAll('.nib-library [data-id] [data-title]')].map((title) => title.textContent)
 const chip = (name: RegExp | string) => within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name })
 const show = (name: RegExp) => userEvent.click(chip(name))
-// Shown only to a coarse pointer, so found by its text rather than its role.
-const openCommands = () => act(async () => [...document.querySelectorAll('button')].find((each) => each.textContent === 'Commands')!.click())
 const manage = () => userEvent.click(screen.getByRole('button', { name: 'Edit folders and categories' }))
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"] button`)!
 
@@ -49,8 +48,9 @@ afterEach(async () => {
 })
 
 describe('the library’s folders and categories', () => {
-  it('lists each with how many are in it, and shows one at a time across both tabs', async () => {
-    expect(chip(/^Novel/).textContent).toMatch(/Novel 2$/)
+  // Of the tab open: "Novel 2" over the one note of it said one was missing (the owner's word, 22 December).
+  it('lists each with how many are in it here, and shows one at a time across both tabs', async () => {
+    expect(chip(/^Novel/).textContent).toMatch(/Novel 1$/)
     expect(chip(/^Draft/).textContent).toMatch(/Draft 1$/)
     await show(/^Novel/)
     expect(titles()).toEqual(['Research notes'])
@@ -216,7 +216,7 @@ describe('the library’s folders and categories', () => {
     await act(async () => void (await items.setArchived(research, false)))
     await expect.poll(titles).toEqual([])
     expect(chip(/^Archive/).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('No notes in the archive yet. To put one away here, choose Move to the archive in Commands.')).toBeTruthy()
+    expect(screen.getByText('No notes in the archive yet. To put one away here, choose Move to the archive in its ••• menu.')).toBeTruthy()
   })
 
   it('makes a folder for a card dropped on "+ New folder", with the card in it', async () => {
@@ -254,7 +254,7 @@ describe('a folder inside another', () => {
 
   it('shows with its folder, counts in it, and shows alone when chosen; its chip is there only while its folder is open', async () => {
     const scene = await items.create('note', doc('Opening scene'), { folder: 'Novel/Part 1' })
-    await expect.poll(() => chip(/^Novel/).textContent).toMatch(/Novel 3$/)
+    await expect.poll(() => chip(/^Novel/).textContent).toMatch(/Novel 2$/)
     expect(screen.queryByRole('button', { name: /^Part 1, in Novel/ })).toBeNull()
     await show(/^Novel/)
     await expect.poll(titles).toEqual(['Opening scene', 'Research notes'])
@@ -455,8 +455,16 @@ describe('folders in an order of one’s own', () => {
     await show(/^Novel/)
     await expect.poll(titles).toEqual(['Ant', 'Bee', 'Apple', 'Zebra', 'Research notes'])
     expect(sortButton().textContent).toBe('Recent')
+    // A list, the order now ticked: it was a button that went on to the next unasked (the owner's word, 22 December).
     await userEvent.click(sortButton())
-    await userEvent.click(sortButton())
+    const orders = within(screen.getByRole('dialog', { name: 'Sort by' }))
+    expect(orders.getAllByRole('button').map((each) => [each.querySelector('.font-medium')!.textContent, each.getAttribute('aria-pressed')])).toEqual([
+      ['Recent', 'true'],
+      ['Created', 'false'],
+      ['A–Z', 'false'],
+    ])
+    await userEvent.click(orders.getByRole('button', { name: /^A–Z/ }))
+    expect(screen.queryByRole('dialog', { name: 'Sort by' })).toBeNull()
     expect(sortButton().textContent).toBe('A–Z')
     await expect.poll(titles).toEqual(['Ant', 'Apple', 'Bee', 'Research notes', 'Zebra'])
 

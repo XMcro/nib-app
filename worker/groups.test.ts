@@ -10,7 +10,7 @@ import { sha256 } from './http'
 import type { Sql } from './library'
 import { Refused } from './answer'
 import { sqlite } from './testing'
-import { COMMENTS_PAGE, GROUP_REFUSED, INVITE_DAYS, MAX_COMMENTS_PER_MEMBER, MAX_COMMENTS_PER_PIECE, MAX_MEMBERS, MAX_PIECES_PER_MEMBER } from './wire.mjs'
+import { COMMENTS_PAGE, FREE_SHARE_USED, GROUP_REFUSED, INVITE_DAYS, MAX_COMMENTS_PER_MEMBER, MAX_COMMENTS_PER_PIECE, MAX_MEMBERS, MAX_PIECES_PER_MEMBER } from './wire.mjs'
 
 /**
  * Writing groups' membership, through the front door, wired to real Group, Invite, Subscriber and quota objects in
@@ -132,7 +132,7 @@ function server() {
   }
   // An idle group's alarm, gone off: as GroupObject's does.
   const ring = (id: string) => retireGroup(groupOf(id), clock.now, effects(id))
-  return { clock, send, alarms, ring, groups, invites, subscribers, switches, pushed, tables, limited, counting }
+  return { clock, send, alarms, ring, groups, invites, subscribers, switches, pushed, tables, db, limited, counting }
 }
 
 type Member = { key: string; member: string; sign: CryptoKey }
@@ -454,8 +454,9 @@ async function three() {
 
 describe('a piece shared in a group', () => {
   it('is shared with Plus, listed for every member without its text, and read whole with its comments', async () => {
-    const { owner, ben, share, comment, get } = await three()
-    expect((await share(ben, PIECE, 'a draft', false)).status).toBe(400)
+    const s = await three()
+    const { owner, ben, share, comment, get } = s
+    expect((await s.send(await signed(owner, 'PUT', `/v1/groups/${GROUP}/pieces/${PIECE}`, { title: sealedText('Chapter one'), body: sealedText('a draft'), jws: 7 }, { time: s.clock.now + 500 }))).status).toBe(400)
     expect((await share(owner)).status).toBe(200)
     const listed = await get(ben, '/pieces')
     expect(listed.status).toBe(200)
@@ -518,6 +519,134 @@ describe('a piece shared in a group', () => {
     expect((await del(cy, `/pieces/${PIECE}`)).status).toBe(403)
     expect((await del(owner, `/pieces/${PIECE}`)).status).toBe(200)
     expect((await get(ben, '/pieces')).body.pieces).toEqual([])
+  })
+})
+
+describe('a member’s one free share (1.21.0)', () => {
+  const OTHER = 'B'.repeat(22)
+
+  it('is a piece shared with no receipt, as anyone’s: listed, read, commented on, told of, and no subscription asked', async () => {
+    const { owner, ben, cy, share, comment, get, pushOn, pushed, subscribers, clock } = await three()
+    await pushOn(owner, 'a'.repeat(64))
+    const before = [...subscribers.keys()]
+    expect((await share(ben, PIECE, 'a draft', false)).status).toBe(200)
+    // No place taken for Ben in the subscription that made the group, as one is by a share with Plus: it's there to take.
+    const paying = subscribers.get(await sha256('buyer-one'))!
+    expect(paying.claimMember(await sha256(`${GROUP} ${ben.member}`), clock.now, 0, clock.now + DAY).added).toBe(true)
+    await share(cy, OTHER, 'with Plus')
+    expect(paying.claimMember(await sha256(`${GROUP} ${cy.member}`), clock.now, 0, clock.now + DAY).added).toBe(false)
+    expect((await get(cy, '/pieces')).body.pieces).toEqual(expect.arrayContaining([expect.objectContaining({ id: PIECE, author: ben.member, comments: 0 })]))
+    expect((await comment(cy, 'more of this')).status).toBe(200)
+    expect((await get(owner, `/pieces/${PIECE}`)).body.body).toBe(sealedText('a draft'))
+    expect(pushed.filter((one) => one.what === 'share').length).toBe(1)
+    // Shared again in place, no one is told again.
+    clock.now += 11 * 60_000
+    expect((await share(ben, PIECE, 'a second draft', false)).status).toBe(200)
+    expect(pushed.filter((one) => one.what === 'share').length).toBe(1)
+    expect([...subscribers.keys()]).toEqual(before)
+  })
+
+  it('is kept up to date in place, its comments kept', async () => {
+    const { ben, cy, share, comment, get } = await three()
+    await share(ben, PIECE, 'a draft', false)
+    await comment(cy, 'nice')
+    expect((await share(ben, PIECE, 'a second draft', false)).status).toBe(200)
+    const read = await get(cy, `/pieces/${PIECE}`)
+    expect(read.body.body).toBe(sealedText('a second draft'))
+    expect((read.body.comments as unknown[]).length).toBe(1)
+  })
+
+  it('is the only one: another piece is refused, in words and by a code, and taken with Nib Plus', async () => {
+    const { ben, share, get } = await three()
+    await share(ben, PIECE, 'a draft', false)
+    const second = await share(ben, OTHER, 'another', false)
+    expect(second.status).toBe(403)
+    expect(second.body).toEqual({ error: 'You’ve shared your free piece. Sharing more with a writing group is part of Nib Plus.', code: FREE_SHARE_USED })
+    expect(((await get(ben, '/pieces')).body.pieces as unknown[]).length).toBe(1)
+    expect((await share(ben, OTHER, 'another')).status).toBe(200)
+    // Still the one it was, with Plus gone again.
+    expect((await share(ben, PIECE, 'a third draft', false)).status).toBe(200)
+    expect((await share(ben, OTHER, 'another, again', false)).status).toBe(403)
+  })
+
+  it('is used up for good once it’s taken down, by its author or by the group’s owner', async () => {
+    const { owner, ben, cy, share, del } = await three()
+    await share(ben, PIECE, 'a draft', false)
+    expect((await del(ben, `/pieces/${PIECE}`)).status).toBe(200)
+    expect((await share(ben, PIECE, 'a draft', false)).body.code).toBe(FREE_SHARE_USED)
+    expect((await share(ben, OTHER, 'another', false)).body.code).toBe(FREE_SHARE_USED)
+
+    await share(cy, OTHER, 'Cy’s', false)
+    expect((await del(owner, `/pieces/${OTHER}`)).status).toBe(200)
+    expect((await share(cy, OTHER, 'Cy’s', false)).body.code).toBe(FREE_SHARE_USED)
+  })
+
+  it('isn’t used up by a share that was refused', async () => {
+    const { owner, ben, share } = await three()
+    await share(owner)
+    // The owner's piece, which isn't Ben's to share again.
+    expect((await share(ben, PIECE, 'not mine', false)).status).toBe(403)
+    expect((await share(ben, OTHER, 'mine', false)).status).toBe(200)
+
+    // And one past the twenty a member has.
+    const group = new Group(sqlite())
+    group.create(GROUP, 'owner', 'key', NAME, TITLE, 'subscription', 0)
+    for (let i = 0; i < MAX_PIECES_PER_MEMBER; i++) group.share('owner', `${String(i).padStart(2, '0')}${'Q'.repeat(20)}`, TITLE, 'a draft', 0)
+    expect(() => group.share('owner', OTHER, TITLE, 'one too many', 0, true)).toThrow(/pieces shared in this group already/)
+    group.unshare('owner', `00${'Q'.repeat(20)}`, 0)
+    expect(group.share('owner', OTHER, TITLE, 'now there’s room', 0, true)).toEqual({ shared: true, updated: 0 })
+  })
+
+  it('brings one piece shared with Nib Plus up to date, for a member whose Plus has ended, and no other after', async () => {
+    const { ben, share, get } = await three()
+    await share(ben, PIECE, 'with Plus')
+    await share(ben, OTHER, 'with Plus too')
+    expect((await share(ben, OTHER, 'without it', false)).status).toBe(200)
+    expect((await get(ben, `/pieces/${OTHER}`)).body.body).toBe(sealedText('without it'))
+    expect((await share(ben, PIECE, 'without it', false)).body.code).toBe(FREE_SHARE_USED)
+    expect((await share(ben, 'C'.repeat(22), 'a third', false)).body.code).toBe(FREE_SHARE_USED)
+  })
+
+  it('is each member’s own, and forgotten with a member who leaves or is removed', async () => {
+    const { owner, ben, cy, share, del, tables, db } = await three()
+    const meta = () => JSON.stringify(db(`group ${GROUP}`).all('SELECT k FROM meta'))
+    await share(ben, PIECE, 'Ben’s', false)
+    expect((await share(cy, OTHER, 'Cy’s', false)).status).toBe(200)
+    expect(meta()).toContain(ben.member)
+    // One left by a member who went while a Worker from before was put back, which knew nothing of it.
+    const gone = 'f'.repeat(32)
+    db(`group ${GROUP}`).run('INSERT INTO meta (k, v) VALUES (?, ?)', `free ${gone}`, PIECE)
+    expect((await del(owner, `/members/${ben.member}`)).status).toBe(200)
+    expect(meta()).toContain(cy.member)
+    expect(meta()).not.toContain(ben.member)
+    expect(meta()).not.toContain(gone)
+    // And nothing of it is left when the group goes.
+    expect((await del(cy, `/members/${cy.member}`)).status).toBe(200)
+    expect((await del(owner, `/members/${owner.member}`)).status).toBe(200)
+    expect(tables(`group ${GROUP}`)).not.toContain('meta')
+  })
+
+  it('still takes a receipt that’s sent: one that has lapsed is refused as it was, and uses nothing up', async () => {
+    const s = await three()
+    const lapsed = await s.send(await signed(s.ben, 'PUT', `/v1/groups/${GROUP}/pieces/${PIECE}`, { title: sealedText('Chapter one'), body: sealedText('a draft'), jws: 'lapsed' }, { time: s.clock.now + 500 }))
+    expect(lapsed.status).toBe(403)
+    expect(lapsed.body).toEqual({ error: 'Sharing a piece in a writing group takes Nib Plus.' })
+    // Nor is anything in a receipt's place no receipt: only none at all is.
+    for (const jws of [null, 0, false]) {
+      expect((await s.send(await signed(s.ben, 'PUT', `/v1/groups/${GROUP}/pieces/${PIECE}`, { title: sealedText('Chapter one'), body: sealedText('a draft'), jws }, { time: s.clock.now + 600 + Number(jws) }))).status).toBe(400)
+    }
+    expect((await s.share(s.ben, PIECE, 'a draft', false)).status).toBe(200)
+  })
+
+  it('answers no one with the switch off, or in a group taken down', async () => {
+    const { ben, share, switches } = await three()
+    switches.off = true
+    expect((await share(ben, PIECE, 'a draft', false)).status).toBe(503)
+    switches.off = false
+    switches.blocked = [GROUP]
+    expect((await share(ben, PIECE, 'a draft', false)).status).toBe(451)
+    switches.blocked = []
+    expect((await share(ben, PIECE, 'a draft', false)).status).toBe(200)
   })
 })
 

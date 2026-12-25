@@ -14,7 +14,7 @@ import { nameOf } from './fountain'
 import type { Entitlement } from './plus'
 
 /**
- * What the widgets and Shortcuts read (Nib Plus, iPhone and iPad). They
+ * What the widgets read (Nib Plus, iPhone and iPad). They
  * can't read the library, so the app leaves them a snapshot in the App Group
  * (ios/App/App/NibSnapshot.swift) each time it leaves the front, which is
  * when a widget can be seen. It holds today's words and the daily goal, the
@@ -34,7 +34,7 @@ import type { Entitlement } from './plus'
 export const WIDGETS_PLUS = 'Widgets for your daily goal, your streak, a book and a pinned note are part of Nib Plus.'
 
 export type WidgetBook = { folder: string; title: string; words: number; goal?: number; deadline?: string }
-export type WidgetNote = { id: string; kind: Item['kind']; title: string; lines: string; pinned: boolean; readOnly: boolean }
+export type WidgetNote = { id: string; kind: Item['kind']; title: string; lines: string; pinned: boolean }
 export type Snapshot = { day: string; words: number; goal: number; streakDay: string; streak: number; books: WidgetBook[]; notes: WidgetNote[]; locked: false; until?: number }
 
 const BOOKS = 20
@@ -82,14 +82,14 @@ export function booksOf(documents: Item[], settings: FolderSettings): WidgetBook
 /** One the widgets may show: in the lists, not locked, and with a title to be picked by. */
 const shown = (item: Item) => !isLocked(item) && typeof item.archivedAt !== 'number' && item.template !== true && item.deletedAt === undefined && nameOf(item) !== 'Untitled'
 
-/** The notes and pages a widget or Shortcuts can pick: the pinned ones, then the ten edited last. */
+/** The notes and pages a widget can pick: the pinned ones, then the ten edited last. */
 export function notesOf(documents: Item[]): WidgetNote[] {
   const candidates = documents.filter(shown)
   const pinned = candidates.filter((item) => item.pinnedAt).sort((a, b) => b.pinnedAt! - a.pinnedAt!).slice(0, PINNED)
   const recent = candidates.filter((item) => !pinned.includes(item)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, RECENT)
   return [...pinned, ...recent].map((item) => {
     const lines = plainText(item.body).split('\n').map((line) => line.trim()).filter(Boolean).slice(1).join('\n')
-    return { id: item.id, kind: item.kind, title: cut(nameOf(item)), lines: [...lines].slice(0, LINES).join(''), pinned: Boolean(item.pinnedAt), readOnly: Boolean(item.readOnly) }
+    return { id: item.id, kind: item.kind, title: cut(nameOf(item)), lines: [...lines].slice(0, LINES).join(''), pinned: Boolean(item.pinnedAt) }
   })
 }
 

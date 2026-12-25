@@ -89,6 +89,8 @@ describe('a time in the Mac app', () => {
     const onSet = vi.fn(async () => {})
     await act(async () => void render(<DailyReminderOffer onSet={onSet} onDecline={() => {}} onClose={() => {}} />))
     noTimeField()
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1100)))
     const time = within(screen.getByRole('group', { name: 'Remind me at' }))
     await userEvent.selectOptions(time.getByRole('combobox', { name: 'Hour' }), '21')
     await userEvent.selectOptions(time.getByRole('combobox', { name: 'Minute' }), '05')

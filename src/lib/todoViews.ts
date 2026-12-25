@@ -43,6 +43,24 @@ export function countIn(all: Todos, place: Place, today: string): number {
   return shownIn(all, place, today).sections.reduce((sum, section) => sum + section.todos.length, 0)
 }
 
+/**
+ * How far the day has come, as To-dos' Today and the ring of its button in the bar show it: of today's to-dos and
+ * those overdue, how many are ticked today, and of how many.
+ */
+export function dayOf(all: Todos, today: string): { done: number; of: number } {
+  const { sections, done } = shownIn(all, { kind: 'today' }, today)
+  return { done: done.length, of: done.length + sections.reduce((sum, section) => sum + section.todos.length, 0) }
+}
+
+/** The week after today, day by day, with how many are still to do on each: Upcoming's strip. */
+export function weekAhead(all: Todos, today: string): { day: string; count: number }[] {
+  const ahead = todosOf(all).filter((todo) => open(todo) && todo.due !== undefined && todo.due > today)
+  return [1, 2, 3, 4, 5, 6, 7].map((n) => {
+    const day = addDays(today, n)
+    return { day, count: ahead.filter((todo) => todo.due === day).length }
+  })
+}
+
 /** "Today", "Tomorrow", "Yesterday" or the day, with its time if it has one: "Tomorrow, 3:00 PM". */
 export function dueWords(day: string, time: string | undefined, today: string): string {
   // With its year, in another year than this one: "20 Dec 2027".

@@ -75,8 +75,8 @@ describe('First steps', () => {
     expect(list.getAllByRole('listitem').map((step) => step.textContent)).toEqual([
       'Write a first line, done',
       'Make a pageNotes are for jotting down; pages, in Pages, for writing out. Start one there.',
-      'Try focus modePress ⇧⌘F, or choose it after ⌘K. Everything but the words goes.',
-      'Open CommandsPress ⌘K. Everything else is there.',
+      'Try focus modePress ⇧⌘F, or choose it in the ••• menu at the top. Everything but the words goes.',
+      'Open the ••• menuClick ••• at the top of a note. Everything you can do with it is there.',
     ])
     await userEvent.click(pill()!)
     expect(screen.queryByRole('dialog', { name: 'First steps' })).toBeNull()

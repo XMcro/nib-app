@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ReminderError } from '../lib/reminders'
-import { Sheet } from './Sheet'
+import { SMALL_ALERT, SmallIcon, SmallSheet } from './SmallSheet'
 
 /**
  * Invitations to write (lib/invitations), offered once, on their own, at a
@@ -15,37 +15,41 @@ export function InvitationsOffer({ onYes, onNo, onClose }: { onYes: () => Promis
   const [busy, setBusy] = useState(false)
   const yes = useRef<HTMLButtonElement>(null)
 
+  /** Whether they were turned on: its moment plays only then (components/SmallMoments). */
   async function accept() {
     setBusy(true)
     setMessage('')
     try {
       await onYes()
+      return true
     } catch (error) {
       setMessage(error instanceof ReminderError ? error.message : 'Couldn’t turn them on.')
       setBusy(false)
+      return false
     }
   }
 
   return (
-    <Sheet label="Invitations to write" onClose={onClose} unasked focus={yes} focusOnTouch className="nib-pop h-fit w-[min(360px,90vw)] rounded-lg border border-line bg-paper p-4">
-      <div className="text-[14px] font-medium">A nudge now and then?</div>
-      <p className="mt-2 text-[12px] leading-[1.5] text-muted">
-        A short line to bring you back to the page, about your streak, your book or today’s pack, around the time you usually write. One a day at most, the
-        daily reminder included, and none once you’ve written. Made on this device, and nothing leaves it. It’s in Settings, under Goals, to change.
+    <SmallSheet
+      title="A nudge now and then?"
+      label="Invitations to write"
+      picture={<SmallIcon kind="note" />}
+      yes={{ label: 'Yes, nudge me', moment: 'nudge', onClick: accept, disabled: busy, ref: yes }}
+      no={{ label: 'Not now', onClick: onNo }}
+      where="It’s in Settings, under Goals, to change."
+      onClose={onClose}
+      unasked
+      focus={yes}
+    >
+      <p className="mt-2">
+        A short line to bring you back to the page, about your streak, your book or today’s pack, around the time you usually write. One a day at most, the daily
+        reminder included, and none once you’ve written. Made on this device, and nothing leaves it.
       </p>
       {message && (
-        <p role="alert" className="mt-2 text-[12px] text-ink">
+        <p role="alert" className={SMALL_ALERT}>
           {message}
         </p>
       )}
-      <div className="mt-3 flex items-center justify-end gap-4">
-        <button onClick={onNo} className="nib-tap cursor-pointer text-[12px] text-muted hover:text-ink">
-          Not now
-        </button>
-        <button ref={yes} disabled={busy} onClick={() => void accept()} className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper disabled:opacity-50">
-          Yes, nudge me
-        </button>
-      </div>
-    </Sheet>
+    </SmallSheet>
   )
 }

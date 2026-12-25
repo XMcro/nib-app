@@ -5,7 +5,7 @@ import { installTrustedTypes } from '../trustedTypes'
 import { playLetter, type FeatureKey, type Player, type PostLetter } from './scene'
 import { BH, BW, ribbonInit } from './rope'
 import { FW, deskImage, materials } from './kit'
-import { LETTERS } from '../letters'
+import { LETTER_1_21_0, LETTERS } from '../letters'
 
 
 // As the app's page is (lib/csp): text turns into HTML only through its policy, which refuses an element's innerHTML.
@@ -1038,5 +1038,224 @@ describe('destroy', () => {
     m.stage.querySelector<HTMLElement>('.post-flat .go[data-show="ribbon"]')!.click()
     await pause(1500)
     await stopsCleanly(m)
+  })
+})
+
+describe('1.21.0’s cards (copy draft §49)', () => {
+  /** The 1.21.0 letter, out and unfolded, with a card opened, and that card. */
+  async function card(show: 'tracker' | 'todos' | 'menu', motion = 1) {
+    const m = mount({ letter: LETTER_1_21_0, reread: true, keep: 'none', motion })
+    m.stage.querySelector<HTMLElement>('.post-flat .go[data-show="' + show + '"]')!.click()
+    const tip = await vi.waitFor(() => {
+      const c = m.stage.querySelector<HTMLElement>('.post-tip')
+      expect(c).not.toBeNull()
+      return c!
+    })
+    // Its demo, once the card has landed.
+    await vi.waitFor(() => expect(tip.querySelector({ tracker: '.tf', todos: '.dn', menu: '.mb' }[show])).not.toBeNull(), { timeout: 3000 })
+    return { m, tip }
+  }
+
+  it('the tracker’s: its words, its own switch for Submissions, and a plane that lands in the count, again for each Sent it?', async () => {
+    const { m, tip } = await card('tracker')
+    expect(tip.getAttribute('aria-label')).toBe('Keeping track of where it goes')
+    // The longest of the titles, a size down to sit evenly in its card (the owner's, 19 December).
+    expect(getComputedStyle(tip.querySelector('.tt')!).fontSize).toBe('16px')
+    expect(tip.querySelector('.k')!.textContent).toBe('Better in 1.21.0')
+    expect(tip.querySelector('.cap')!.textContent).toBe('Sent a piece off? Tap Sent it? at the top of it, and Nib keeps where it went and reminds you to follow up. With Nib Plus.')
+    expect(tip.querySelector('.fs b')!.textContent).toBe('Submissions')
+    expect(tip.querySelector('.fs small')!.textContent).toBe('Off till you turn it on. Also in Settings → Features.')
+    // Flown by itself as the card lands, the plane turning as it goes.
+    const plane = tip.querySelector<HTMLElement>('.tf')!
+    const turns = new Set<string>()
+    await vi.waitFor(
+      () => {
+        turns.add(plane.style.rotate)
+        expect(tip.querySelector('.tc')!.textContent).toBe('1')
+      },
+      { timeout: 5000, interval: 40 },
+    )
+    expect(turns.size).toBeGreaterThan(5)
+    expect(Number(plane.style.opacity)).toBeLessThan(0.05)
+    // Landed on the bar's plane, not its count.
+    const middle = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+    }
+    const landed = middle(plane),
+      icon = middle(tip.querySelector('.tq svg')!)
+    expect(Math.hypot(landed.x - icon.x, landed.y - icon.y)).toBeLessThan(3)
+
+    tip.querySelector<HTMLElement>('.post-tsw')!.click()
+    expect(m.log).toContain('feature submissions true')
+    await vi.waitFor(() => expect(tip.querySelector('.fs small')!.textContent).toBe('On, in the library’s bar and at the top of your writing. Also in Settings → Features.'), { timeout: 3000 })
+    // Turned on, it flies again; and each Sent it? is one more.
+    await vi.waitFor(() => expect(tip.querySelector('.tc')!.textContent).toBe('2'), { timeout: 5000 })
+    tip.querySelector<HTMLElement>('.ts')!.click()
+    await vi.waitFor(() => expect(tip.querySelector('.tc')!.textContent).toBe('3'), { timeout: 5000 })
+  }, 20000)
+
+  it('the To-dos card’s: the first ticks by itself and folds away, the bar moves on, and the last brings All done for today', async () => {
+    const { tip } = await card('todos')
+    expect(tip.getAttribute('aria-label')).toBe('To-dos, a calm list')
+    expect(tip.querySelector('.cap')!.textContent).toBe('Tick one, and a line runs through it before it folds into Done. Today shows how much of the day is done.')
+    expect(tip.querySelector('.post-tsw')).toBeNull()
+    expect(tip.querySelector('.dn')!.textContent).toBe('0 of 3 done')
+    const first = tip.querySelector<HTMLElement>('.dr')!
+    await vi.waitFor(() => expect(first.getAttribute('aria-checked')).toBe('true'), { timeout: 4000 })
+    // Ticked, its line drawn through, then a moment to see it before it folds.
+    expect(first.isConnected).toBe(true)
+    await vi.waitFor(() => expect(first.isConnected).toBe(false), { timeout: 4000 })
+    expect(tip.querySelector('.dn')!.textContent).toBe('1 of 3 done')
+    const bar = tip.querySelector<HTMLElement>('.db i')!
+    await vi.waitFor(() => expect(parseFloat(bar.style.width)).toBeCloseTo(100 / 3, 0), { timeout: 2000 })
+
+    // By the keyboard: ticked, and as it folds the focus goes on to the one left.
+    const [next, last] = tip.querySelectorAll<HTMLElement>('.dr')
+    next.focus()
+    await userEvent.keyboard('{Enter}')
+    await vi.waitFor(() => expect(document.activeElement).toBe(last), { timeout: 4000 })
+    expect(next.isConnected).toBe(false)
+    last.click()
+    await vi.waitFor(() => expect(tip.querySelector('.dn')!.textContent).toBe('3 of 3 done'), { timeout: 4000 })
+    await vi.waitFor(() => expect(getComputedStyle(tip.querySelector('.dd')!).opacity).toBe('1'), { timeout: 2000 })
+    // The last gone, the keyboard on Back.
+    expect(document.activeElement).toBe(tip.querySelector('.bk'))
+  }, 20000)
+
+  it('the tracker’s: a Sent it? or the switch turned on while the plane flies is one more flight, after it lands (the review of 19 December)', async () => {
+    const { tip } = await card('tracker')
+    const plane = tip.querySelector<HTMLElement>('.tf')!
+    await vi.waitFor(() => expect(Number(plane.style.opacity)).toBeGreaterThan(0.9), { timeout: 3000, interval: 20 })
+    tip.querySelector<HTMLElement>('.ts')!.click()
+    tip.querySelector<HTMLElement>('.post-tsw')!.click()
+    await vi.waitFor(() => expect(tip.querySelector('.tc')!.textContent).toBe('1'), { timeout: 4000 })
+    await vi.waitFor(() => expect(tip.querySelector('.tc')!.textContent).toBe('3'), { timeout: 8000 })
+  }, 20000)
+
+  it('what VoiceOver hears: the counts as they change, All done once it is, and not the page’s ‹ (the review of 19 December)', async () => {
+    const tracker = await card('tracker', 0)
+    expect(tracker.tip.querySelector('.tb')!.getAttribute('aria-hidden')).toBe('true')
+    expect(tracker.tip.querySelector('.tc')!.getAttribute('aria-live')).toBe('polite')
+    tracker.m.player.destroy()
+    tracker.m.stage.remove()
+    mounted = mounted.filter((one) => one !== tracker.m)
+    const { tip } = await card('todos')
+    expect(tip.querySelector('.dn')!.getAttribute('aria-live')).toBe('polite')
+    const all = tip.querySelector<HTMLElement>('.dd')!
+    expect(all.getAttribute('aria-live')).toBe('polite')
+    expect(all.textContent).toBe('')
+    for (const row of tip.querySelectorAll<HTMLElement>('.dr')) row.click()
+    await vi.waitFor(() => expect(all.textContent).toBe('All done for today'), { timeout: 5000 })
+  }, 20000)
+
+  it('the To-dos card’s bar moves on smoothly when ticks fold together (the review of 19 December)', async () => {
+    const { tip } = await card('todos')
+    const bar = tip.querySelector<HTMLElement>('.db i')!
+    const rows = [...tip.querySelectorAll<HTMLElement>('.dr')]
+    // The first ticks by itself; the other two together, so they fold together and the bar moves on twice at once.
+    await vi.waitFor(() => expect(rows[0].isConnected).toBe(false), { timeout: 4000 })
+    await vi.waitFor(() => expect(parseFloat(bar.style.width)).toBeCloseTo(100 / 3, 1), { timeout: 2000 })
+    rows[1].click()
+    rows[2].click()
+    let was = parseFloat(bar.style.width),
+      most = 0
+    await vi.waitFor(
+      async () => {
+        await frames()
+        const now = parseFloat(bar.style.width) || 0
+        most = Math.max(most, Math.abs(now - was))
+        was = now
+        expect(now).toBeCloseTo(100, 1)
+      },
+      { timeout: 6000, interval: 0 },
+    )
+    expect(most).toBeLessThan(15)
+  }, 20000)
+
+  it('their words fit: each caption above Back, and the tracker’s switch line in its row, on or off', async () => {
+    for (const show of ['tracker', 'todos', 'menu'] as const) {
+      const { m, tip } = await card(show, 0)
+      const below = (a: string, b: string) => tip.querySelector(a)!.getBoundingClientRect().bottom - tip.querySelector(b)!.getBoundingClientRect().top
+      expect(below('.cap', '.bk'), show).toBeLessThanOrEqual(0)
+      expect(below('.tt', '.dm'), show).toBeLessThanOrEqual(0)
+      if (show === 'tracker') {
+        const inRow = () => tip.querySelector('.fs small')!.getBoundingClientRect().bottom - tip.querySelector('.fs')!.getBoundingClientRect().bottom
+        expect(inRow()).toBeLessThanOrEqual(0)
+        tip.querySelector<HTMLElement>('.post-tsw')!.click()
+        expect(inRow()).toBeLessThanOrEqual(0)
+        expect(below('.fs', '.cap')).toBeLessThanOrEqual(0)
+      }
+      m.player.destroy()
+      m.stage.remove()
+      mounted = mounted.filter((one) => one !== m)
+    }
+  })
+
+  it('the menu’s: it opens by itself at Pin, each says what it does, and ••• shuts it and opens it again (copy draft §59)', async () => {
+    const { tip } = await card('menu')
+    expect(tip.getAttribute('aria-label')).toBe('A menu on every note')
+    expect(tip.querySelector('.cap')!.textContent).toBe('Tap ••• at the top of a note, or on its card. Everything you can do with it is there.')
+    expect(tip.querySelector('.post-tsw')).toBeNull()
+    const dots = tip.querySelector<HTMLElement>('.mb')!,
+      menu = tip.querySelector<HTMLElement>('.mm')!,
+      said = tip.querySelector<HTMLElement>('.ms')!
+    await vi.waitFor(() => expect(said.textContent).toBe('Keep it at the top of your notes.'), { timeout: 4000 })
+    expect(menu.hidden).toBe(false)
+    expect(dots.getAttribute('aria-expanded')).toBe('true')
+    // Each says its own, on one line of the foot, and the menu keeps clear of it.
+    const rows = [...menu.querySelectorAll<HTMLElement>('button')]
+    expect(rows.map((row) => row.textContent)).toEqual(['Pin', 'Folder', 'Remind me', 'Find', 'Add to it…', 'Writing tools…', 'Share…'])
+    const lines = new Set<string>()
+    for (const row of rows) {
+      row.click()
+      lines.add(said.textContent!)
+      expect(menu.querySelectorAll('.on')).toHaveLength(1)
+      expect(row.classList.contains('on')).toBe(true)
+      expect(said.scrollWidth, said.textContent!).toBeLessThanOrEqual(said.clientWidth)
+      expect(row.scrollWidth, row.textContent!).toBeLessThanOrEqual(row.offsetWidth)
+    }
+    expect(lines.size).toBe(7)
+    expect(menu.offsetTop + menu.offsetHeight).toBeLessThanOrEqual(said.offsetTop)
+    dots.click()
+    expect(menu.hidden).toBe(true)
+    expect(said.textContent).toBe('')
+    dots.click()
+    expect(menu.hidden).toBe(false)
+  }, 20000)
+
+  it('the menu’s: opened and shut before it would by itself, it’s left as it is', async () => {
+    const { tip } = await card('menu')
+    const dots = tip.querySelector<HTMLElement>('.mb')!
+    dots.click()
+    dots.click()
+    await pause(1600)
+    expect(tip.querySelector<HTMLElement>('.mm')!.hidden).toBe(true)
+  })
+
+  it('the letter’s paper is as deep as it says, in three even folds, and folded it fits in its envelope (the owner’s word on build 83)', async () => {
+    const m = mount({ letter: LETTER_1_21_0, reread: true, keep: 'none' })
+    expect(m.stage.querySelector<HTMLElement>('.post-flat')!.offsetHeight).toBe(3 * LETTER_1_21_0.third!)
+    const panels = [...m.stage.querySelectorAll<HTMLElement>('.post-pn')]
+    expect(panels.map((panel) => panel.offsetTop).sort((a, b) => a - b)).toEqual([0, 1, 2].map((k) => k * LETTER_1_21_0.third!))
+    const shut = mount({ letter: LETTER_1_21_0, keep: 'none' })
+    const letter = shut.stage.querySelector<HTMLElement>('.post-letter')!
+    const foot = letter.offsetTop + 2 * LETTER_1_21_0.third!
+    expect(foot).toBeLessThanOrEqual(196 + 190 - 6)
+    // As the 1.20.0 letter's paper was: a letter that says no depth has the sketch's.
+    expect(mount({ letter: ENVELOPE, reread: true, keep: 'none' }).stage.querySelector<HTMLElement>('.post-flat')!.offsetHeight).toBe(330)
+  })
+
+  it('with no motion: the plane’s count at once, and the first to-do already gone', async () => {
+    const tracker = await card('tracker', 0)
+    await vi.waitFor(() => expect(tracker.tip.querySelector('.tc')!.textContent).toBe('1'))
+    expect(tracker.tip.querySelector<HTMLElement>('.tf')!.style.opacity).toBe('')
+    tracker.m.player.destroy()
+    tracker.m.stage.remove()
+    mounted = mounted.filter((one) => one !== tracker.m)
+    const todos = await card('todos', 0)
+    await vi.waitFor(() => expect(todos.tip.querySelector('.dn')!.textContent).toBe('1 of 3 done'))
+    expect(todos.tip.querySelectorAll('.dr')).toHaveLength(2)
+    expect(parseFloat(todos.tip.querySelector<HTMLElement>('.db i')!.style.width)).toBeCloseTo(100 / 3, 2)
   })
 })

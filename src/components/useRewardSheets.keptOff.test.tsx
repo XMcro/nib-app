@@ -52,6 +52,8 @@ function App({ settled = true }: { settled?: boolean }) {
     christmas: false,
     market: {
       points: 0,
+      received: [],
+      trades: [],
       login,
       collect: () => {
         setLogin(null)

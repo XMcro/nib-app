@@ -9,7 +9,7 @@ import * as items from './db/items'
 import { fileActions } from './fileActions'
 import { SaveRefused } from './lib/download'
 
-const mocks = vi.hoisted(() => ({ download: vi.fn(async () => {}) }))
+const mocks = vi.hoisted(() => ({ download: vi.fn(async (..._: unknown[]): Promise<unknown> => undefined) }))
 vi.mock('./lib/download', async (actual) => ({ ...(await actual<typeof import('./lib/download')>()), download: mocks.download }))
 
 const body = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] })
@@ -24,7 +24,8 @@ function actions(features = true) {
 
 beforeEach(async () => {
   await db.items.clear()
-  mocks.download.mockReset().mockResolvedValue(undefined)
+  // Handed over, as lib/download says of one that went.
+  mocks.download.mockReset().mockResolvedValue(true)
   setNotice.mockClear()
   askPlus.mockClear()
 })
@@ -122,6 +123,17 @@ describe('exporting the ones picked', () => {
     expect(setNotice).toHaveBeenCalledTimes(1)
     expect(setNotice).toHaveBeenLastCalledWith('Couldn’t export those. Your writing is safe here.')
   })
+
+  // The Save panel cancelled, or the share sheet put away: there's no zip for a locked one to be missing from (the audit of 19 December, L17).
+  it('says nothing of a locked one left out of a zip the writer didn’t take', async () => {
+    const one = await items.create('note', body('In the open'))
+    const two = await items.create('note', body('Under lock'))
+    await lock(two)
+    mocks.download.mockResolvedValue(false)
+    await actions().exportMany([one, two], 'md', () => {})
+    expect(mocks.download).toHaveBeenCalledTimes(1)
+    expect(setNotice).not.toHaveBeenCalledWith('One locked note couldn’t be opened, so it isn’t in the zip.')
+  })
 })
 
 // Seen on a Mac, 2026-11-12: with the Desktop in iCloud Drive, macOS wouldn't let Nib save a backup there, and Nib said nothing.
@@ -138,3 +150,36 @@ describe('a folder the Mac won’t save into', () => {
     expect(setNotice).toHaveBeenLastCalledWith(refused)
   })
 })
+
+describe('“Sending it somewhere?” after one note or page is handed over (Docs/scope-1.21.0.md, the tracker on)', () => {
+  function tracked(open: string) {
+    const keepTrack = vi.fn()
+    const session = { flush: async () => {}, guarded: async (action: () => Promise<unknown>) => action(), whenSaved: async (run: (id: string) => Promise<void>) => run(open) } as unknown as OpenDocument
+    return { keepTrack, actions: fileActions({ session, setNotice, features: true, askPlus, everything: [], theme: 'light' as Theme, sort: 'recent' as Sort, setImportReport: vi.fn(), onRestored: vi.fn(), keepTrack }) }
+  }
+  const sending = () => setNotice.mock.calls.map(([notice]) => notice).find((notice) => notice?.text === 'Sending it somewhere?')
+
+  it('follows one handed over, and opens Add for it', async () => {
+    mocks.download.mockResolvedValue(true)
+    const id = await items.create('note', body('Weather Coming'))
+    const { actions, keepTrack } = tracked(id)
+    await actions.exportCurrent()
+    await vi.waitFor(() => expect(sending()).toBeTruthy())
+    sending().action.run()
+    // Once it's looked that the note's still there (the audit of 19 December).
+    await vi.waitFor(() => expect(keepTrack).toHaveBeenCalledWith({ document: id }))
+  })
+
+  it('not a template, nor a note in the trash, as “Sent it?” isn’t over one (the review of 19 December)', async () => {
+    mocks.download.mockResolvedValue(true)
+    const template = await items.create('note', body('A letter to an editor'))
+    await db.items.update(template, { template: true })
+    const trashed = await items.create('note', body('Put away'))
+    await db.items.update(trashed, { deletedAt: Date.now() })
+    for (const id of [template, trashed]) await tracked(id).actions.exportCurrent()
+    await vi.waitFor(() => expect(mocks.download).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sending()).toBeUndefined()
+  })
+})
+

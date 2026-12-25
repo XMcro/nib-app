@@ -382,7 +382,9 @@ export function GoalEditor({ goal, onCancel, onSave, dateLabel = 'By' }: { goal:
           value={deadline}
           onChange={(event) => setDeadline(event.target.value)}
           aria-label="Deadline, optional"
-          className={`${field} max-w-[130px]`}
+          // Without the system's look: with it, an iPhone keeps a date's padding outside its width, and it comes out
+          // wider than this (the device check of 19 December, as the tracker's dates). Tapped, it still raises the system's own picker.
+          className={`${field} max-w-[130px] appearance-none`}
         />
       </label>
       <div className="flex justify-end gap-3">

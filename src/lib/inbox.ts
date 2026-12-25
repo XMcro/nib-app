@@ -8,7 +8,6 @@ import { asFolder } from './folders'
 import { DOC_BUDGET, allowedImageSrc, toDataUrl } from './image'
 import { withWebPage } from './importApps'
 import { keepOriginal, keepsFiles } from './originals'
-import { SPRINT_LENGTHS } from './sprint'
 import { countWords } from './stats'
 import { plainText } from './text'
 import { isLocked } from './vault'
@@ -16,7 +15,7 @@ import { notWrittenHere } from './writtenHere'
 import { nameOf } from './fountain'
 
 /**
- * Quick capture. The share extension and Shortcuts write captures to an inbox
+ * Quick capture. The share extension writes captures to an inbox
  * in the App Group (ios/App/App/NibInbox.swift); the app empties it into
  * notes on launch and whenever it comes back to the front.
  *
@@ -63,7 +62,7 @@ interface NibInbox {
   plus(options: { active: boolean }): Promise<void>
   /** What the widgets show (lib/widgets), as JSON; none takes it away. Kept without books or notes while Lock Nib is on (NibInboxPlugin.swift). */
   widgets(options: { snapshot?: string }): Promise<void>
-  /** nib:// links (`linkAction`), from a widget or Shortcuts. */
+  /** nib:// links (`linkAction`), from a widget. */
   addListener(event: 'openUrl', listener: (event: { url: string }) => void): Promise<PluginListenerHandle>
 }
 
@@ -215,21 +214,18 @@ async function drain(addToOpen: (id: string, content: JSONContent[]) => boolean,
   return saved.length + added
 }
 
-export type LinkAction = 'new-note' | 'new-page' | 'plus' | { open: string } | { book: string } | { sprint: number } | { group: string }
+export type LinkAction = 'new-note' | 'new-page' | 'plus' | { open: string } | { book: string } | { group: string }
 
 /**
  * What a nib:// link asks for, or null for one Nib does not know: a new note
  * or page, a document by its id (nib://open/<id>), a book by its folder's
  * name (nib://book/<name>, its slashes and all encoded), or the Plus screen
- * (nib://plus, from a widget that's with Plus), from the widgets; or a sprint
- * of one of its lengths (nib://sprint/25), from Shortcuts.
+ * (nib://plus, from a widget that's with Plus), from the widgets.
  */
 export function linkAction(url: string): LinkAction | null {
   if (url === 'nib://new-note') return 'new-note'
   if (url === 'nib://new-page') return 'new-page'
   if (url === 'nib://plus') return 'plus'
-  const sprint = /^nib:\/\/sprint\/(\d{1,3})$/.exec(url)
-  if (sprint && SPRINT_LENGTHS.includes(Number(sprint[1]))) return { sprint: Number(sprint[1]) }
   const opened = /^nib:\/\/open\/([\w-]{1,100})$/.exec(url)
   if (opened) return { open: opened[1] }
   // An invite to a writing group, from its link's page (site/g): its code, read as one typed is.

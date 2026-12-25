@@ -1,12 +1,14 @@
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { GROUPS_SHARE_PLUS, ShareToGroup } from './components/GroupsPanel'
-import { liveGroups, readGroups } from './groups/store'
+import { freeShareOf, liveGroups, loadFreeShare, readFreeShare, readGroups, useGroupCount } from './groups/store'
 import { useGroupComments } from './groups/useGroupComments'
 import { joinedSprint, joinSprint, useGroupSprint } from './groups/useGroupSprint'
 import type { GroupSprint } from './groups/api'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/react'
 import { CommandPalette, type Command } from './components/CommandPalette'
+import { under, type DropAt } from './components/DropList'
+import { Dots, NoteMenu } from './components/NoteMenu'
 import { WritingStamps } from './components/StampPage'
 import { ImportReport } from './components/ImportReport'
 import { VaultDialog } from './components/VaultDialog'
@@ -18,15 +20,18 @@ import { CountsAsk, FeedbackDialog, FeedbackOffer, ShareNibDialog } from './comp
 import { YearCardOffer } from './components/Goals'
 import { BuddyCorner, BuddyOffer, BuddyPanel } from './components/Buddy'
 import { InvitationsOffer } from './components/InvitationsOffer'
+import { TrackerOff } from './components/TrackerOff'
+import { afterMoment } from './components/SmallMoments'
 import { HER_SENTENCE, HER_TITLE, keepFinishing, setBuddy, useBuddy } from './lib/buddy'
 import { useCheers } from './lib/cheers'
 import { Banner } from './components/Banner'
 import { Coin } from './components/Coin'
-import { Gear, Library } from './components/Library'
-import { useDocumentExpiry } from './components/useDocumentExpiry'
+import { Gear } from './components/Gear'
+import { Library, type CardMenu } from './components/Library'
+import { expiryRow, useDocumentExpiry } from './components/useDocumentExpiry'
 import { useFocusSounds } from './components/useFocusSounds'
 import { SOUNDS_PLUS } from './lib/focusSounds'
-import { useDocumentReminder } from './components/useDocumentReminder'
+import { reminderRow, useDocumentReminder } from './components/useDocumentReminder'
 import { dueOn } from './lib/expiry'
 import { localDay } from './lib/time'
 import { useExpiring } from './lib/useExpiring'
@@ -50,6 +55,7 @@ import { seedOf } from './editor/searchSeed'
 import { formatById, formatsAt } from './editor/formats'
 import { askForNote, notesAndTks } from './editor/NoteToSelf'
 import { ReadingBar } from './components/ReadingBar'
+import { PlaneIcon } from './components/SubmissionsButton'
 import { place as atFoot, RecordingBar, TranscribingBar, useWriting, VoiceConsent, VoiceLeft } from './components/RecordingBar'
 import { TryingLine } from './components/TryingLine'
 import { VoiceReady, type Keep } from './components/VoiceReady'
@@ -71,6 +77,8 @@ import { useStamps } from './lib/useStamps'
 import { FEEDBACK_GIFT, SHARE_GIFT } from './lib/market'
 import { useEndOpening } from './lib/opening'
 import * as vault from './lib/vault'
+import { shownTitle } from './lib/vault'
+import { liveShare } from './share'
 import { store, useEntitled, usePlus, type Entitlement } from './lib/plus'
 import { aboutToType, cardCame, leftAlone, quiet, sheetUp } from './lib/quiet'
 import { DAYS_ENDED, watchUpsell } from './lib/upsell'
@@ -84,9 +92,9 @@ import { askedAboutDevices } from './lib/newDevice'
 import { useRibbonOn } from './lib/ribbon'
 import { markWriterTypeAsked, putOffWriterType, writerTypeDue } from './lib/writerTypeAsked'
 import { offNotice } from './lib/featureList'
-import { useFeatures, type Feature } from './lib/features'
+import { trackerTold, trackerToTell, useFeatures, type Feature } from './lib/features'
 import { useTodos } from './lib/todoStore'
-import { countIn } from './lib/todoViews'
+import { dayOf } from './lib/todoViews'
 import { Todos } from './components/Todos'
 import { isScreenplay, nameOf, SCREENPLAY_PLUS } from './lib/fountain'
 import { useLibraryView } from './lib/useLibraryView'
@@ -113,14 +121,14 @@ import { fileActions } from './fileActions'
 import { useSharing } from './share/useSharing'
 import { copyText, SEALED_COPY } from './lib/clipboard'
 import { toMarkdown } from './lib/markdown'
-import { CANT_SAVE_OPEN, COPY_KEPT, NOTE_DELETED, NOTE_IN_TRASH, type Notice, useNotice } from './lib/notices'
+import { CANT_SAVE_OPEN, COPY_KEPT, LIST_LOOK_PLUS, NOTE_DELETED, NOTE_IN_TRASH, type Notice, useNotice } from './lib/notices'
 import { count, setCountsAnswer, useCounted } from './lib/counts'
 import { NEW_NOTE_SHORTCUT, LIBRARY_SHORTCUT, macApp, nativeApp, shortcut, touchApp } from './lib/platform'
 import { countWords } from './lib/stats'
 import { plainText } from './lib/text'
 import { BLOG_PLUS } from './lib/blog'
 import { AUDIO_PLUS } from './lib/readAloud'
-import { readSubmissions, submissionsOf, SUBMISSIONS_PLUS } from './lib/submissions'
+import { readSubmissions, standing, submissionsOf, SUBMISSIONS_PLUS, useSubmissions, type Piece } from './lib/submissions'
 import { backupsStopped, dueBackupFailed } from './lib/backupFolder'
 import { Stars } from './lib/stars'
 import { useSwitchOnWhatArrives } from './lib/madeWith'
@@ -150,7 +158,9 @@ export function App() {
   const [libraryOpen, setLibraryOpen] = useState(true)
   // A refused paste or drop. Transient, and shown whether or not the library is
   // up: the writer just tried to do something and nothing happened.
-  const [notice, setNotice] = useNotice()
+  const [notice, setNotice, noticesSaid] = useNotice()
+  // A coin's for coins earned, none for what's only said or gone well, or the warning's own (components/Banner).
+  const noticeSign = notice?.coins ? <Coin size={13} /> : notice?.plain || notice?.good ? null : undefined
   const [focusMode, setFocusMode] = useState(false)
   const [subscription, setSubscription, plusKnown] = usePlus()
   // Stamps, free: a pack a day, the first time Nib opens that day, in the app, and coins for coming back.
@@ -195,14 +205,14 @@ export function App() {
     // As Markdown: the editor's own reading-out leaves a footnote's words behind, and a list's and a table's shape. Private
     // by the note open being locked, as the editor's own copy is: `sealedOpen` is only while its words aren't on screen.
     const locked = activeItem !== undefined && vault.isLocked(activeItem)
-    void copyText(toMarkdown(editor.getJSON()), undefined, locked ? SEALED_COPY : undefined).then(() => setNotice('Copied.'), () => setNotice('Couldn’t copy. Select the text and copy it yourself.'))
+    void copyText(toMarkdown(editor.getJSON()), undefined, locked ? SEALED_COPY : undefined).then(() => setNotice({ text: 'Copied.', good: true }), () => setNotice('Couldn’t copy. Select the text and copy it yourself.'))
     // And back to the writing: left on the button, what's typed next would go nowhere.
     editor.commands.focus()
   }
 
   /** The recording compressed and handed to the Save dialog or share sheet; nothing deleted, as a cancelled one looks saved. */
   async function saveVoiceCopy(transcript: Transcript) {
-    setNotice('Making a copy of the recording…')
+    setNotice({ text: 'Making a copy of the recording…', good: true })
     try {
       const { path } = await recorder.compress({ id: transcript.id, name: voiceFileName(transcript.startedAt) })
       setNotice(null)
@@ -223,7 +233,7 @@ export function App() {
     const body = voiceNoteBody(transcript)
     try {
       if (keep === 'attach') {
-        setNotice('Attaching the recording…')
+        setNotice({ text: 'Attaching the recording…', good: true })
         const name = voiceFileName(transcript.startedAt)
         const { path } = await recorder.compress({ id: transcript.id, name })
         const attached = await keepAttached(new File([new Uint8Array(await takeExport(path))], name, { type: 'audio/mp4' }), false)
@@ -285,15 +295,28 @@ export function App() {
   const [dailyGoal, goalTarget, setGoalTarget, writtenToday, writtenEverywhere] = useDailyGoal(notes, [...pages, ...archived], nativeApp)
   // The kinds of writing picked in Settings → Features: off, a way to start one goes. And stamps: off, none of them comes up, rings or waits.
   const features = useFeatures()
+  // The tracker's ways in from a piece sent (keepTrack): none while it's off. Nor in a browser, which has no switch for
+  // it (lib/featureList), where 1.20.0's default left it on (the audit of 19 December).
+  const tracker = nativeApp && features.submissions
+  const tracking = tracker ? keepTrack : undefined
+  const groupCount = useGroupCount()
+  // Marked Nib Plus's, without it: once the App Store has said, or a subscriber's is marked so as Nib opens (the audit of 19 December).
+  const trackerPlus = entitled.known && !entitled.features
   useWritingCoins({ enabled: nativeApp, saying: features.stamps, written: writtenToday, today: rewards.today, market: rewards.market, say: setNotice })
   // A new writer's first steps (lib/firsts), each ticked as the app sees it done.
-  const firsts = useFirsts({ write: writtenToday > 0, page: pages.length > 0, focus: focusMode, commands: palette !== null })
+  // The ··· menu (components/NoteMenu): the open document's, or a card's, which says how it goes from the list.
+  const [menuFor, setMenuFor] = useState<{ at: DropAt; card?: CardMenu } | null>(null)
+  if (menuFor && Boolean(menuFor.card) !== showLibrary) setMenuFor(null)
+  const firsts = useFirsts({ write: writtenToday > 0, page: pages.length > 0, focus: focusMode, commands: palette !== null || (menuFor !== null && !menuFor.card) })
   const sprints = useSprint([...notes, ...pages], flush)
   // Requests from elsewhere for the settings panel (a "Plus" label leads to
   // Billing) and for the status line's forms (from the palette).
-  // To-dos (components/Todos), open, at a to-do if one was found by search.
-  const [todosOpen, setTodosOpen] = useState<{ at?: string } | null>(null)
+  // To-dos (components/Todos), open, at a to-do if one was found by search, grown from the bar's circle if from there.
+  const [todosOpen, setTodosOpen] = useState<{ at?: string; from?: { x: number; y: number } } | null>(null)
   const todoList = useTodos()
+  // How far the day's to-dos have come, for the ring of To-dos' button in the bar.
+  // Worked out only with To-dos on, and again only when the to-dos or the day change (the review of 19 December).
+  const theDay = useMemo(() => (features.todos ? dayOf(todoList, rewards.today) : null), [features.todos, todoList, rewards.today])
   // Whether Settings is open, as it tells (components/Settings): what was kept while stamps were off waits for it to close.
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsTo, setSettingsTo] = useState<{ view: 'main' | 'billing' | 'sync' | 'blog' | 'backupFolder' | 'features'; at: number; changeCode?: boolean; reason?: string } | null>(null)
@@ -314,7 +337,10 @@ export function App() {
   const buddy = useBuddy()
   const [buddyOpen, setBuddyOpen] = useState(false)
   // The open document's folder and categories (FilingDialog).
-  const [filingOpen, setFilingOpen] = useState(false)
+  // Being filed: the open document, or one from its card's ··· menu.
+  const [toFile, setToFile] = useState<string | null>(null)
+  // A row of Commands asked for from a card, run once its document is the one open (runOn).
+  const [asked, setAsked] = useState<{ id: string; row: string } | null>(null)
   // Add a picture from a link (lib/pictureLink), into the document open.
   const [pictureLink, setPictureLink] = useState(false)
   const attachInput = useRef<HTMLInputElement>(null)
@@ -332,7 +358,12 @@ export function App() {
   })
 
   const everything = useMemo(() => [...notes, ...pages], [notes, pages])
-  const activeItem = everything.find((item) => item.id === activeId) ?? setAside.find((item) => item.id === activeId)
+  const byId = (id: string | null) => everything.find((item) => item.id === id) ?? setAside.find((item) => item.id === id)
+  const activeItem = byId(activeId)
+  const filed = byId(toFile)
+  const menuItem = menuFor?.card ? byId(menuFor.card.id) : activeItem
+  // Gone meanwhile, trashed on another device say, its menu goes with it.
+  if (menuFor?.card && !menuItem) setMenuFor(null)
   // The note or page open, to put stamps on from the Stampbook (lib/placed).
   const stampsOnto =
     activeItem && !showLibrary
@@ -384,12 +415,17 @@ export function App() {
     jws: subscription.jws,
     askPlus,
     openNotes: () => panels.openReadersNotes(),
+    keepTrack: tracking,
+    features: entitled.features,
   })
   // The live list excludes trash, so a document trashed in another tab leaves
   // this editor holding an id that only `trash` still knows about. Do not
   // infer "gone" from a missing live-query hit: a draft's first save sets the
   // id before the query refreshes, and that is not a deletion.
   const activeTrashed = activeId !== null && trash.some((item) => item.id === activeId)
+  // "Sent it?" over the writing (Docs/scope-1.21.0.md): the tracker on, and a note or page of the writer's own open, not
+  // a template, nor one in the trash; not in focus mode, which keeps to the writing.
+  const sendable = Boolean(tracking && activeItem && !focusMode && !activeTrashed && activeItem.template !== true)
 
   // What `[[` offers and what each link on screen calls its note (lib/links).
   useEffect(() => setLinkable([...notes, ...pages, ...archived], trash), [notes, pages, archived, trash])
@@ -503,6 +539,8 @@ export function App() {
   const [groupLink, setGroupLink] = useState<{ code: string; at: number } | null>(null)
   // The open document shared with a writing group (components/GroupsPanel `ShareToGroup`), and comments on what's shared coming back as notes to self.
   const [sharingToGroup, setSharingToGroup] = useState(false)
+  // The one piece shared without Plus (groups/store `FreeShare`), read once, for Commands' row.
+  useEffect(() => void loadFreeShare(), [])
   // Read for each comment, and its editor only if it's the open document's, as addToOpen (the audit of 2026-12-12, B7).
   useGroupComments(() => {
     const open = currentId()
@@ -518,13 +556,13 @@ export function App() {
     joinSprint(group, sprint)
     void sprints.start(Math.max(1, (sprint.endsAt - Date.now()) / 60_000), sprint.endsAt)
   }
-  /** Whether a feature is turned off (lib/features), asked for from outside Nib's own rows (a link, a Shortcut, the Mac's menus): said then, with the way to turn it on. */
+  /** Whether a feature is turned off (lib/features), asked for from outside Nib's own rows (a link, the Mac's menus): said then, with the way to turn it on. */
   function saidOff(feature: Feature) {
     if (features[feature]) return false
     setNotice({ text: offNotice(feature), action: { label: 'Open Features', run: () => showInLibrary(() => setSettingsTo({ view: 'features', at: Date.now() })) } })
     return true
   }
-  useLaunchServices({ session, libraryRead: listed !== undefined, documents: everything, addToOpen, plus: entitled.features, plusKnown: entitled.known, changeKind, hideListOverText, open: openFromLibrary, openBook: (folder) => showInLibrary(() => { changeKind('page'); setPlace({ folder }) }), openTodo: (at) => features.todos && setTodosOpen({ at }), joinGroup: (code) => showInLibrary(() => setGroupLink({ code, at: Date.now() })), askPlus, sprint: { running: sprints.sprint !== null, start: sprints.start }, saidOff, setNotice })
+  useLaunchServices({ session, libraryRead: listed !== undefined, documents: everything, addToOpen, plus: entitled.features, plusKnown: entitled.known, changeKind, hideListOverText, open: openFromLibrary, openBook: (folder) => showInLibrary(() => { changeKind('page'); setPlace({ folder }) }), openTodo: (at) => features.todos && setTodosOpen({ at }), joinGroup: (code) => showInLibrary(() => setGroupLink({ code, at: Date.now() })), askPlus, saidOff, setNotice })
 
   /** Sync kept edits a lock beat as copies (sync/engine): say so, and seal them now if the vault is open. */
   function keptCopies() {
@@ -593,7 +631,7 @@ export function App() {
     // Said, with Undo: one tap of a card's × trashed it with nothing to take it back by (the audit of 2026-11-29).
     if (await guarded(() => items.remove(which).then(() => true))) {
       const all = [...trashed.current.ids, ...ids]
-      const said = { text: 'Moved to the trash.', action: { label: 'Undo', run: () => void guarded(() => Promise.all(all.map((id) => items.restore(id)))) } }
+      const said = { text: 'Moved to the trash.', good: true, action: { label: 'Undo', run: () => void guarded(() => Promise.all(all.map((id) => items.restore(id)))) } }
       trashed.current = { notice: said, ids: all }
       setNotice(said)
     }
@@ -603,7 +641,7 @@ export function App() {
   async function archive(ids: string[]) {
     if (await guarded(() => items.setArchived(ids, true).then(() => true))) {
       const all = [...archivedNow.current.ids, ...ids]
-      const said = { text: 'Moved to the archive.', action: { label: 'Undo', run: () => void guarded(() => items.setArchived(all, false)) } }
+      const said = { text: 'Moved to the archive.', good: true, action: { label: 'Undo', run: () => void guarded(() => items.setArchived(all, false)) } }
       archivedNow.current = { notice: said, ids: all }
       setNotice(said)
     }
@@ -633,6 +671,8 @@ export function App() {
     setImportReport,
     askPassword: (about) => new Promise((answer) => setPasswordAsked({ ...about, answer })),
     openBlog: () => showInLibrary(() => setSettingsTo({ view: 'blog', at: Date.now() })),
+    keepTrack: tracking,
+    noticesSaid,
     onRestored: () => {
       rereadTheme()
       rereadSort()
@@ -716,6 +756,19 @@ export function App() {
   }
 
   // What comes up without being asked for, and when (lib/useUnprompted).
+  // Submissions turned off at 1.21.0 (lib/features): said once, at a pause, to a writer with a submission kept and it off.
+  // Read as it is each time: the writer changing the switch tells it (lib/features setFeatures).
+  const [sayingTracker, setSayingTracker] = useState(false)
+  // Where they stand, for the bar's plane and the cards' Out (components/SubmissionsButton), by today as the stamps keep it.
+  const submissions = useSubmissions()
+  // Counted as they change, not at each draw of the app (the audit of 19 December).
+  const submitted = useMemo(() => standing(submissions, rewards.today), [submissions, rewards.today])
+  const keptSubmissions = submitted.kept > 0
+  const trackerDue = nativeApp && keptSubmissions && !features.submissions && trackerToTell()
+  function sayTracker() {
+    trackerTold()
+    setSayingTracker(true)
+  }
   const unprompted = useUnprompted({
     listed,
     writing: everything.length > 0,
@@ -731,13 +784,15 @@ export function App() {
     onlyHereDue,
     sayOnlyHere,
     typeDue,
+    trackerDue,
+    sayTracker,
     questionUp: upselling?.offered !== undefined,
   })
   const { asking, endAsking } = unprompted
   const keepsakes = useRewardSheets({ on: features.stamps, rewards, firsts, unprompted, everything, subscribed: entitled.subscribed, stampsOnto, theme, changeTheme, writeFrom, settingsOpen })
 
   useCounted(focusMode, 'focus_mode')
-  useCounted(filingOpen, 'filing_opened')
+  useCounted(toFile !== null, 'filing_opened')
   useCounted(upselling !== null, 'plus_offer_seen')
 
   // Free days of Plus over (lib/upsell): said once, at a pause. Only where Plus
@@ -788,6 +843,14 @@ export function App() {
     else openBilling(reason)
   }
 
+  // A piece just sent off, or about to be ("Sent it?", the line after an export, Compile or a shared draft): its
+  // submissions with the form up and the piece filled in, with Plus; without, Plus's offer (Docs/scope-1.21.0.md).
+  function keepTrack(piece: Piece) {
+    // Not yet known, as Nib opens: the form, which asks for Plus as one's added if there's none (components/Submissions).
+    if (unlimited) panels.addSubmission(piece)
+    else askPlus(SUBMISSIONS_PLUS)
+  }
+
   // A look of Plus's tried on without it (lib/trying): gone back at the next launch, or after a while away, said once.
   useTryingEnds({ active: entitled.features, known: entitled.known }, setNotice, askPlus)
   const typing = useWriting()
@@ -797,7 +860,7 @@ export function App() {
   const unlimited = entitled.features || !entitled.known
   // Free Nib also shows a folder's colour and icon, set with Plus, and asks for it to set one.
   function atLimit(kind: 'folder' | 'category' | 'look') {
-    setFilingOpen(false)
+    setToFile(null)
     // Past the first three, however many there are: imports keep theirs, and "3 folders is the most" read oddly beside a dozen (the audit of 2026-11-29).
     askPlus(
       kind === 'folder'
@@ -880,7 +943,7 @@ export function App() {
     if (!canSaveTemplate(templates.length, unlimited)) return askPlus(TEMPLATES_PLUS)
     await whenSaved(async (id) => {
       await guarded(async () => {
-        if (await items.saveAsTemplate(id)) setNotice('Saved as a template. It’s in Templates, in the library.')
+        if (await items.saveAsTemplate(id)) setNotice({ text: 'Saved as a template. It’s in Templates, in the library.', good: true })
       })
     })
   }
@@ -949,12 +1012,88 @@ export function App() {
     aloud.taste(() => setNotice({ text: ALOUD_TASTED, plain: true, action: { label: 'Nib Plus', run: () => askPlus(READ_ALOUD_PLUS) } }))
   }
 
+  // The row itself with Plus. Without, the row again, marked and asking for Plus, in the app, where it's sold, or `everywhere` (a browser's Billing says where).
+  const plusRow = (row: Command, reason: string, { everywhere = false } = {}): Command[] =>
+    entitled.features ? [row] : nativeApp || everywhere ? [{ ...row, badge: 'Plus', run: () => askPlus(reason) }] : []
+
+  // A Plus row with no mark while the one piece shared without Plus isn't shared yet, or is `document` (groups/store `FreeShare`).
+  const freely = (document: string, row: Command, reason: string) => {
+    const free = freeShareOf(readFreeShare(), readGroups(), document)
+    return free.here !== null ? [row] : plusRow(row, reason)
+  }
+  // A Plus row whose feature the writer has already made something with (`has`): what was made stays to open without Plus.
+  const kept = (has: boolean, row: Command, reason: string) => (has ? [{ ...row, kept: true }] : plusRow(row, reason))
+  // With sync on, where there's somewhere else for it to be; and always to take it off one that has it.
+  const deviceOnlyRow = (item: Item): Command[] =>
+    item.deviceOnly
+      ? [{ id: 'device-only', label: 'Sync to my other devices again', run: () => toggleDeviceOnly(item) }]
+      : sync.code !== null
+        ? [{ id: 'device-only', label: 'Keep on this device only', run: () => toggleDeviceOnly(item) }]
+        : []
+
+  /** A row of Commands for a document that isn't open: it opens, under the library, which stays, and the row is run. */
+  async function runOn(id: string, row: string) {
+    await select(id)
+    setAsked({ id, row })
+  }
+  const runAsked = useEffectEvent(({ id, row }: { id: string; row: string }) => {
+    if (activeItem?.id === id) buildCommands().find((command) => command.id === row)?.run()
+  })
+  useEffect(() => {
+    if (!asked) return
+    setAsked(null)
+    runAsked(asked)
+  }, [asked])
+
+  /** What a card's ··· menu is made from (lib/noteMenu): Commands' rows for the open document, for this one. */
+  function cardCommands(item: Item, card: CardMenu): Command[] {
+    const locked = vault.isLocked(item)
+    const sealed = locked && !vault.vaultOpen()
+    const on = (id: string, label = '', more: Partial<Command> = {}): Command => ({ id, label, run: () => void runOn(item.id, id), ...more })
+    const away = typeof item.archivedAt === 'number'
+    const list: Command[] = [
+      { id: 'pin', label: item.pinnedAt === undefined ? 'Pin this' : 'Unpin this', run: () => togglePin(item.id) },
+      ...(filingHidden(item) ? [] : [{ id: 'folder', label: 'Move to folder…', run: () => setToFile(item.id) }]),
+      // Sealed, it can't be written in as it is.
+      ...(item.readOnly || !sealed ? [{ id: 'read-only', label: item.readOnly ? 'Allow editing' : 'Make read-only', run: () => void guarded(() => items.setReadOnly(item.id, !item.readOnly)) }] : []),
+      ...deviceOnlyRow(item),
+      ...(item.template === true
+        ? []
+        : [
+            {
+              id: 'archive',
+              label: away ? 'Take out of the archive' : 'Move to the archive',
+              run: () => {
+                card.next()
+                if (away) void guarded(() => items.setArchived(item.id, false))
+                else void archive([item.id])
+              },
+            },
+          ]),
+      { id: 'trash-this', label: 'Move this to trash', run: card.trash },
+    ]
+    // Its words are sealed: nothing here that reads them.
+    if (!sealed) {
+      list.push(...reminderRow(item, () => void runOn(item.id, 'remind')), ...expiryRow(item, plusRow, () => void runOn(item.id, 'expiry')), on('export-one'))
+      if (isScreenplay(item)) list.push(on('export-fountain'), ...plusRow(on('export-fdx'), SCREENPLAY_PLUS))
+      list.push(...RICH_FORMATS.flatMap((format) => plusRow(on(`export-${format}`), RICH_EXPORT_PLUS)))
+      if (nativeApp) list.push(...plusRow(on('save-as-audio'), AUDIO_PLUS), ...plusRow(on('send-to-blog', 'Send to your blog'), BLOG_PLUS))
+      if (nativeApp && liveGroups(readGroups()).length > 0) list.push(...freely(item.id, on('share-group', 'Share with a writing group…'), GROUPS_SHARE_PLUS))
+      list.push(...kept(submissionsOf(readSubmissions(), { document: item.id }).length > 0, { id: 'submissions-here', label: '', run: () => panels.openSubmissions({ document: item.id }) }, SUBMISSIONS_PLUS))
+      if (locked) list.push(on('vault-unlock', 'Remove the lock'))
+      else {
+        const live = liveShare(item)
+        if (nativeApp) list.push(on('share-draft', 'Share a draft…', { kept: live !== undefined }), ...(live && !live.free ? [on('reader-notes', 'Notes from readers', { kept: true })] : []))
+        if (item.template !== true) list.push(on('save-template', 'Save as template'))
+        list.push(on('history', 'Version history'), on('duplicate'), ...plusRow(on('vault-lock', `Lock this ${item.kind}…`), lockPlus(item.kind), { everywhere: true }))
+      }
+    }
+    return withFeatures(list, features)
+  }
+
   function buildCommands(): Command[] {
-    // The row itself with Plus. Without, the row again, marked and asking for Plus, in the app, where it's sold, or `everywhere` (a browser's Billing says where).
-    const plusRow = (row: Command, reason: string, { everywhere = false } = {}): Command[] =>
-      entitled.features ? [row] : nativeApp || everywhere ? [{ ...row, badge: 'Plus', run: () => askPlus(reason) }] : []
-    // A Plus row whose feature the writer has already made something with (`has`): what was made stays to open without Plus.
-    const kept = (has: boolean, row: Command, reason: string) => (has ? [{ ...row, kept: true }] : plusRow(row, reason))
+    // How a row that picks another document opens its list: from the ··· menu on a touch screen, without the keyboard, as Commands from there.
+    const opened = palette ?? (menuFor && matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard')
     const list: Command[] = [
       { id: 'new-note', label: 'New note', hint: NEW_NOTE_SHORTCUT, run: () => startNew('note', { typing: true }) },
       { id: 'new-page', label: 'New page', run: () => startNew('page') },
@@ -988,18 +1127,13 @@ export function App() {
         // A template is apart already, in Templates (lib/templates).
         ...(activeItem.template === true ? [] : [{ id: 'archive', label: typeof activeItem.archivedAt === 'number' ? 'Take out of the archive' : 'Move to the archive', run: () => toggleArchived(activeItem) }]),
         { id: 'read-only', label: activeItem.readOnly ? 'Allow editing' : 'Make read-only', run: () => void guarded(() => items.setReadOnly(activeItem.id, !activeItem.readOnly)) },
-        // With sync on, where there's somewhere else for it to be; and always to take it off one that has it.
-        ...(activeItem.deviceOnly
-          ? [{ id: 'device-only', label: 'Sync to my other devices again', run: () => toggleDeviceOnly(activeItem) }]
-          : sync.code !== null
-            ? [{ id: 'device-only', label: 'Keep on this device only', run: () => toggleDeviceOnly(activeItem) }]
-            : []),
+        ...deviceOnlyRow(activeItem),
         // A locked note is filed only while the vault is open (lib/folders filingHidden).
         ...(filingHidden(activeItem)
           ? []
           : [
-              { id: 'folder', label: 'Move to folder…', run: () => setFilingOpen(true) },
-              { id: 'categories', label: 'Categories…', run: () => setFilingOpen(true) },
+              { id: 'folder', label: 'Move to folder…', run: () => setToFile(activeItem.id) },
+              { id: 'categories', label: 'Categories…', run: () => setToFile(activeItem.id) },
             ]),
         // A locked document keeps no history, and its sealed text can't be copied.
         ...(locked
@@ -1013,9 +1147,10 @@ export function App() {
         ...plusRow({ id: 'notes-to-self', label: 'Notes to self and TKs', run: panels.openNotesToSelf, kept: !features.notesToSelf && writing !== null && notesAndTks(writing.state.doc).length > 0 }, NOTES_LIST_PLUS),
         // Those it already has stay to open without Plus (adding one asks for it, in the panel).
         ...kept(submissionsOf(readSubmissions(), { document: activeItem.id }).length > 0, { id: 'submissions-here', label: 'Submissions of this one…', run: () => panels.openSubmissions({ document: activeItem.id }) }, SUBMISSIONS_PLUS),
-        // To a writing group this writer is in (components/GroupsPanel `ShareToGroup`): Plus, as the server checks.
-        ...(nativeApp && liveGroups(readGroups()).length > 0 ? plusRow({ id: 'share-group', label: 'Share with a writing group…', run: () => setSharingToGroup(true) }, GROUPS_SHARE_PLUS) : []),
-        ...beside.commands(plusRow, palette),
+        // To a writing group this writer is in (components/GroupsPanel `ShareToGroup`): Plus, as the server checks, but for
+        // the one piece shared without it (groups/store `FreeShare`), not shared yet or this one, which has no mark.
+        ...(nativeApp && liveGroups(readGroups()).length > 0 ? freely(activeItem.id, { id: 'share-group', label: 'Share with a writing group…', run: () => setSharingToGroup(true) }, GROUPS_SHARE_PLUS) : []),
+        ...beside.commands(plusRow, opened),
         { id: 'export-one', label: 'Export this one as Markdown', run: () => void exportCurrent() },
         // A screenplay as Fountain, free always, and as Final Draft with Plus (lib/fdx).
         ...(isScreenplay(activeItem)
@@ -1072,7 +1207,7 @@ export function App() {
     // The vault: lock needs Plus; opening, unlocking and closing never do.
     if (activeItem && !locked) {
       const what = activeItem.kind === 'page' ? 'page' : 'note'
-      list.push(...plusRow({ id: 'vault-lock', label: `Lock this ${what}…`, run: () => void lockCurrent() }, `Locking a ${what} behind the vault’s own passcode is part of Nib Plus.`, { everywhere: true }))
+      list.push(...plusRow({ id: 'vault-lock', label: `Lock this ${what}…`, run: () => void lockCurrent() }, lockPlus(what), { everywhere: true }))
     }
     if (activeItem && locked && vault.vaultOpen()) list.push({ id: 'vault-unlock', label: 'Remove the lock', run: () => void unlockCurrent() })
     // If the code has got out: Sync, asking.
@@ -1147,7 +1282,7 @@ export function App() {
     // The Format menu is the same for both; a note just has no headings or
     // tables, and the row and column commands need the caret in a table.
     const format = formatById(id)
-    if (format && editorRef.current && !editorRef.current.isEditable) return setNotice('This is read-only. To change it, choose Allow editing in Commands.')
+    if (format && editorRef.current && !editorRef.current.isEditable) return setNotice('This is read-only. To change it, choose Allow editing in the ••• menu.')
     if (format && kind === 'note' && format.pagesOnly) {
       return setNotice(id.startsWith('table-') ? 'Tables are for pages.' : 'Titles and headings are for pages.')
     }
@@ -1244,11 +1379,13 @@ export function App() {
             onSend={() => {
               void rememberOffered()
               endAsking()
-              setFeedbackOpen('idea')
+              // Once the offer has grown into it (components/SmallMoments).
+              afterMoment(() => setFeedbackOpen('idea'))
             }}
             onClose={endAsking}
           />
         )}
+        {sayingTracker && <TrackerOff onClose={() => setSayingTracker(false)} />}
         {asking === 'invitations' && (
           <InvitationsOffer
             onYes={async () => {
@@ -1268,7 +1405,8 @@ export function App() {
             onAnswer={(yes) => {
               setBuddy(yes)
               endAsking()
-              if (yes) setBuddyOpen(true)
+              // Once it has landed in its corner (components/SmallMoments).
+              if (yes) afterMoment(() => setBuddyOpen(true))
             }}
             onClose={endAsking}
           />
@@ -1277,16 +1415,18 @@ export function App() {
         {buddyOpen && <BuddyPanel onClose={() => setBuddyOpen(false)} plus={entitled.features} wrote={writtenToday > 0 || !nativeApp} onFinish={() => void finishHerSentence()} />}
         {feedbackOpen && <FeedbackDialog key={feedbackOpen} kind={feedbackOpen} subscribed={entitled.subscribed} synced={sync.code !== null} onGift={() => rewards.market.giftPlus(FEEDBACK_GIFT)} onClose={() => setFeedbackOpen(null)} />}
         {sharingNib && <ShareNibDialog subscribed={entitled.subscribed} given={rewards.market.trades.some(({ id }) => id === SHARE_GIFT.id)} onGift={() => rewards.market.giftPlus(SHARE_GIFT)} onClose={() => setSharingNib(false)} />}
-        {upselling && <UpgradeDialog reason={upselling.reason} offered={upselling.offered} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
-        {welcoming && (
-          <PlusWelcome
-            onDone={() => {
-              setWelcoming(null)
-              welcoming.then?.()
-            }}
+        {panels.submissions}
+        {filed && !filingHidden(filed) && <FilingDialog targets={[filed]} library={library} run={(action) => void guarded(action)} onClose={() => setToFile(null)} unlimited={unlimited} onLimit={atLimit} />}
+        {menuFor && (!menuFor.card || menuItem) && (
+          <NoteMenu
+            at={menuFor.at}
+            kind={menuItem?.kind ?? kind}
+            title={menuItem ? shownTitle(menuItem) : `New ${kind}`}
+            commands={menuFor.card ? cardCommands(menuItem!, menuFor.card) : buildCommands()}
+            onAll={menuFor.card ? undefined : () => setPalette(matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard')}
+            onClose={() => setMenuFor(null)}
           />
         )}
-        {filingOpen && activeItem && !filingHidden(activeItem) && <FilingDialog targets={[activeItem]} library={library} run={(action) => void guarded(action)} onClose={() => setFilingOpen(false)} unlimited={unlimited} onLimit={atLimit} />}
         {pictureLink && editorRef.current && <PictureLinkDialog editor={editorRef.current} onClose={() => setPictureLink(false)} />}
         {/* The system's own picker for Attach a file…, which the command opens. */}
         <input
@@ -1311,10 +1451,11 @@ export function App() {
           <ShareToGroup
             item={activeItem}
             jws={subscription.active ? subscription.jws : undefined}
+            known={entitled.known}
             onPlus={() => askPlus(GROUPS_SHARE_PLUS)}
             onDone={(said) => {
               setSharingToGroup(false)
-              setNotice(said)
+              setNotice({ text: said, good: true })
             }}
             onClose={() => setSharingToGroup(false)}
           />
@@ -1343,7 +1484,26 @@ export function App() {
         {sounds.dialog}
         {sharing.dialog}
         {/* Again at a to-do, from a notification tapped while it's open: drawn afresh there. */}
-        {todosOpen && features.todos && <Todos key={todosOpen.at ?? ''} startAt={todosOpen.at ? { id: todosOpen.at } : undefined} onClose={() => setTodosOpen(null)} />}
+        {todosOpen && features.todos && (
+          <Todos
+            key={todosOpen.at ?? ''}
+            startAt={todosOpen.at ? { id: todosOpen.at } : undefined}
+            from={todosOpen.from}
+            // A list's colour and icon are a folder's, set with Plus and shown without (`atLimit`). Not while the App Store has yet to say, as Nib opens.
+            onPlus={unlimited ? undefined : () => askPlus(LIST_LOOK_PLUS)}
+            onClose={() => setTodosOpen(null)}
+          />
+        )}
+        {/* Plus's offer, and its welcome once bought there. After every sheet that asks for it, To-dos the last of them (a list's colour and icon): over it, and in the one place, or it would be drawn afresh, a purchase half made, as To-dos opened under it. */}
+        {upselling && <UpgradeDialog reason={upselling.reason} offered={upselling.offered} onEntitlement={changePlus} onClose={() => setUpselling(null)} />}
+        {welcoming && (
+          <PlusWelcome
+            onDone={() => {
+              setWelcoming(null)
+              welcoming.then?.()
+            }}
+          />
+        )}
         {/* A screen of its own, opened by a gear. */}
         <Settings
           theme={theme}
@@ -1385,6 +1545,7 @@ export function App() {
         <Library
           open={showLibrary}
           onOpenSettings={openSettings}
+          onOpenFeatures={() => setSettingsTo({ view: 'features', at: Date.now() })}
           stamps={keepsakes.library}
           kind={kind}
           onKindChange={changeKind}
@@ -1403,6 +1564,7 @@ export function App() {
           onDelete={destroy}
           onArchive={(ids) => void archive(ids)}
           onTogglePin={togglePin}
+          onMenu={(at, card) => setMenuFor({ at, card })}
           onNew={newToType}
           onNewScreenplay={features.screenplays && (entitled.features || nativeApp) ? () => startNew('page', { screenplay: true, typing: true }) : undefined}
           screenplayPlus={!entitled.features}
@@ -1414,6 +1576,7 @@ export function App() {
           place={place}
           onPlaceChange={setPlace}
           library={library}
+          chips={libraryView.chips}
           archived={archived.length}
           templates={templates.length}
           all={[...everything, ...setAside]}
@@ -1425,20 +1588,22 @@ export function App() {
           notice={showLibrary && notice ? notice.text : null}
           // One that isn't about the document in front: Undo, for what expired (lib/useExpiring).
           noticeAction={notice?.docKey === undefined ? notice?.action : undefined}
-          noticeSign={notice?.coins ? <Coin size={13} /> : notice?.plain ? null : undefined}
+          noticeSign={noticeSign}
           onDismissNotice={() => setNotice(null)}
           plus={entitled.features}
           sync={sync}
           panel={panels.panel}
           // Books off, only the way to start one goes: a book already made keeps its Manuscript (the audit of 2026-12-12).
           manuscript={features.manuscripts || (place && 'folder' in place && madeBook(pages, place.folder)) ? panels.manuscript : null}
-          todos={features.todos ? { count: countIn(todoList, { kind: 'today' }, rewards.today), onOpen: (at) => setTodosOpen(at ? { at } : {}) } : null}
+          todos={theDay ? { count: theDay.of - theDay.done, done: theDay.done, onOpen: (at, from) => setTodosOpen({ at, from }) } : null}
+          submissions={tracker ? { due: submitted.due, kept: submitted.kept, accepted: submitted.accepted, out: submitted.out, plus: trackerPlus && !keptSubmissions, onOpen: (from) => panels.openSubmissions(undefined, from) } : null}
+          groups={nativeApp && features.groups ? { count: groupCount, onOpen: panels.openGroups } : null}
           onManage={panels.manageFolders}
           />
         {/* In Nib Plus's colours with Plus (components/Buddy). Here, so a sheet
             holds it out of reach with the rest, and Tab comes to it after the
             library, in the corner it's drawn in (the audit of 2026-11-29). */}
-        {buddy && !focusMode && <BuddyCorner onOpen={() => setBuddyOpen(true)} plus={entitled.features} />}
+        {buddy && !focusMode && <BuddyCorner library={showLibrary} onOpen={() => setBuddyOpen(true)} plus={entitled.features} />}
         {/* main stays put so the outline rail does not scroll with the text. */}
         {/* Under the library while it's open, so out of reach as well as out of sight. */}
         {/* With a document beside, the writing has the left half of main, and
@@ -1454,22 +1619,36 @@ export function App() {
           {/* Both can be true at once and both are actionable, so they stack.
               pointer-events sit on the children, or the gap between them would
               swallow clicks meant for the text underneath. */}
-          <div className="pointer-events-none absolute top-3 right-3 z-10 flex flex-col items-end gap-2 max-sm:left-3">
-            {/* A touch screen has no ⌘K, and history, focus mode and duplicate
-                live only in the palette. Kept through focus mode, which has no
-                other way out without a keyboard. */}
+          <div className="pointer-events-none absolute top-[calc(0.75rem-var(--nib-row-up,0px))] right-3 z-10 flex flex-col items-end gap-2 max-sm:left-3">
+            {/* What can be done with this one (components/NoteMenu), and at its foot Commands, which a touch screen has no
+                ⌘K for. There, kept through focus mode, which has no other way out without a keyboard. */}
             <div className="flex items-center gap-1">
+              {/* Just sent this off? One tap to keep track of where it went (Docs/scope-1.21.0.md): with the tracker on, on a note or page of the writer's own. */}
+              {sendable && (
+                // Its room in points, which iOS's largest text leaves as they are: at 320 points it otherwise left the way back none.
+                <button aria-label={trackerPlus ? 'Sent it?, Plus' : 'Sent it?'} onClick={() => tracking!({ document: activeItem!.id })} className="nib-tap pointer-events-auto flex cursor-pointer items-center gap-[4px] rounded-md px-[8px] py-1 text-[12px] whitespace-nowrap text-muted hover:text-ink">
+                  <PlaneIcon due={false} size={14} />
+                  Sent it?
+                  {trackerPlus && <span className="text-[10.5px]">Plus</span>}
+                </button>
+              )}
               {sounds.button}
               <button
-                onClick={() => setPalette('touch')}
-                className="nib-tap pointer-events-auto hidden cursor-pointer rounded-md px-2 py-1 text-[11px] text-muted hover:text-ink pointer-coarse:block"
+                aria-label={`${kind === 'page' ? 'Page' : 'Note'} menu`}
+                aria-haspopup="dialog"
+                aria-expanded={menuFor !== null && !menuFor.card}
+                // The writing keeps the keyboard, for the menu to hand back to it: pressed, a button takes it (the Mac check of 23 December).
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={(event) => setMenuFor({ at: under(event.currentTarget) })}
+                className={`nib-tap pointer-events-auto size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink ${focusMode ? 'hidden pointer-coarse:flex' : 'flex'}`}
               >
-                Commands
+                <Dots />
               </button>
               {!focusMode && (
                 <button
                   aria-label="Settings"
                   data-plus-landing
+                  data-lands="settings"
                   onClick={openSettings}
                   className="nib-tap nib-gear pointer-events-auto flex size-8 cursor-pointer items-center justify-center rounded-md text-muted hover:text-ink"
                 >
@@ -1487,7 +1666,7 @@ export function App() {
               <div key={notice.text} ref={notice.plain ? keepWritingBelow : undefined}>
                 <Banner
                   text={notice.text}
-                  sign={notice.coins ? <Coin size={13} /> : notice.plain ? null : undefined}
+                  sign={noticeSign}
                   actions={[
                     ...(notice.action && (notice.docKey === undefined || notice.docKey === doc.key)
                       ? [
@@ -1534,7 +1713,7 @@ export function App() {
               <Banner
                 text={session.groupLocked.groups.length === 1 ? `Locked. It’s still shared in “${session.groupLocked.groups[0].title}”, as it was shared.` : `Locked. It’s still shared in ${session.groupLocked.groups.length} writing groups, as it was shared.`}
                 actions={[
-                  { label: 'Stop sharing', run: () => void session.stopGroupLocked() },
+                  { label: 'Stop sharing', run: () => void session.stopGroupLocked(subscription.active && subscription.jws !== undefined) },
                   { label: 'Leave it shared', run: () => session.setGroupLocked(null) },
                 ]}
               />
@@ -1550,7 +1729,7 @@ export function App() {
             )}
           </div>
           <div className="nib-chrome" data-hidden={showLibrary || focusMode}>
-            <BackToLibrary kind={kind} folder={activeItem && filingOf(activeItem).folder} look={activeItem ? lookOf(library, filingOf(activeItem).folder ?? '') : undefined} onShow={() => setLibraryOpen(true)} back={back.button}>
+            <BackToLibrary kind={kind} folder={activeItem && filingOf(activeItem).folder} look={activeItem ? lookOf(library, filingOf(activeItem).folder ?? '') : undefined} onShow={() => setLibraryOpen(true)} back={back.button} sendable={sendable ? (trackerPlus ? 'plus' : 'plain') : undefined}>
               {!focusMode && keepsakes.buttons}
             </BackToLibrary>
           </div>
@@ -1594,7 +1773,7 @@ export function App() {
                   focus={focusMode}
                   onChange={handleChange}
                   onBlur={flush}
-                  onNotice={(text, action) => setNotice({ text, action, docKey: doc.key })}
+                  onNotice={(text, action, good) => setNotice({ text, action, good, docKey: doc.key })}
                   goal={features.dailyGoal ? dailyGoal : null}
                   goals={goals}
                   onEditor={(next) => {
@@ -1627,6 +1806,9 @@ export function App() {
   )
 }
 
+/** Why a lock asks for Plus: Commands' row and a card's menu say it alike. */
+const lockPlus = (what: Kind) => `Locking a ${what} behind the vault’s own passcode is part of Nib Plus.`
+
 /**
  * Whether the folder's pages are a book already made: given what only Manuscript gives, its chapters an order, a card
  * or a status, or the book a title, an author, a goal or characters and places. Its pages show either way.
@@ -1638,14 +1820,16 @@ function madeBook(pages: Item[], folder: string): boolean {
 }
 
 /** The way back to the library, and on touch the way back after a link (components/useBack), with the folder this is in, and beside it today's pack while it waits, and the presents. */
-function BackToLibrary({ kind, folder, look, onShow, back, children }: { kind: Kind; folder?: string | null; look?: Look; onShow: () => void; back?: ReactNode; children?: ReactNode }) {
+function BackToLibrary({ kind, folder, look, onShow, back, sendable, children }: { kind: Kind; folder?: string | null; look?: Look; onShow: () => void; back?: ReactNode; sendable?: 'plain' | 'plus'; children?: ReactNode }) {
   return (
-    // On touch, no wider than reaches Commands: the 4.75rem round it and Settings, less the half of its own padding, and its
-    // word, 4.9em at this 12px as Larger Text grows it. What's beside the way back (first steps, on a phone) goes under it,
-    // whole, rather than under Commands (the audit of 2026-11-29: 15 points under it at 320 and 375, and all of it from 135%
-    // text). In rem, as what's round Commands is: iOS's Larger Text grows the root's font size, and counted in px, at 200%
-    // today's pack stood on Commands' first letter (the check of 2026-12-11).
-    <div className="absolute top-3 left-3 flex max-w-[calc(100%-4.25rem-4.9em)] flex-wrap items-center gap-2 text-[12px] *:shrink-0">
+    // On touch, no wider than reaches the ••• menu: 5.75rem is that, Settings and what's round them. What's beside the way
+    // back (first steps, on a phone) goes under the way back, whole, rather than under the menu's button (the audit of
+    // 2026-11-29: 15 points under Commands, there then, at 320 and 375, and all of it from 135% text). In rem, as they
+    // are: iOS's Larger Text grows the root's font size, and counted in px, at 200% today's pack stood on Commands' first
+    // letter (the check of 2026-12-11).
+    // With "Sent it?" beside that, its plane, its room, and its words too; and without Plus, "Plus" after them, which
+    // the folder's name ran 26 points under at 390 (the review of 19 December).
+    <div className={`absolute top-3 left-3 ml-[var(--nib-buttons,0px)] flex ${sendable === 'plus' ? 'max-w-[calc(100%-5.75rem-9.1em-var(--nib-buttons,0px))]' : sendable ? 'max-w-[calc(100%-5.75rem-6.8em-var(--nib-buttons,0px))]' : 'max-w-[calc(100%-5.75rem-var(--nib-buttons,0px))]'} flex-wrap items-center gap-2 text-[12px] *:shrink-0`}>
       <button
         onClick={onShow}
         className="nib-tap flex cursor-pointer items-center gap-1 rounded-md bg-item-hover py-1 pr-2.5 pl-1.5 text-[12px] font-medium text-muted hover:text-ink"

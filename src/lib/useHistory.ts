@@ -5,6 +5,7 @@ import type { Revision } from '../db/db'
 import * as items from '../db/items'
 import * as revisionStore from '../db/revisions'
 import { useCounted } from './counts'
+import type { Notice } from './notices'
 import type { OpenDocument } from './useOpenDocument'
 
 const OTHER_NOTE = 'That version is of another note.'
@@ -16,7 +17,7 @@ export function useHistory({ viewing, close, session, setNotice }: {
   viewing: boolean
   close: () => void
   session: OpenDocument
-  setNotice: (notice: string) => void
+  setNotice: (notice: string | Notice) => void
 }) {
   const { activeId, whenSaved, guarded, putBack } = session
   useCounted(viewing, 'history_opened')
@@ -43,7 +44,7 @@ export function useHistory({ viewing, close, session, setNotice }: {
       await guarded(async () => {
         // Said, as Bring back says it: from a comparison the page changed with no word (the audit of 2026-12-12). Not
         // when it was refused, which has its own.
-        if ((await putBack(id, await items.get(id), revision.body)) === true) setNotice('Restored. The text before is kept in History.')
+        if ((await putBack(id, await items.get(id), revision.body)) === true) setNotice({ text: 'Restored. The text before is kept in History.', good: true })
         close()
       })
     })
@@ -61,7 +62,7 @@ export function useHistory({ viewing, close, session, setNotice }: {
         if (!current || JSON.stringify(current.body) !== JSON.stringify(basis)) return setNotice('The text changed just then. Try again.')
         const put = await putBack(id, current, body, true)
         if (put === 'changed') return setNotice('The text changed just then. Try again.')
-        if (put) setNotice('Brought back. The text before is kept in History.')
+        if (put) setNotice({ text: 'Brought back. The text before is kept in History.', good: true })
       })
     })
   }

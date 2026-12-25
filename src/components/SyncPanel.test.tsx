@@ -351,7 +351,7 @@ describe('SyncPanel and syncing only when asked', () => {
   // Asked 2026-11-13: "This device only" was on cards with nothing in Sync to say what it was or where it's set.
   it('says how one note or page is kept off the other devices, and where', () => {
     setup({ code: CODE })
-    expect(screen.getByText(/open it and choose Commands → Keep on this device only/)).toBeTruthy()
+    expect(screen.getByText(/choose More… → Keep on this device only in its ••• menu/)).toBeTruthy()
   })
 
   it('shows it on, says where things stand, and turns it off again', async () => {

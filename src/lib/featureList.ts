@@ -35,7 +35,7 @@ export const SWITCH_NAMES: Record<Switch, string> = {
 
 /** The names that read as one thing, the rest as several: "Read aloud is off", "Voice notes are off". */
 const ONE: readonly Switch[] = ['inkwell', 'readAloud', 'styleCheck', 'dailyGoal', 'shareDraft', 'blog']
-/** Said when something of a switch's is asked for while it's off: from the Mac's menus, a Shortcut or a link (App `saidOff`). */
+/** Said when something of a switch's is asked for while it's off: from the Mac's menus or a link (App `saidOff`). */
 export const offNotice = (one: Switch) =>
   ONE.includes(one) ? `${SWITCH_NAMES[one]} is off. Turn it on in Settings → Features.` : `${SWITCH_NAMES[one]} are off. Turn them on in Settings → Features.`
 
@@ -43,7 +43,7 @@ export const SWITCH_LINES: Record<Switch, string> = {
   manuscripts: 'A folder’s pages as a book, from Manuscript in Pages: chapters in order, cards, characters and places, and the whole as one file.',
   // A browser never shows + Screenplay, with or without the switch (the audit of 2026-12-12, N12).
   screenplays: `A page set out as a script as you type, from + Screenplay in Pages${nativeApp ? '' : ' in the Nib app for iPhone, iPad and Mac'}.`,
-  todos: 'Your own to-dos, with days, times and lists of their own, from the ticked circle beside the library’s search.',
+  todos: 'Your own to-dos, with days, times and lists of their own, from the ticked circle in the library’s bar.',
   voiceNotes: 'Say it, and Nib writes it down as a note, from New voice note in Commands.',
   templates: 'A note or page kept to start others from, with New from template in Commands.',
   reminders: 'Remind me, on a note or page, and a date for one to move to the trash by itself.',

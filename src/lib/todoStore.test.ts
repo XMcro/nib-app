@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { addList, addTodo, asTodos, changeTodo, clearDone, listOf, listsOf, mergeTodos, readTodos, removeList, removeTodo, renameList, replaceTodos, rereadTodos, restoreTodo, takeInTodos, todosOf, TODOS_CHANGED, type Todos } from './todoStore'
+import { addList, addTodo, asTodos, changeTodo, clearDone, listOf, listsOf, lookList, mergeTodos, readTodos, removeList, removeTodo, renameList, replaceTodos, rereadTodos, restoreTodo, takeInTodos, todosOf, TODOS_CHANGED, type Todos } from './todoStore'
 
 beforeEach(() => {
   localStorage.clear()
@@ -143,5 +143,95 @@ describe('past the most kept', () => {
     replaceTodos(many('a', 10_000, 1000))
     expect(addTodo('One too many')).toBeNull()
     expect(addList('A list too many')).toBeNull()
+  })
+})
+
+describe('a list’s colour and icon (Docs/scope-1.21.0.md, B, the owner’s pick of 19 December)', () => {
+  const novel = { at: 5, list: true as const, name: 'Novel', made: 1 }
+
+  it('are kept with the list as they come from outside: a later Nib’s names too, and nothing that isn’t a name', () => {
+    const raw = {
+      l: { ...novel, color: 'purple', icon: 'book-open' },
+      m: { ...novel, name: 'From a later Nib', color: 'ultraviolet', icon: 'quill-2' },
+      n: { ...novel, name: 'Not names', color: 'Not One!', icon: 7 },
+      // A to-do has none.
+      t: { at: 5, made: 1, text: 'Milk', color: 'purple', icon: 'mail' },
+    }
+    expect(asTodos(raw)).toEqual({
+      l: { ...novel, color: 'purple', icon: 'book-open' },
+      m: { ...novel, name: 'From a later Nib', color: 'ultraviolet', icon: 'quill-2' },
+      n: { ...novel, name: 'Not names' },
+      t: { at: 5, made: 1, text: 'Milk' },
+    })
+  })
+
+  it('are given, changed and taken off, each a change sync is told of; a new name leaves them, and no change writes nothing', () => {
+    const id = addList('Novel')!
+    const told = vi.fn()
+    window.addEventListener(TODOS_CHANGED, told)
+    lookList(id, { color: 'purple' })
+    expect(readTodos()[id]).toMatchObject({ name: 'Novel', color: 'purple' })
+    expect('icon' in readTodos()[id]).toBe(false)
+    const first = readTodos()[id].at
+    lookList(id, { icon: 'book-open' })
+    expect(readTodos()[id]).toMatchObject({ color: 'purple', icon: 'book-open' })
+    expect(readTodos()[id].at).toBeGreaterThan(first)
+    expect(told).toHaveBeenCalledTimes(2)
+    renameList(id, 'Novella')
+    expect(readTodos()[id]).toMatchObject({ name: 'Novella', color: 'purple', icon: 'book-open' })
+    lookList(id, { icon: 'book-open' })
+    expect(told).toHaveBeenCalledTimes(3)
+    lookList(id, { color: null, icon: 'Not One!' })
+    expect(readTodos()[id]).toEqual({ at: readTodos()[id].at, list: true, name: 'Novella', made: expect.any(Number) })
+    // Kept on this device, as the list is.
+    rereadTodos()
+    expect(listsOf(readTodos()).map((list) => list.name)).toEqual(['Novella'])
+    // Not a to-do's, nor one's that's gone.
+    const milk = addTodo('Milk')!
+    lookList(milk, { color: 'teal' })
+    expect('color' in readTodos()[milk]).toBe(false)
+    window.removeEventListener(TODOS_CHANGED, told)
+  })
+
+  // An older Nib reads a list without them (its asTodos), and sends its to-dos whole when anything of its own changes:
+  // the list comes back changed at the same moment, plain. Kept by what was written, the plain one won.
+  it('stay when an older Nib hands the list back without them; a change it made later is still the one kept', () => {
+    const looked: Todos = { l: { ...novel, color: 'purple', icon: 'book-open' } }
+    const plain: Todos = { l: novel }
+    expect(mergeTodos(looked, plain)).toEqual(looked)
+    expect(mergeTodos(plain, looked)).toEqual(looked)
+    const one: Todos = { l: { ...novel, icon: 'mail' } }
+    expect(mergeTodos(one, plain)).toEqual(one)
+    // Two looks at one moment: the same one on every device, as ever.
+    expect(mergeTodos(looked, one)).toEqual(mergeTodos(one, looked))
+    // Another name at the same moment is another change, not the same list handed back.
+    const renamed: Todos = { l: { ...novel, name: 'Novella' } }
+    expect(mergeTodos(looked, renamed)).toEqual(mergeTodos(renamed, looked))
+    const later: Todos = { l: { ...novel, at: 6, name: 'Novella' } }
+    expect(mergeTodos(looked, later)).toEqual(later)
+  })
+
+  it('settle on the same one in whatever order three devices’ come together, and however each device wrote them down', () => {
+    const copies: Todos[] = [
+      { l: novel },
+      { l: { ...novel, color: 'purple' } },
+      { l: { ...novel, icon: 'mail' } },
+      // Not the same list handed back: made at another time, and by what's written between the plain one and one with a colour.
+      { l: { ...novel, made: 12 } },
+      { l: { ...novel, name: 'Novel 2', color: 'teal' } },
+      { l: { at: 5, gone: true } },
+    ]
+    for (const a of copies)
+      for (const b of copies)
+        for (const c of copies) {
+          const one = mergeTodos(mergeTodos(a, b), c)
+          expect(mergeTodos(a, mergeTodos(b, c))).toEqual(one)
+          expect(mergeTodos(mergeTodos(c, a), b)).toEqual(one)
+        }
+    // Written icon first on one device, colour first on another: the same list, and the same choice against another.
+    const id = addList('Novel')!
+    lookList(id, { icon: 'mail' })
+    lookList(id, { color: 'purple' })
+    expect(JSON.stringify(readTodos()[id])).toBe(JSON.stringify(asTodos(JSON.parse(JSON.stringify(readTodos())))![id]))
   })
 })

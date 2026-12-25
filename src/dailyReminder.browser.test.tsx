@@ -62,7 +62,12 @@ const today = () => localDay(Date.now())
 const waiting = () => device.pending.map((reminder) => reminder.id)
 const offer = () => screen.queryByRole('dialog', { name: 'A reminder to write' })
 /** The offer come up, once Nib has been left alone a moment after the pack was put away (lib/quiet leftAlone). */
-const offered = () => screen.findByRole('dialog', { name: 'A reminder to write' }, { timeout: 4000 })
+/** Offered, and past its first second, when a tap on it reaches nothing (components/SmallSheet). */
+async function offered() {
+  const dialog = await screen.findByRole('dialog', { name: 'A reminder to write' }, { timeout: 4000 })
+  await act(() => new Promise((resolve) => setTimeout(resolve, 1100)))
+  return dialog
+}
 const thePack = async () => within(await screen.findByRole('dialog', { name: 'Today’s pack' }, { timeout: 3000 }))
 /** Today's pack, come up as Nib opens, torn open to its stamps. */
 async function openThePack() {

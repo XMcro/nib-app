@@ -14,18 +14,20 @@ import { armShow, keepSwitch } from './inside'
  * stage they're played on.
  */
 
-export type FeatureKey = 'ribbon'
+export type FeatureKey = 'ribbon' | 'submissions'
 export interface PostLetter {
   version: string
   tier: 'parcel' | 'envelope'
   title: string
   /**
    * The letter's body under its head: paragraphs, the .bx box of rows, the signature. A row with a demo is
-   * <div class="r"><span>Label</span><span class="go" data-show="ribbon|kinds|undo">Show me ›</span></div>. Trusted (ours).
+   * <div class="r"><span>Label</span><span class="go" data-show="ribbon|kinds|undo|tracker|todos|menu">Show me ›</span></div>. Trusted (ours).
    */
   body: string
   /** The envelope's front: the 'Update 1.20.1' line under Nib. Envelope tier only. */
   front?: string
+  /** How deep each third of its paper is, where its words want more than the sketch's 110 (lib/post/letter). Envelope tier only, and at most 146: folded, it fits in the envelope. */
+  third?: number
 }
 export interface PlayOptions {
   letter: PostLetter
@@ -270,7 +272,7 @@ function build(stage: HTMLElement, options: PlayOptions, run: Run): void {
   /* ---------- What's played ---------- */
   if (options.reread) {
     desk.style.opacity = '1'
-    const L = makeLetter(frame, letterHtml(options.letter))
+    const L = makeLetter(frame, letterHtml(options.letter), options.letter.third)
     L.w.style.top = '28px'
     L.w.style.zIndex = '20'
     openFlat(L)

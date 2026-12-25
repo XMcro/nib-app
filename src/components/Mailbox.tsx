@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { asksToKeep, latestLetter, lettersAnswer, markRead, setLetters, useLetters } from '../lib/letters'
 import { holdUnder } from '../lib/holdUnder'
 import { motion } from '../lib/motion'
+import { readFeatures, setFeature } from '../lib/features'
 import { deviceKind } from '../lib/platform'
 import { sheetUp } from '../lib/quiet'
 import { ribbonOn, setRibbonOn } from '../lib/ribbon'
@@ -296,7 +297,8 @@ export function Mailbox() {
         motion: motion(),
         // An iPad's screen has the room for more than a phone's letter in its middle (asked 15 December).
         grow: deviceKind() === 'ipad' ? 1.5 : 1,
-        feature: { on: () => ribbonOn(), set: (_key, value) => setRibbonOn(value) },
+        // The ribbon's own switch, and from 1.21.0 the tracker's, which then starts off.
+        feature: { on: (key) => (key === 'ribbon' ? ribbonOn() : readFeatures().submissions), set: (key, value) => (key === 'ribbon' ? setRibbonOn(value) : setFeature('submissions', value)) },
         keep: asksToKeep(letter) ? { on: lettersAnswer(), set: setLetters } : null,
         opened: () => markRead(letter.version),
         close: () => end(),

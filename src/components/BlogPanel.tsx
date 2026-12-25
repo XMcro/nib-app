@@ -74,7 +74,7 @@ export function BlogPanel({ plus = true, onBack }: {
   return (
     <div>
       <p className="mt-3 text-[13px] leading-[1.5] text-muted">
-        Send a note or page to your blog as a draft, from Commands, and publish it there. Sending it again changes that post.
+        Send a note or page to your blog as a draft, from Share… in its ••• menu, and publish it there. Sending it again changes that post.
       </p>
       {blog?.site ? (
         <>

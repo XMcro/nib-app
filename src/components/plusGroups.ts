@@ -74,7 +74,7 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
     items: [
       { name: 'Sounds to write to', line: 'Rain, a café, a fire, typewriter keys.', of: 23 },
       { name: 'Sprints and deadlines', line: 'A calendar, and your year’s stats.', of: 27 },
-      { name: 'Widgets and Shortcuts', line: 'Your goal, streak and book on the Home Screen.', of: 28, only: 'on iPhone and iPad' },
+      { name: 'Widgets', line: 'Your goal, streak and book on the Home Screen.', of: 28, only: 'on iPhone and iPad' },
       { name: 'Reminders that come again', line: 'Daily, weekly, monthly or yearly.', of: 24 },
       { name: 'Expiry dates', line: 'A note moves itself to the trash on the day.', of: 29 },
       { name: 'Opening where you choose', line: 'And a folder for what you write next.', of: 30 },
@@ -89,7 +89,7 @@ export const GROUPS: { name: string; line: string; Picture: ComponentType<SVGPro
       { name: 'Twelve styles', line: 'Notebook, Typewriter, Letterpress, Pixel and more.', of: 34 },
       { name: 'Saved looks', line: 'Your fonts and colours, ready on each device.', of: 35 },
       { name: 'Folders without limit', line: 'Past the three that are free, and categories too.', of: 36 },
-      { name: 'A colour and icon for each folder', line: 'Picked from Nib’s drawn set.', of: 37 },
+      { name: 'A colour and icon for each folder and list', line: 'Picked from Nib’s drawn set.', of: 37 },
       { name: 'Twelve more app icons', line: 'On iPhone and iPad.', of: 38, only: 'on iPhone and iPad' },
       { name: 'Templates without limit', line: 'Past the one that’s free.', of: 39 },
       { name: 'Seven more wallpapers', line: 'Behind your library.', of: 42 },

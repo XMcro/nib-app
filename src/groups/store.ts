@@ -70,6 +70,8 @@ export function mergeGroups(here: Groups, there: Groups, now = Date.now()): Grou
 
 let groups: Groups = {}
 let loading: Promise<void> | null = null
+/** They've been read from where they're kept: none before that isn't none. */
+let loaded = false
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -92,6 +94,7 @@ export function loadGroups(): Promise<void> {
     // Where the Keychain refused them, or outside the app.
     const inPage = asGroups(readJson<unknown>(KEY, null)) ?? {}
     groups = mergeGroups(mergeGroups(groups, asGroups(stored) ?? {}), inPage)
+    loaded = true
     listeners.forEach((listener) => listener())
   })()
   return loading
@@ -105,6 +108,9 @@ export const liveGroups = (all: Groups): Kept[] =>
   Object.values(all)
     .filter((one) => one.left === undefined)
     .sort((a, b) => a.joined - b.joined)
+
+/** How many this writer is in now; null till they've been read, as Nib opens. */
+export const useGroupCount = () => useSyncExternalStore(subscribe, () => (loaded ? liveGroups(groups).length : null))
 
 /** Kept, where they're kept. `here`: changed on this device, so said for sync. */
 async function keep(next: Groups, here: boolean) {
@@ -193,21 +199,21 @@ function asMaking(raw: unknown): Making | null {
  * What's kept under `key`, on this device alone, where the groups are: in the Keychain, or the page's storage without
  * one. The page's copy first: it's there only when the Keychain refused the latest write, so it's the later of the two.
  */
-async function keptAt(key: string): Promise<unknown> {
+async function keptAt(key: string, lasting = false): Promise<unknown> {
   const paged = readJson<unknown>(key, null)
   if (paged || !nativeApp) return paged
   try {
-    return JSON.parse((await keychain.get({ key })).value ?? 'null')
+    return JSON.parse((await keychain.get({ key, ...(lasting ? { lasting } : {}) })).value ?? 'null')
   } catch (error) {
     console.warn(`Nib: could not read ${key} from the Keychain`, error)
     return null
   }
 }
 
-async function keepAt(key: string, value: unknown) {
+async function keepAt(key: string, value: unknown, lasting = false) {
   if (nativeApp) {
     try {
-      await keychain.set({ key, value: JSON.stringify(value) })
+      await keychain.set({ key, value: JSON.stringify(value), ...(lasting ? { lasting } : {}) })
       unpage(key)
       return
     } catch (error) {
@@ -226,9 +232,88 @@ function unpage(key: string) {
   }
 }
 
-async function forgetAt(key: string) {
-  if (nativeApp) await keychain.remove({ key }).catch((error: unknown) => console.warn(`Nib: could not let go of ${key}`, error))
+async function forgetAt(key: string, lasting = false) {
+  if (nativeApp) await keychain.remove({ key, ...(lasting ? { lasting } : {}) }).catch((error: unknown) => console.warn(`Nib: could not let go of ${key}`, error))
   unpage(key)
+}
+
+/**
+ * The one piece this writer has shared in a writing group without Nib Plus, which they may once (the owner's, 19
+ * December): which document, in which group, as which member of it. On this device alone, among the Keychain's
+ * lasting entries, which stay through Nib being deleted and downloaded again (lib/keychain; the others don't, and a
+ * mark kept with them was a new free share with every reinstall: the review of 19 December); never synced, and not
+ * among the groups, which are. The server holds the same for as long as the member is in the group (worker/group
+ * `share`), and forgets it when they leave: joining again is with another key (`forgetJoining`), so that it stays
+ * used then is this mark's to say.
+ *
+ * `unsure`: this device doesn't know that `document` is the piece the server has. Kept so before a first share is
+ * sent, so one that arrived and was never heard back from is still the one; and, with no `document`, where the server
+ * said the share was used and this device had never known of it (the writer's other device shared it). Unsure, the
+ * server is asked, and says. `over`: the piece was taken down.
+ */
+const FREE_SHARE = 'nib-group-free-share'
+export type FreeShare = { group: string; member: string; document: string | null; unsure?: true; over?: true }
+
+const asFreeShare = (kept: unknown): FreeShare | null => {
+  const one = kept as Partial<FreeShare> | null
+  if (!one || typeof one !== 'object' || typeof one.group !== 'string' || !GROUP.test(one.group) || typeof one.member !== 'string' || !MEMBER.test(one.member)) return null
+  if (one.document !== null && typeof one.document !== 'string') return null
+  return { group: one.group, member: one.member, document: one.document, ...(one.unsure === true ? { unsure: true } : {}), ...(one.over === true ? { over: true } : {}) }
+}
+
+let freeShare: FreeShare | null = null
+let freeLoading: Promise<void> | null = null
+
+/**
+ * Read from where it's kept, once. A Keychain that can't be read, or holds something else, reads as none: the server
+ * still holds the rule in the group, and reading it as used would refuse a writer who has shared nothing.
+ */
+export function loadFreeShare(): Promise<void> {
+  freeLoading ??= (async () => {
+    freeShare = asFreeShare(await keptAt(FREE_SHARE, true))
+    listeners.forEach((listener) => listener())
+  })()
+  return freeLoading
+}
+
+export const useFreeShare = () => useSyncExternalStore(subscribe, () => freeShare)
+export const readFreeShare = () => freeShare
+
+/** Kept, or none kept any more: a first share that the server refused outright, and a test's. */
+export async function keepFreeShare(next: FreeShare | null) {
+  await loadFreeShare()
+  freeShare = next
+  listeners.forEach((listener) => listener())
+  if (next) await keepAt(FREE_SHARE, next, true)
+  else await forgetAt(FREE_SHARE, true)
+}
+
+/** Whether `document`, in the group `membership` is of, is the piece the mark is of, and not taken down. */
+export const isFreePiece = (mark: FreeShare | null, membership: Pick<Membership, 'group' | 'member'>, document: string): boolean =>
+  mark !== null && !mark.over && mark.group === membership.group && mark.member === membership.member && mark.document === document
+
+/**
+ * Where the free share stands for `document`. `here`: where it's shared without a receipt: true, in any group; a
+ * group's id, there alone; null, nowhere, and sharing asks for Plus. `first`: none is known to be shared yet, so the
+ * next is said to be the one.
+ *
+ * With no mark, the first, anywhere. With one whose writer isn't the member of its group they were (left, removed,
+ * joined again), or taken down: nowhere. Unsure of a first that was begun: still the first, anywhere, and the group
+ * it was begun in is asked before another is shared in its place (components/GroupsPanel `ShareToGroup`). Unsure
+ * with no document: anything, in that group, for the server to say. Otherwise that document, in that group.
+ */
+export function freeShareOf(mark: FreeShare | null, all: Groups, document: string): { first: boolean; here: string | true | null } {
+  if (!mark) return { first: true, here: true }
+  const still = all[mark.group]
+  if (mark.over || still === undefined || still.left !== undefined || still.member !== mark.member) return { first: false, here: null }
+  if (mark.unsure) return mark.document === null ? { first: false, here: mark.group } : { first: true, here: true }
+  return { first: false, here: mark.document === document ? mark.group : null }
+}
+
+/** The free piece taken down (`document`, in the group `membership` is of): used up for good. */
+export async function endFreeShare(membership: Pick<Membership, 'group' | 'member'>, document: string) {
+  await loadFreeShare()
+  if (isFreePiece(freeShare, membership, document)) await keepFreeShare({ group: membership.group, member: membership.member, document, over: true })
 }
 
 /** The group being made, if one was begun and isn't kept yet; or a new one, kept before it's sent. */

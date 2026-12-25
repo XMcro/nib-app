@@ -6,6 +6,7 @@ import { db } from './db/db'
 import type { Capture } from './lib/inbox'
 import { setOwn } from './lib/folderSettings'
 import { localDay } from './lib/time'
+import { openCommands, openNoteMenu } from './test-menu'
 
 /**
  * In the iOS app, focus raises the keyboard — the web view allows it without a
@@ -134,7 +135,7 @@ describe('in the iOS app', () => {
     await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toContain('Written before')
     await wait()
     expect(editorFocused()).toBe(false)
-    await act(async () => [...document.querySelectorAll<HTMLElement>('button')].find((button) => button.textContent === 'Commands')!.click())
+    await openCommands()
     await act(async () => (await screen.findByRole('option', { name: /^New note/ })).querySelector('button')!.click())
     await expect.poll(() => document.querySelector('.ProseMirror')?.textContent ?? '').not.toContain('Written before')
     await expect.poll(editorFocused).toBe(true)
@@ -305,7 +306,7 @@ describe('in the iOS app', () => {
     expect(await screen.findByRole('dialog', { name: 'Today’s pack' }, { timeout: 3000 })).toBeTruthy()
   })
 
-  // The share sheet or Shortcuts, used while Nib stayed open behind them.
+  // The share sheet, used while Nib stayed open behind them.
   it('brings in what was captured while it was behind another app', async () => {
     const id = '11111111-2222-4333-8444-555555555555'
     onTestFinished(async () => {
@@ -334,6 +335,10 @@ describe('in the iOS app', () => {
 
     await userEvent.keyboard('{Meta>}k{/Meta}')
     expect('keys' in document.documentElement.dataset).toBe(false)
+    await act(async () => within(document.querySelector<HTMLElement>('.nib-library')!).getAllByRole('button', { name: /^New note/ })[0].click())
+    await openNoteMenu()
+    expect(document.body.textContent).not.toMatch(/[⌘⌥⌃]|Ctrl\+/)
+    await userEvent.keyboard('{Escape}')
     await openCommands()
     expect(await screen.findByPlaceholderText(/Type a command/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/[⌘⌥⌃]|Ctrl\+/)
@@ -365,9 +370,3 @@ describe('in the iOS app', () => {
   })
 })
 
-/** The Commands button: on a touch screen, the way to the palette. */
-async function openCommands() {
-  // Shown only to a coarse pointer, so found by its text rather than its role.
-  const button = [...document.querySelectorAll('button')].find((each) => each.textContent === 'Commands')!
-  await act(async () => button.click())
-}

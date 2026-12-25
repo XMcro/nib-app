@@ -39,7 +39,7 @@ const FEATURES = [
   'Every note to self and TK in a document, in one list',
   'A picture added from a link',
   'Deadlines, sprints, a calendar of your writing, and your year’s stats: your best day, your longest run, your busiest hour, and the books and folders the words went into',
-  'On iPhone and iPad, widgets for your daily goal, your streak, a book and a pinned note, and Shortcuts to append to a note, start a sprint or hear today’s words',
+  'On iPhone and iPad, widgets for your daily goal, your streak, a book and a pinned note',
   'Expiry dates: a note or page moves itself to the trash on the day you choose',
   'Nib opening where you choose, and a folder for what you write next',
   'The style check’s suggestions, underlined in your text',
@@ -48,10 +48,10 @@ const FEATURES = [
   'Twelve styles that change Nib’s shape rather than its colours, its corners, lines, lettering and texture: Notebook, Typewriter, Letterpress, Bold, Sketch, Soft, Glass, Blueprint, Deco, Scrapbook, Index card and Pixel',
   'Saved looks on all your devices: your fonts, colours and theme under a name, ready on each',
   'As many folders and categories as you like, past the three of each that are free',
-  'A colour and an icon for each folder',
+  'A colour and an icon for each folder and list',
   'On iPhone and iPad, twelve more app icons: Paper, Blue, Green, Rose, one for each of Nib’s six themes, Nib Plus and Inkwell',
   'As many templates as you like, past the one that’s free',
-  'Writing groups of your own, for up to eight writers: share your pieces with them, and start sprints to write together',
+  'Writing groups of your own, for up to eight writers: share as many pieces as you like, and start sprints to write together',
   'Voice notes as long as you like, the recording kept with the note',
   'Seven more wallpapers behind your library',
 ]
@@ -244,7 +244,7 @@ export function Billing({
             )}
 
             {nativeApp && entitlement.active && (
-              <div className="col-span-2 flex gap-2 phone:flex-wrap">
+              <div className="col-span-2 flex flex-wrap gap-2">
                 <button onClick={onOpenSync} className={`${pair} bg-white text-[#18181c]`}>
                   Sync settings
                 </button>

@@ -3,6 +3,7 @@ import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import './index.css'
 import { db } from './db/db'
+import { onCard, openNoteMenu } from './test-menu'
 
 /**
  * Every feature a switch (lib/features), through the whole app as on the Mac
@@ -85,10 +86,116 @@ afterEach(() => {
   localStorage.clear()
 })
 
-describe('every feature a switch', () => {
-  it('has each one’s row in Commands while it’s on, as Nib always had', async () => {
+describe('the ••• menu’s lists', () => {
+  /** The rows of the menu, or of the list `id` opens in it, by name. */
+  const names = () => [...document.querySelectorAll('.nib-features [data-row] .font-medium')].map((name) => name.textContent)
+  async function list(id: string) {
+    await openNoteMenu()
+    const row = document.querySelector<HTMLElement>(`.nib-features [data-row="${id}"]`)
+    if (row) await userEvent.click(row)
+    const found = row && names()
+    await userEvent.keyboard('{Escape}')
+    return found
+  }
+
+  it('have all that Commands can do with the note open', async () => {
+    setFeatures({ ...DEFAULT_FEATURES, submissions: true })
     await opened()
-    const names = await rows()
+    await openNoteMenu()
+    expect(names()).toEqual(['Pin', 'Folder', 'Remind me', 'Find', 'Read aloud', 'Add to it…', 'Writing tools…', 'Share…', 'Export…', 'Version history', 'More…', 'Lock this note…', 'Move to the archive', 'Move to trash', 'All commands'])
+    await userEvent.keyboard('{Escape}')
+    expect(await list('add')).toEqual(['Add a picture from a link…', 'Attach a file…'])
+    expect(await list('tools')).toEqual(['Focus mode', 'Set a goal for this…', 'Start a sprint…', 'Focus sounds…', 'Check style', 'Notes to self and TKs'])
+    expect(await list('share')).toEqual(['Share a draft…', 'Send to your blog', 'Submissions…'])
+    expect(await list('export')).toEqual(['Markdown', 'Word', 'PDF', 'HTML', 'Audio'])
+    expect(await list('more')).toEqual(['Duplicate', 'Make read-only', 'Set an expiry date…', 'Save as template', 'Open beside…'])
+  })
+
+  it('are without what’s turned off, and one left alone is in the menu itself', async () => {
+    setFeatures({ ...DEFAULT_FEATURES, sprints: false, focusSounds: false, styleCheck: false, notesToSelf: false, blog: false, submissions: false, tabs: false })
+    await opened()
+    await openNoteMenu()
+    expect(names()).toEqual(['Pin', 'Folder', 'Remind me', 'Find', 'Read aloud', 'Add to it…', 'Focus mode', 'Share a draft…', 'Export…', 'Version history', 'More…', 'Lock this note…', 'Move to the archive', 'Move to trash', 'All commands'])
+    await userEvent.keyboard('{Escape}')
+    expect(await list('more')).toEqual(['Duplicate', 'Make read-only', 'Set an expiry date…', 'Save as template'])
+  })
+
+  it('open what each is for: a goal at the word count, and from a card its expiry date and its submissions', async () => {
+    setFeatures({ ...DEFAULT_FEATURES, submissions: true })
+    await opened()
+    await openNoteMenu()
+    for (const id of ['tools', 'goal']) await userEvent.click(document.querySelector(`.nib-features [data-row="${id}"]`)!)
+    expect(await screen.findByRole('button', { name: 'Save' })).toBeTruthy()
+    await userEvent.keyboard('{Escape}')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Notes' }))
+    await onCard('A note to work on', 'more', 'expiry')
+    expect(await screen.findByRole('dialog', { name: 'Expiry date' })).toBeTruthy()
+    await userEvent.keyboard('{Escape}')
+    await onCard('A note to work on', 'share', 'submissions-here')
+    expect(await screen.findByText(/^Not sent anywhere yet/)).toBeTruthy()
+  })
+})
+
+describe('writing groups in the library’s bar (asked for on 24 December: they were deep in Settings)', () => {
+  const bar = () => library().queryByRole('button', { name: 'Writing groups' })
+  const heading = (name: string) => library().queryByRole('heading', { name })
+  const inBar = async () => {
+    await act(async () => void render(<App />))
+    await library().findByText('A note to work on')
+  }
+
+  it('has a button while they’re on, and none while they’re off', async () => {
+    await inBar()
+    expect(bar()).toBeTruthy()
+    act(() => setFeature('groups', false))
+    expect(bar()).toBeNull()
+    act(() => setFeature('groups', true))
+    await userEvent.click(bar()!)
+    expect(heading('Writing groups')).toBeTruthy()
+  })
+
+  it('opens them over whichever panel is up, and back at the groups from a screen inside', async () => {
+    await opened()
+    for (const panel of ['Version history', 'Notes to self and TKs']) {
+      await menu('palette')
+      await userEvent.type(await screen.findByRole('combobox'), panel)
+      await userEvent.keyboard('{Enter}')
+      await expect.poll(() => library().queryByRole('button', { name: '← Back' }), { message: panel }).toBeTruthy()
+      expect(heading('Writing groups')).toBeNull()
+      await userEvent.click(bar()!)
+      expect(heading('Writing groups'), `over ${panel}`).toBeTruthy()
+      await userEvent.click(library().getByRole('button', { name: 'Back' }))
+      // To the notes, not the panel that was under it.
+      expect(library().queryByRole('button', { name: /Back$/ })).toBeNull()
+      await userEvent.click(await library().findByText('A note to work on'))
+    }
+    await userEvent.click(await screen.findByRole('button', { name: 'Notes' }))
+    await userEvent.click(bar()!)
+    await userEvent.click(library().getByRole('button', { name: 'Join with a code' }))
+    expect(heading('Writing groups')).toBeNull()
+    await userEvent.click(bar()!)
+    expect(heading('Writing groups')).toBeTruthy()
+    // And what's opened from Commands with the groups up comes over them (the check before build 85).
+    for (const panel of ['Open trash', 'Attachments…']) {
+      await userEvent.click(bar()!)
+      await menu('palette')
+      await userEvent.type(await screen.findByRole('combobox'), panel)
+      await userEvent.keyboard('{Enter}')
+      await expect.poll(() => library().queryByRole('button', { name: '← Back' }), { message: panel }).toBeTruthy()
+      expect(heading('Writing groups'), `under ${panel}`).toBeNull()
+    }
+  })
+})
+
+describe('every feature a switch', () => {
+  // Submissions, but for it: it starts off from 1.21.0 (lib/features), its rows there once it's turned on.
+  it('has each one’s row in Commands while it’s on, as Nib always had, but Submissions till it’s turned on', async () => {
+    await opened()
+    let names = await rows()
+    for (const [whose, label] of WAYS) expect(has(names, label), label).toBe(whose !== 'submissions')
+    act(() => setFeature('submissions', true))
+    names = await rows()
     for (const [, label] of WAYS) expect(has(names, label), label).toBe(true)
   })
 
@@ -101,6 +208,7 @@ describe('every feature a switch', () => {
   })
 
   it('takes only its own rows away, one switch at a time', async () => {
+    setFeature('submissions', true)
     await opened()
     for (const feature of ['reminders', 'sprints', 'shareDraft'] as const) {
       act(() => setFeature(feature, false))

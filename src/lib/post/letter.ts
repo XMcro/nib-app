@@ -2,20 +2,21 @@ import type { PostLetter } from './scene'
 import { E, MARK, SHADOW, ab, cv, esc, fillNib, markup, pat, type Letter, type Material, type Panel, type Run } from './kit'
 
 /**
- * The letter: a sheet 244 × 330 folded in three, its top third folded down over the middle with Nib's cover on its
- * back, the bottom third folded up behind. Each third is a panel with the whole letter in it, clipped to its third,
+ * The letter: a sheet 244 × 330, or taller where its words want more (`third`), folded in three, its top third folded
+ * down over the middle with Nib's cover on its back, the bottom third folded up behind. Each third is a panel with the whole letter in it, clipped to its third,
  * so the words fold with the paper; once it's open, one flat copy of the words is laid over the three (`flatten`),
  * the copy that's read aloud, focused and clicked.
  */
 
-const PAPER_W = 244,
-  THIRD = 110
+const PAPER_W = 244
+/** How deep each third is, as the sketch drew it. */
+export const THIRD = 110
 
 function paperFace(w: number, h: number, kind: Material, k: number): HTMLCanvasElement {
   return cv(w, h, (x) => {
     x.fillStyle = pat(x, kind)
     x.fillRect(0, 0, w, h)
-    const g = x.createLinearGradient(0, -k * h, 0, 330 - k * h)
+    const g = x.createLinearGradient(0, -k * h, 0, (3 - k) * h)
     g.addColorStop(0, 'rgba(255,255,255,.10)')
     g.addColorStop(1, 'rgba(0,0,0,.04)')
     x.fillStyle = g
@@ -32,9 +33,11 @@ function paperFace(w: number, h: number, kind: Material, k: number): HTMLCanvasE
 }
 
 /** The folded letter's front: a ruled frame, Nib's mark pressed into its top, and "To you" in a hand. */
-function noteCover(b: HTMLElement): void {
+function noteCover(b: HTMLElement, third: number): void {
+  // Its words and the line under them in the middle of a deeper third.
+  const down = (third - THIRD) / 2
   b.appendChild(
-    cv(PAPER_W, THIRD, (x, w, h) => {
+    cv(PAPER_W, third, (x, w, h) => {
       x.strokeStyle = 'rgba(35,70,107,.42)'
       x.lineWidth = 1
       x.strokeRect(9.5, 9.5, w - 19, h - 19)
@@ -58,12 +61,12 @@ function noteCover(b: HTMLElement): void {
       x.lineWidth = 0.9
       x.lineCap = 'round'
       x.beginPath()
-      x.moveTo(w / 2 - 44, 73)
-      x.bezierCurveTo(w / 2 - 18, 67.5, w / 2 + 16, 78.5, w / 2 + 44, 71.5)
+      x.moveTo(w / 2 - 44, 73 + down)
+      x.bezierCurveTo(w / 2 - 18, 67.5 + down, w / 2 + 16, 78.5 + down, w / 2 + 44, 71.5 + down)
       x.stroke()
       x.fillStyle = 'rgba(35,70,107,.5)'
       x.beginPath()
-      x.arc(w / 2 + 47, 70.8, 1.1, 0, 7)
+      x.arc(w / 2 + 47, 70.8 + down, 1.1, 0, 7)
       x.fill()
     }),
   )
@@ -75,25 +78,26 @@ const HEAD = '<div class="hd"><span>' + MARK + 'Nib</span></div>'
 
 export const letterHtml = (letter: PostLetter) => HEAD + '<div class="ti">' + esc(letter.title) + '</div>' + letter.body
 
-/** The letter, folded, in `parent`. */
-export function makeLetter(parent: HTMLElement, html: string): Letter {
-  const w = ab('left:50%;margin-left:-122px;width:244px;height:330px', 'post-letter')
-  const sh = ab('left:0;width:244px;top:110px;height:110px;border-radius:1px;background:#ece5d6')
+/** The letter, folded, in `parent`, each third of its paper `third` deep. */
+export function makeLetter(parent: HTMLElement, html: string, third = THIRD): Letter {
+  const w = ab('left:50%;margin-left:-122px;width:244px;height:' + 3 * third + 'px', 'post-letter')
+  w.style.setProperty('--post-third', third + 'px')
+  const sh = ab('left:0;width:244px;top:' + third + 'px;height:' + third + 'px;border-radius:1px;background:#ece5d6')
   w.appendChild(sh)
   const panel = (k: number, z: number, origin: string, back?: 'cover' | 'plain'): Panel => {
     const p = document.createElement('div')
     p.className = 'post-pn'
     p.setAttribute('aria-hidden', 'true')
     p.setAttribute('inert', '')
-    p.style.top = k * THIRD + 'px'
+    p.style.top = k * third + 'px'
     p.style.zIndex = String(z)
     p.style.transformOrigin = origin
     const f = document.createElement('div')
     f.className = 'post-pf'
-    f.appendChild(paperFace(PAPER_W, THIRD, 'paper', k))
+    f.appendChild(paperFace(PAPER_W, third, 'paper', k))
     const c = document.createElement('div')
     c.className = 'post-lc'
-    c.style.top = -k * THIRD + 'px'
+    c.style.top = -k * third + 'px'
     markup(c, html)
     f.appendChild(c)
     p.appendChild(f)
@@ -103,8 +107,8 @@ export function makeLetter(parent: HTMLElement, html: string): Letter {
       b.className = 'post-pf'
       b.style.transform = 'scaleY(-1)'
       b.style.display = 'none'
-      b.appendChild(paperFace(PAPER_W, THIRD, 'back', 0))
-      if (back === 'cover') noteCover(b)
+      b.appendChild(paperFace(PAPER_W, third, 'back', 0))
+      if (back === 'cover') noteCover(b, third)
       p.appendChild(b)
     }
     const sd = document.createElement('div')
@@ -123,7 +127,7 @@ export function makeLetter(parent: HTMLElement, html: string): Letter {
   flat.style.visibility = 'hidden'
   markup(flat, html)
   w.appendChild(flat)
-  const L: Letter = { w, sh, mid, bot, top, tt: -180, bt: 180, flat, tip: false, seal: null }
+  const L: Letter = { w, sh, third, mid, bot, top, tt: -180, bt: 180, flat, tip: false, seal: null }
   fold(L, 't', -180)
   fold(L, 'b', 180)
   parent.appendChild(w)
@@ -141,10 +145,10 @@ export function fold(L: Letter, which: 't' | 'b', deg: number): void {
   P.sd.style.opacity = (0.46 * Math.abs(Math.sin(rad)) + (back ? 0.04 : 0)).toFixed(3)
   if (which === 't') L.tt = deg
   else L.bt = deg
-  const te = THIRD * Math.max(0, Math.cos((L.tt * Math.PI) / 180)),
-    be = THIRD * Math.max(0, Math.cos((L.bt * Math.PI) / 180))
-  L.sh.style.top = THIRD - te + 'px'
-  L.sh.style.height = THIRD + te + be + 'px'
+  const te = L.third * Math.max(0, Math.cos((L.tt * Math.PI) / 180)),
+    be = L.third * Math.max(0, Math.cos((L.bt * Math.PI) / 180))
+  L.sh.style.top = L.third - te + 'px'
+  L.sh.style.height = L.third + te + be + 'px'
 }
 
 /** The letter's shadow: `v` < 0 lying in its box, else lifted `v`. */

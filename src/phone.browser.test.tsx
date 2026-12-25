@@ -9,6 +9,7 @@ import { db } from './db/db'
 import * as items from './db/items'
 import { makeCategory, makeFolder, removeCategory, removeFolder } from './lib/folders'
 import './index.css'
+import { trashCard } from './test-menu'
 
 /**
  * The library and the text at a phone's size and a desktop's, and where the
@@ -256,8 +257,7 @@ describe('a notice in the library’s footer', () => {
     await page.viewport(width, height)
     if (phone) await touch()
     await act(async () => void render(<App />))
-    const trash = await within(library()).findByRole('button', { name: 'Move Tides to trash' })
-    await act(async () => trash.click())
+    await trashCard('Tides')
     const words = await within(library()).findByText('Moved to the trash.')
     document.getAnimations().forEach((animation) => animation.finish())
     const text = words.getBoundingClientRect()
@@ -282,7 +282,7 @@ describe('first steps beside the way back', () => {
   it.each([
     [320, 568],
     [375, 667],
-  ])('go under the way back rather than under Commands, at %ix%i', async (width, height) => {
+  ])('go under the way back rather than under the ••• menu, at %ix%i', async (width, height) => {
     localStorage.clear()
     await db.items.clear()
     localStorage.setItem('nib-firsts', JSON.stringify({ done: ['write'] }))
@@ -301,8 +301,8 @@ describe('first steps beside the way back', () => {
     await expect.poll(() => main().querySelector('.absolute.top-3.left-3')?.textContent).toContain('Drafts')
     document.getAnimations().forEach((animation) => animation.finish())
     const firsts = within(main()).getByRole('button', { name: /^First steps, / }).getBoundingClientRect()
-    const commands = within(main()).getByRole('button', { name: 'Commands' }).getBoundingClientRect()
-    // Commands' words start 8 points into it.
+    const commands = within(main()).getByRole('button', { name: 'Note menu' }).getBoundingClientRect()
+    // Its dots start 8 points into it.
     expect(firsts.right <= commands.left + 8 || firsts.top >= commands.bottom).toBe(true)
   })
 })
@@ -314,7 +314,7 @@ describe('what’s beside the way back, at iOS’s largest text', () => {
   it.each([
     [402, 874],
     [375, 667],
-  ])('can reach no further than Commands’ word, at %ix%i', async (width, height) => {
+  ])('can reach no further than the ••• menu, at %ix%i', async (width, height) => {
     localStorage.clear()
     await db.items.clear()
     localStorage.setItem('nib-firsts', JSON.stringify({ done: ['write'] }))
@@ -332,11 +332,10 @@ describe('what’s beside the way back, at iOS’s largest text', () => {
     await expect.poll(() => library().dataset.open).toBe('false')
     document.getAnimations().forEach((animation) => animation.finish())
     const corner = main().querySelector<HTMLElement>('.absolute.top-3.left-3')!
-    const commands = within(main()).getByRole('button', { name: 'Commands' })
-    const word = commands.getBoundingClientRect().left + parseFloat(getComputedStyle(commands).paddingLeft)
+    const dots = within(main()).getByRole('button', { name: 'Note menu' }).getBoundingClientRect().left
     // As wide as it's let be: with more beside the way back than there is here.
     corner.style.width = '9999px'
-    expect(corner.getBoundingClientRect().right).toBeLessThanOrEqual(word + 1)
+    expect(corner.getBoundingClientRect().right).toBeLessThanOrEqual(dots + 1)
   })
 })
 

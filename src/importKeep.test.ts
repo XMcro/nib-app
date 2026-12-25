@@ -46,7 +46,7 @@ beforeEach(async () => {
 describe('importing Google Keep', () => {
   it('with Nib Plus, keeps a note pinned or archived as Keep had it, and its labels as categories, one colour a label', async () => {
     await actions(true).importFiles([takeout()])
-    expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported 3 notes.', good: true })
     expect(setImportReport).not.toHaveBeenCalled()
     const stored = await db.items.toArray()
     const called = (title: string) => stored.find((item) => titleOf(item.body) === title)!
@@ -83,6 +83,6 @@ describe('importing Google Keep', () => {
     const plain = new File([zipSync({ 'Takeout/Keep/Plain.json': keep({ title: 'Plain', textContent: 'No labels.' }) }) as BlobPart], 'takeout.zip')
     await actions(false).importFiles([plain])
     expect(setImportReport).not.toHaveBeenCalled()
-    expect(setNotice).toHaveBeenLastCalledWith('Imported one note.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported one note.', good: true })
   })
 })

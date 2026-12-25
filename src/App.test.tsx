@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event'
 import type { JSONContent } from '@tiptap/react'
 import type { Vault } from './db/db'
 import { base64url } from '../worker/base64'
+import { backToLibrary, trashCard } from './test-menu'
 
 // ProseMirror needs layout, which jsdom does not have, so the editor is stubbed
 // at its props contract: a textarea that reports the same JSON shape App reads.
@@ -1271,43 +1272,46 @@ describe('App open document moved to trash', () => {
     render(<App />)
     await openAndEdit(user, 'MINE')
 
-    await user.click(screen.getByLabelText(/^Move .* to trash$/))
+    await backToLibrary()
+    await trashCard()
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(1))
     expect(screen.queryByText(/This was moved to the trash/)).toBeNull()
   })
 
-  // One tap of a card's × trashed it, with nothing to take it back by (the audit of 2026-11-29).
-  it('says a card’s × moved it to the trash, with Undo, which puts it back', async () => {
+  // Trashed from its card, it had nothing to be taken back by (the audit of 2026-11-29).
+  it('says a card moved to the trash, with Undo, which puts it back', async () => {
     const id = await items.create('note', bodyOf('MINE'))
     const user = userEvent.setup()
     render(<App />)
-    await user.click(await screen.findByLabelText(/^Move MINE to trash$/))
+    await trashCard('MINE')
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(1))
     expect(await screen.findByText('Moved to the trash.')).toBeTruthy()
+    // What was asked for, so not with a warning's sign, in the library's foot either (the owner's word, 24 December).
+    expect(screen.queryByText('⚠')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(async () => expect((await items.get(id))?.deletedAt).toBeUndefined())
     expect(screen.queryByText('Moved to the trash.')).toBeNull()
   })
 
-  // The close of 2026-11-30: a second × while the first's notice stood, and Undo put back only the second.
+  // The close of 2026-11-30: a second trashed while the first's notice stood, and Undo put back only the second.
   it('puts back every card trashed while its notice stood, with Undo', async () => {
     const first = await items.create('note', bodyOf('FIRST'))
     const second = await items.create('note', bodyOf('SECOND'))
     const user = userEvent.setup()
     render(<App />)
-    await user.click(await screen.findByLabelText(/^Move FIRST to trash$/))
+    await trashCard('FIRST')
     await screen.findByText('Moved to the trash.')
-    await user.click(await screen.findByLabelText(/^Move SECOND to trash$/))
+    await trashCard('SECOND')
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(2))
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(0))
     for (const id of [first, second]) expect((await items.get(id))?.deletedAt).toBeUndefined()
 
     // Once it's gone, a new one starts afresh: Undo puts back only what's trashed after.
-    await user.click(await screen.findByLabelText(/^Move FIRST to trash$/))
+    await trashCard('FIRST')
     await screen.findByText('Moved to the trash.')
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
-    await user.click(await screen.findByLabelText(/^Move SECOND to trash$/))
+    await trashCard('SECOND')
     await user.click(await screen.findByRole('button', { name: 'Undo' }))
     await waitFor(async () => expect((await items.get(second))?.deletedAt).toBeUndefined())
     expect((await items.get(first))?.deletedAt).toBeDefined()

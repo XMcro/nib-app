@@ -48,9 +48,10 @@ const all = (on: boolean, but: Partial<Features> = {}): Features => ({ ...(Objec
 
 /**
  * Nib as it was before these could be turned off, with to-dos, which are new, off; and stamps off, for a writer who has
- * them from before too (the owner's word, 12 December): Nib is for writing, and stamps for whoever asks for them.
+ * them from before too (the owner's word, 12 December): Nib is for writing, and stamps for whoever asks for them. And
+ * from 1.21.0 Submissions, till a writer turns it on (the owner's word, 18 December): see `TRACKER` below.
  */
-export const DEFAULT_FEATURES: Features = all(true, { todos: false, stamps: false })
+export const DEFAULT_FEATURES: Features = all(true, { todos: false, stamps: false, submissions: false })
 
 /**
  * The kinds of writer Nib asks about (components/WriterType), each with what it starts with, as the owner approved
@@ -143,6 +144,53 @@ function earlierNotes(): boolean {
   }
 }
 
+/**
+ * 1.21.0 turns Submissions off once, as it first opens (the owner's word, 18 December, Docs/scope-1.21.0.md): where it
+ * was on by the old default, or left on by a switch or a kind. A preference only: no submission changes, and their
+ * follow-ups still ring (lib/reminders). Not where the switches are still a kind's start that has it, Books, Screenwriter
+ * or All-rounder (the owner's word). Written straight to storage, not with `setFeatures`, so a library on its way is
+ * still to come (lib/libraryExpected), and only where it was stored on. Then kept as 'tell', where it was turned off, for
+ * its card (components/TrackerOff) where submissions are kept, or 'told'. Killed between the two, it's off, untold.
+ */
+const TRACKER = 'nib-submissions-off'
+try {
+  if (localStorage.getItem(TRACKER) === null) {
+    let stored: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) stored = parsed as Record<string, unknown>
+    } catch {
+      // Damaged: the defaults, as read() has them.
+    }
+    // As 1.20.0 read them, when Submissions was on by default.
+    const before: Features = { ...parseFeatures(stored), submissions: typeof stored.submissions === 'boolean' ? stored.submissions : true }
+    const kind = typeOf(before, FEATURES_HERE)
+    const off = before.submissions && !(kind && TYPE_FEATURES[kind].submissions)
+    if (off && stored.submissions === true) localStorage.setItem(KEY, JSON.stringify({ ...stored, submissions: false }))
+    localStorage.setItem(TRACKER, off ? 'tell' : 'told')
+  }
+} catch {
+  // Storage off: read as the defaults, which have it off; looked at again as Nib next opens.
+}
+
+/** Submissions was turned off as 1.21.0 first opened, and that's not been said yet. */
+export function trackerToTell(): boolean {
+  try {
+    return localStorage.getItem(TRACKER) === 'tell'
+  } catch {
+    return false
+  }
+}
+
+/** Said, or with nothing to say, or the writer has changed it since (setFeatures): not again. */
+export function trackerTold() {
+  try {
+    localStorage.setItem(TRACKER, 'told')
+  } catch {
+    // Storage off: trackerToTell has it told.
+  }
+}
+
 const listeners = new Set<() => void>()
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -171,6 +219,8 @@ export function setFeature(feature: Feature, on: boolean) {
  */
 export function setFeatures(next: Features) {
   forgetLibrary()
+  // Changed by the writer, however, Submissions' card would be wrong now (the review of 18 December).
+  if (next.submissions !== read().submissions) trackerTold()
   unstored = next
   try {
     localStorage.setItem(KEY, JSON.stringify(unstored))

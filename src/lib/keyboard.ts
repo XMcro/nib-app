@@ -33,6 +33,9 @@ export const nibWindow = registerPlugin<{
   /** "Open Nib at login", on a Mac (Settings): whether macOS opens Nib at login, and asking it to or not to. */
   login(): Promise<LoginItem>
   setLogin(options: { on: boolean }): Promise<LoginItem>
+  /** The Mac's window, which has no title bar (lib/macWindow): moved with the pointer from the press being made, or pressed twice. */
+  moveWindow(options: { twice: boolean }): Promise<void>
+  fullScreen(): Promise<{ on: boolean }>
 }>('NibWindow')
 
 /** `approval`: asked for, but turned off in System Settings, where it has to be allowed. Not `available` off the Mac, or before macOS 13. */

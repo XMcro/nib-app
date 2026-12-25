@@ -127,7 +127,8 @@ describe('Stamps, one of Settings → Features', () => {
   })
 
   it('on, are as they were: the Stampbook and the Market in the library, the day’s coins coming up, and the Stampbook in Commands', async () => {
-    localStorage.setItem('nib-features', JSON.stringify({ stamps: true }))
+    // Without writing groups, which would fold the bar's three into one (barFeatures.browser.test).
+    localStorage.setItem('nib-features', JSON.stringify({ stamps: true, groups: false }))
     await act(async () => void render(<App />))
     await screen.findByText('A note')
     expect(library().getByRole('button', { name: 'Stampbook' })).toBeTruthy()
@@ -143,6 +144,7 @@ describe('Stamps, one of Settings → Features', () => {
   })
 
   it('turn on in Settings → Features, and off again, at once: what was collected was kept meanwhile', async () => {
+    localStorage.setItem('nib-features', JSON.stringify({ groups: false }))
     // Today's coins collected and pack opened before, so nothing comes up over Settings.
     const day = localDay(Date.now())
     localStorage.setItem('nib-trades', JSON.stringify([{ id: `login:${day}`, day, sold: [], kind: 'login' }]))

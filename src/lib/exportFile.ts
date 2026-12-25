@@ -26,9 +26,9 @@ export async function writeExport(name: string, data: string, encoding?: Encodin
 }
 
 /** Hands the file at `uri` over with `hand`, then deletes it, however that went. */
-export async function handOverFile(uri: string, hand: (uri: string) => Promise<void>): Promise<void> {
+export async function handOverFile<T>(uri: string, hand: (uri: string) => Promise<T>): Promise<T> {
   try {
-    await hand(uri)
+    return await hand(uri)
   } finally {
     await Filesystem.deleteFile({ path: uri }).catch((error: unknown) => console.warn('Nib: could not delete an export', error))
   }

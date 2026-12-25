@@ -118,6 +118,8 @@ describe('What Nib asks once', () => {
     localStorage.setItem('nib-counts-answer', 'no')
     await launched()
     const offer = await arrives(FEEDBACK)
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await act(() => pause(1100))
     await userEvent.click(within(offer).getByRole('button', { name: 'Not now' }))
     expect(chain.kept.has('feedback-offered')).toBe(true)
     cleanup()
@@ -156,7 +158,12 @@ describe('the writing buddy', () => {
   const OFFER = 'Meet Inkwell?'
   const corner = () => screen.queryByRole('button', { name: 'Inkwell' })
   // Its turn comes after the looks for sync and iCloud, and a pause: longer than the others' wait on a busy machine.
-  const offered = () => screen.findByRole('dialog', { name: OFFER }, { timeout: 15_000 })
+  /** Offered, and past its first second, when a tap on it reaches nothing (components/SmallSheet). */
+  async function offered() {
+    const dialog = await screen.findByRole('dialog', { name: OFFER }, { timeout: 15_000 })
+    await act(() => pause(1100))
+    return dialog
+  }
   /** Launches past counts and feedback, both dealt with, as for a writer who updates. */
   function updated() {
     localStorage.setItem('nib-launches', '9')
@@ -170,7 +177,8 @@ describe('the writing buddy', () => {
     const offer = await offered()
     expect(corner()).toBeNull()
     await userEvent.click(within(offer).getByRole('button', { name: 'Say hello' }))
-    const opened = await screen.findByRole('dialog', { name: 'Inkwell' })
+    // Once it has flown to its corner (components/SmallMoments).
+    const opened = await screen.findByRole('dialog', { name: 'Inkwell' }, { timeout: 4000 })
     await userEvent.click(within(opened).getByRole('button', { name: 'Done' }))
     expect(corner()).toBeTruthy()
     expect(localStorage.getItem('nib-buddy')).toBe('on')

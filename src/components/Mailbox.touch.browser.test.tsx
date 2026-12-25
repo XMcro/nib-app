@@ -3,12 +3,16 @@ import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import '../index.css'
 import { installTrustedTypes } from '../lib/trustedTypes'
+import { latestLetter, LETTERS } from '../lib/letters'
 import { Mailbox } from './Mailbox'
 
 // As the iPhone and iPad app, which leaves a field under a sheet its keyboard (lib/holdUnder). In a file of its own:
 // set for all of Mailbox.browser.test, it took the Mac's way through holdUnder out of that file's tests (the break
 // test of the audit's fixes, 15 December).
 vi.mock('../lib/platform', async (original) => ({ ...(await original<typeof import('../lib/platform')>()), touchApp: true }))
+
+// The 1.20.0 letter, the one that comes as a parcel and asks whether to keep them (lib/letters), as when it was the latest.
+while (latestLetter().version !== '1.20.0') LETTERS.pop()
 
 // As the app's page is (lib/csp): text turns into HTML only through its policy, which refuses an element's innerHTML.
 beforeAll(() => {

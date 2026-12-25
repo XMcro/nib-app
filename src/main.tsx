@@ -26,6 +26,7 @@ import { keepFilesSwept } from './lib/fileUse.ts'
 import { countLaunch } from './lib/feedback.ts'
 import { firstUse } from './lib/review.ts'
 import { restoreFromMirror } from './lib/mirror.ts'
+import { startMacWindow } from './lib/macWindow.ts'
 import { macApp, nativeApp } from './lib/platform.ts'
 import { paintSelection } from './lib/selectionPaint.ts'
 import { keepStoragePersistent } from './lib/storage.ts'
@@ -49,6 +50,9 @@ followLargerText()
 
 // The Mac app draws a selection itself, and faintly: the chosen words are painted by the page as well.
 if (macApp) paintSelection()
+
+// Its window has no title bar: Nib's top row makes room for the Mac's three buttons, and moves the window.
+if (macApp) startMacWindow()
 
 // Before anything renders, and deliberately not awaited: nothing on screen
 // depends on the answer, but the writing does.

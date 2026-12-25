@@ -1,5 +1,5 @@
 import { createElement, Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Item } from '../db/db'
+import type { Item, Kind } from '../db/db'
 import { FOLDER_ICONS } from '../lib/folderIcons'
 import { arrange, setOwn, settingOf, useFolderSettings } from '../lib/folderSettings'
 import { ACCENTS, type Accent } from '../lib/look'
@@ -73,10 +73,10 @@ export function FolderIcon() {
  * text's. `onInk`: on a chosen chip, whose ground is the text's colour, so
  * the other shade, which reads on it.
  */
-export function FolderMark({ look, onInk = false }: { look?: Look; onInk?: boolean }) {
+export function FolderMark({ look, onInk = false, size = 12 }: { look?: Look; onInk?: boolean; size?: number }) {
   const icon = look?.icon ? FOLDER_ICONS[look.icon] : undefined
   const mark = icon ? (
-    <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+    <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
       {icon.shapes.map(([tag, attributes], index) => createElement(tag, { key: index, ...attributes }))}
     </svg>
   ) : (
@@ -100,6 +100,7 @@ export function FolderMark({ look, onInk = false }: { look?: Look; onInk?: boole
  * those beside it to put them in an order of one's own (chipDrag).
  */
 export function PlaceChips({
+  kind,
   place,
   library,
   archived,
@@ -113,6 +114,8 @@ export function PlaceChips({
   onName,
   onNamed,
 }: {
+  /** The tab open: each count is that tab's (lib/folders countedIn), and doesn't roll over to the other's as a card filed does. */
+  kind: Kind
   place: Place
   library: Library
   /** How many are in the archive, whose chip comes with the first, and how many templates (lib/templates), the same way. */
@@ -200,7 +203,7 @@ export function PlaceChips({
         </>
       )}
       {/* A long name is cut short inside its chip, its count still beside it (the audit of 2026-11-29: one of 55 characters ran off a phone's screen). */}
-      <span className="truncate">{name}</span> <Count n={folder.count} />
+      <span className="truncate">{name}</span> <Count key={kind} n={folder.count} />
     </button>
   )
 
@@ -274,7 +277,7 @@ export function PlaceChips({
           className={chip(showing({ category: category.name }), `category:${category.name}`)}
         >
           <CategoryDot color={category.color} />
-          <span className="truncate">{category.name}</span> <Count n={category.count} />
+          <span className="truncate">{category.name}</span> <Count key={kind} n={category.count} />
         </button>
       ))}
       {(archived > 0 || showingArchive) && (
@@ -707,9 +710,27 @@ function LookPicker({ name, shown }: { name: string; shown: string }) {
   const color = own?.color && Object.hasOwn(ACCENTS, own.color) ? (own.color as Accent) : null
   const icon = own?.icon && Object.hasOwn(FOLDER_ICONS, own.icon) ? own.icon : null
   const { parent } = split(name)
+  const none = parent === null ? null : `As ${parent}`
+  return <LookChoices className="px-2 pb-2 pl-7" shown={shown} color={color} icon={icon} noColor={none ?? 'No colour'} noIcon={none ?? 'Folder'} onChoose={(change) => setOwn(name, change)} mark={(look) => <FolderMark look={look} />} />
+}
+
+/**
+ * The colours and the icons to choose from, each or none: a folder's (LookPicker), and a to-do list's
+ * (components/Todos). `noColor`, `noIcon`: what none of each is called; `mark`: how one shows itself with each icon.
+ */
+export function LookChoices({ shown, color, icon, noColor, noIcon, onChoose, mark, className }: {
+  shown: string
+  color: Accent | null
+  icon: string | null
+  noColor: string
+  noIcon: string
+  onChoose: (change: { color?: Accent | null; icon?: string | null }) => void
+  mark: (look: Look) => ReactNode
+  className: string
+}) {
   return (
-    <div className="px-2 pb-2 pl-7">
-      <Swatches label={`Colour of ${shown}`} chosen={color} none={parent === null ? 'No colour' : `As ${parent}`} onChoose={(next) => setOwn(name, { color: next })} />
+    <div className={className}>
+      <Swatches label={`Colour of ${shown}`} chosen={color} none={noColor} onChoose={(next) => onChoose({ color: next })} />
       <div role="radiogroup" aria-label={`Icon of ${shown}`} className="grid grid-cols-8 justify-items-center gap-1 pt-1 pb-1 pointer-coarse:grid-cols-6 pointer-coarse:gap-2">
         {[null, ...Object.keys(FOLDER_ICONS)].map((key) => (
           <button
@@ -717,11 +738,11 @@ function LookPicker({ name, shown }: { name: string; shown: string }) {
             type="button"
             role="radio"
             aria-checked={key === icon}
-            aria-label={key === null ? (parent === null ? 'Folder' : `As ${parent}`) : FOLDER_ICONS[key].label}
-            onClick={() => setOwn(name, { icon: key })}
+            aria-label={key === null ? noIcon : FOLDER_ICONS[key].label}
+            onClick={() => onChoose({ icon: key })}
             className={`nib-tap flex size-[26px] cursor-pointer items-center justify-center rounded-md text-muted pointer-coarse:size-9 ${key === icon ? 'bg-item-active text-ink ring-1 ring-muted' : 'hover:bg-item-hover hover:text-ink'}`}
           >
-            <FolderMark look={{ color: color ?? undefined, icon: key ?? undefined }} />
+            {mark({ color: color ?? undefined, icon: key ?? undefined })}
           </button>
         ))}
       </div>

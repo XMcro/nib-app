@@ -8,6 +8,7 @@ import { db } from './db/db'
 import * as items from './db/items'
 import type { Recording, Transcribing } from './lib/voiceNotes'
 import { App } from './App'
+import { trashCard } from './test-menu'
 
 /**
  * A voice note's bars (components/RecordingBar) over the library. Found 12
@@ -95,7 +96,7 @@ describe.each([
       expect(add.contains(under(add))).toBe(true)
       expect(bar().getBoundingClientRect().bottom).toBeLessThanOrEqual(Math.min(foot.getBoundingClientRect().top, touch && width < 640 ? add.getBoundingClientRect().top : Infinity))
     }
-    await act(async () => within(library()).getByRole('button', { name: 'Move Tides to trash' }).click())
+    await trashCard('Tides')
     await expect.poll(() => foot.textContent).toContain('Undo')
     clear()
     await act(async () => within(foot).getByRole('button', { name: 'Dismiss' }).click())

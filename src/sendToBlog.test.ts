@@ -45,6 +45,7 @@ describe('sending to your blog', () => {
     expect((await items.get(id))!.posted).toEqual([{ site: 'https://blog.example', ...where }])
     const notice = setNotice.mock.calls.at(-1)![0]
     expect(notice.text).toBe('Sent to blog.example as a draft.')
+    expect(notice.good).toBe(true)
     const open = vi.fn()
     vi.stubGlobal('window', { open })
     notice.action.run()

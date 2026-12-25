@@ -52,7 +52,7 @@ beforeEach(async () => {
 describe('importing a Joplin export', () => {
   it('with Nib Plus, links its notes to each other, files each in its notebook as a folder, and makes its tags categories', async () => {
     await actions(true).importFiles([exported()])
-    expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported 3 notes.', good: true })
     expect(setImportReport).not.toHaveBeenCalled()
     const stored = await db.items.toArray()
     const called = (title: string) => stored.find((one) => titleOf(one.body) === title)!

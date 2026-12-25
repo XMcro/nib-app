@@ -438,6 +438,8 @@ export interface Panel {
 export interface Letter {
   w: HTMLElement
   sh: HTMLElement
+  /** How deep each third of its paper is. */
+  third: number
   mid: Panel
   bot: Panel
   top: Panel

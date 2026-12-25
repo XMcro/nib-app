@@ -22,6 +22,7 @@ import {
   renameCategory,
   renameFolder,
   cantRename,
+  countedIn,
   moved,
   movedInto,
   movesFor,
@@ -433,5 +434,18 @@ describe('a folder inside another', () => {
       expect(cantRename('Blog', 'a'.repeat(MAX_NAME + 1), library)).toMatch(/too long/)
       expect(cantRename('Blog', '  ', library)).toMatch(/needs a name/)
     })
+  })
+})
+
+describe('the counts of the tab open', () => {
+  it('are of its own documents, with every folder and category still there', () => {
+    const notes = [doc('a', { folder: 'Novel', categories: [{ name: 'Draft', color: 'blue' }] }), doc('b', { folder: 'Novel/Part 1' })]
+    const pages = [doc('c', { kind: 'page', folder: 'novel' }), doc('d', { kind: 'page', folder: 'Blog' })]
+    const library = libraryOf([...notes, ...pages])
+    const counts = (of: Item[]) => Object.fromEntries([...countedIn(library, of).folders, ...countedIn(library, of).categories].map(({ name, count }) => [name, count]))
+    expect(counts(notes)).toEqual({ Blog: 0, Novel: 2, 'Novel/Part 1': 1, Draft: 1 })
+    expect(counts(pages)).toEqual({ Blog: 1, Novel: 1, 'Novel/Part 1': 0, Draft: 0 })
+    // The library's own, both tabs', as the folders' panel says it.
+    expect(library.folders.find((folder) => folder.name === 'Novel')?.count).toBe(3)
   })
 })

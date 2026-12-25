@@ -4,13 +4,14 @@ import {
   addSubmission,
   answerOf,
   followUpAfter,
-  inOrder,
   asSubmissions,
   changeSubmission,
+  late,
   mergeSubmissions,
   readSubmissions,
   removeSubmission,
   replaceSubmissions,
+  standing,
   SUBMISSIONS_CHANGED,
   submissionsOf,
   type Submissions,
@@ -69,21 +70,36 @@ describe('this device’s', () => {
   })
 })
 
-describe('the days and the order', () => {
+describe('the days', () => {
   it('suggests a follow-up 90 days on, across months and years', () => {
     expect(followUpAfter('2026-11-21')).toBe('2027-02-19')
     expect(followUpAfter('2028-01-01')).toBe('2028-03-31')
   })
-
-  it('puts those still waiting first, soonest follow-up first, then the rest, newest sent first', () => {
-    const list = [
-      { at: 1, piece: { document: 'p' }, where: 'a', sent: '2026-01-01', answer: 'declined' },
-      { at: 1, piece: { document: 'p' }, where: 'b', sent: '2026-03-01', answer: 'accepted' },
-      { at: 1, piece: { document: 'p' }, where: 'c', followUp: '2026-12-01' },
-      { at: 1, piece: { document: 'p' }, where: 'd', followUp: '2026-11-25', answer: 'more' },
-      { at: 1, piece: { document: 'p' }, where: 'e' },
-    ]
-    expect(inOrder(list).map((one) => one.where)).toEqual(['d', 'c', 'e', 'b', 'a'])
-  })
 })
 
+describe('where they stand, for the bar and the cards', () => {
+  const all: Submissions = {
+    late: { at: 1, piece: { document: 'a' }, sent: '2026-09-01', followUp: '2026-12-01', answer: 'waiting' },
+    today: { at: 1, piece: { document: 'a' }, sent: '2026-09-19', followUp: '2026-12-19', answer: 'more' },
+    later: { at: 1, piece: { document: 'b' }, sent: '2026-12-01', followUp: '2027-03-01' },
+    taken: { at: 1, piece: { document: 'b' }, sent: '2026-06-01', followUp: '2026-09-01', answer: 'accepted', answered: '2026-08-01' },
+    no: { at: 1, piece: { document: 'c' }, sent: '2026-06-01', followUp: '2026-09-01', answer: 'declined' },
+    book: { at: 1, piece: { book: 'Novel' }, sent: '2026-10-01', followUp: '2026-11-01', answer: 'waiting' },
+    gone: { at: 2, gone: true },
+  }
+
+  it('is due a follow-up from its day on, while it’s still to hear back on', () => {
+    expect(late(all.today as never, '2026-12-18')).toBe(false)
+    expect(late(all.today as never, '2026-12-19')).toBe(true)
+    expect(late(all.taken as never, '2026-12-19')).toBe(false)
+    expect(late(all.later as never, '2099-01-01')).toBe(true)
+    expect(late({ at: 1, piece: { document: 'a' } }, '2099-01-01')).toBe(false)
+  })
+
+  it('counts those kept, those due, those accepted; and of each note or page, those still out', () => {
+    const now = standing(all, '2026-12-19')
+    expect([now.kept, now.due, now.accepted]).toEqual([6, 3, 1])
+    // A book has no card, and what's been answered isn't out.
+    expect(Object.fromEntries(now.out)).toEqual({ a: 2, b: 1 })
+  })
+})

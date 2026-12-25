@@ -163,12 +163,12 @@ export function Editor({
   /** With the key this editor was made under (`docKey`), so a change can be told from one by the editor of a document just left. */
   onChange: (body: Typed, key?: string) => void
   onBlur?: () => void
-  onNotice?: (message: string, action?: NoticeAction) => void
+  onNotice?: (message: string, action?: NoticeAction, good?: boolean) => void
   goal?: DailyGoal | null
   goals?: GoalControls
   /** The live editor, for what acts on it from outside: the palette and the Mac's Format menu. */
   onEditor?: (editor: TiptapEditor | null) => void
-  /** Bring the keyboard up at once, even on iPhone and iPad: a note opened from a widget or Shortcuts is opened to be typed in. */
+  /** Bring the keyboard up at once, even on iPhone and iPad: a note opened from a widget is opened to be typed in. */
   startTyping?: boolean
   /** The style check (styleCheck/): Nib Plus underlines what might read better; without it, a count, and this many of them underlined, the first. */
   styleCheck?: false | 'underline' | number
@@ -211,11 +211,11 @@ export function Editor({
         let said = false
         const slow = setTimeout(() => {
           said = true
-          onNotice?.('Reading the words in the picture…')
+          onNotice?.('Reading the words in the picture…', undefined, true)
         }, READING_SAID_MS)
         const words = await wordsIn(file)
         clearTimeout(slow)
-        if (said && !words) onNotice?.('Found no words in the picture, so it went in as a picture.')
+        if (said && !words) onNotice?.('Found no words in the picture, so it went in as a picture.', undefined, true)
         // TipTap defers destroy() by a tick (StrictMode), so `isDestroyed`
         // is still false after unmount. The editable is already out of the
         // document, and dispatching into it would either throw or call
@@ -260,7 +260,7 @@ export function Editor({
       onNotice?.(`Typed out ${count === 1 ? 'one word' : `${count} words`} from the ${many ? 'pictures' : 'picture'}.`, {
         label: many ? 'Keep the pictures' : 'Keep the picture',
         run: () => void keepPictures(view, typed),
-      })
+      }, true)
     })()
     return true
   }
@@ -621,7 +621,7 @@ export function Editor({
           readOnly={readOnly}
           onDone={(removed) => {
             takenOff.current = removed
-            onNotice?.('Note to self taken off.', { label: 'Undo', run: () => restoreNote(editor.view, takenOff.current) })
+            onNotice?.('Note to self taken off.', { label: 'Undo', run: () => restoreNote(editor.view, takenOff.current) }, true)
           }}
         />
       )}

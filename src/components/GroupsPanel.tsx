@@ -9,20 +9,21 @@ import { NibMark } from './NibMark'
 import { countUp } from './countUp'
 import { motion } from '../lib/motion'
 import { createGroup, deleteGroup, endInvite, inviteLink, joinGroup, leaveGroup, makeInvite, previewInvite, removeMember, renameGroup, type Preview, type Seen } from '../groups/index'
-import { blockMember, forgetJoining, forgetMaking, forgetMembership, groupBeingMade, keepMembership, memberBeingJoined, liveGroups, loadGroups, readGroups, useGroups, type Kept, type Making } from '../groups/store'
+import { blockMember, endFreeShare, forgetJoining, forgetMaking, forgetMembership, freeShareOf, groupBeingMade, isFreePiece, keepFreeShare, keepMembership, memberBeingJoined, liveGroups, loadFreeShare, loadGroups, readFreeShare, readGroups, useFreeShare, useGroups, type Kept, type Making } from '../groups/store'
 import { openMail, report, REPORT_TO } from '../groups/report'
 import { pushOnFor, PushRefused, setGroupPush } from '../groups/push'
-import { commentOn, MAX_COMMENT, MAX_QUOTE, readPiece, sharePiece, STOP_SHARING_PIECE, uncomment, type CommentRead } from '../groups/pieces'
+import { commentOn, FREE_SHARE_STOPPED, isShared, MAX_COMMENT, MAX_QUOTE, pieceIdFor, readPiece, sharePiece, STOP_SHARING_PIECE, uncomment, type CommentRead } from '../groups/pieces'
 import type { Item } from '../db/db'
 import { isLocked } from '../lib/vault'
 import { Sheet } from './Sheet'
 import { copyText } from '../lib/clipboard'
 import { nativeApp } from '../lib/platform'
-import { GROUP_REFUSED, MAX_MEMBERS, INVITE_DAYS } from '../../worker/wire.mjs'
+import { FREE_SHARE_USED, GROUP_REFUSED, MAX_MEMBERS, INVITE_DAYS } from '../../worker/wire.mjs'
 
 /** Why Nib Plus is asked for: making a group takes a subscription, which the server checks (worker/groups). */
 export const GROUPS_PLUS = 'Making a writing group is part of Nib Plus. Anyone can join one they’re invited to.'
-export const GROUPS_SHARE_PLUS = 'Sharing a piece with a writing group is part of Nib Plus. Anyone in the group can read it and comment on it.'
+/** Said once the one piece a member shares without Plus is shared (`ShareToGroup`): until then nothing asks. */
+export const GROUPS_SHARE_PLUS = 'You’ve shared your free piece. Sharing more with a writing group is part of Nib Plus.'
 export const GROUPS_SPRINT_PLUS = 'Starting a group sprint is part of Nib Plus. Anyone in the group can join one.'
 
 /** Sent on the window when this writer shares a piece, for a group's page open under the sheet to show it. */
@@ -122,7 +123,7 @@ export function GroupsPanel({
         />
       )}
       {screen.at === 'piece' && groups[screen.id] && !groups[screen.id].left && (
-        <PieceView api={api} membership={groups[screen.id]} piece={screen.piece} onBack={() => setScreen({ at: 'group', id: screen.id })} />
+        <PieceView api={api} membership={groups[screen.id]} piece={screen.piece} plus={jws !== undefined} onBack={() => setScreen({ at: 'group', id: screen.id })} />
       )}
     </div>
   )
@@ -847,7 +848,7 @@ function Rename({ current, onRename }: { current: string; onRename: (title: stri
 /** What blocking a member does, asked before it's done: from People, and from a report of what they shared or said. */
 const blockQuestion = (name: string) => `Block ${name}? Their pieces and comments won’t show for you in this group, or come to you as notes. They aren’t told.`
 
-function Confirm({ question, yes, busy, onYes, onNo }: { question: string; yes: string; busy: boolean; onYes: () => void; onNo: () => void }) {
+function Confirm({ question, more, yes, busy, onYes, onNo }: { question: string; more?: string; yes: string; busy: boolean; onYes: () => void; onNo: () => void }) {
   // It takes the place of the button that asked it, which had the focus: the question has it, for a keyboard to go on
   // from and VoiceOver to read.
   const asked = useRef<HTMLParagraphElement>(null)
@@ -856,6 +857,8 @@ function Confirm({ question, yes, busy, onYes, onNo }: { question: string; yes: 
     <div className="flex flex-col gap-2.5 text-[13.5px] leading-[1.5]">
       <p ref={asked} tabIndex={-1} className="outline-none">
         {question}
+        {/* Within the question, which has the focus: VoiceOver reads it with it. */}
+        {more && <span className="mt-1.5 block text-muted">{more}</span>}
       </p>
       <div className="flex gap-2">
         <Action disabled={busy} onClick={onYes}>
@@ -983,7 +986,7 @@ function Pieces({ pieces, names, onPiece, order }: { pieces: Listed[]; names: Ma
   return (
     <Card title="Pieces" order={order} foot="Comments on your pieces come back to you as notes to self, at their passages.">
       {pieces.length === 0 ? (
-        <p className="px-4 py-3.5 text-[13.5px] leading-[1.5] text-muted">Nothing shared yet. Share a note or page from Commands: Share with a writing group…</p>
+        <p className="px-4 py-3.5 text-[13.5px] leading-[1.5] text-muted">Nothing shared yet. In a note or page’s ••• menu, choose Share…, then Share with a writing group….</p>
       ) : (
         <ul className="[&>li+li]:border-t [&>li+li]:border-line">
           {pieces.map((piece, at) => (
@@ -1025,12 +1028,34 @@ function quoted(passage: string): string {
   return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut
 }
 
+/** The words of `range` that are in `element`, on one line. */
+function wordsIn(range: Range, element: Element): string {
+  if (!range.intersectsNode(element)) return ''
+  const own = document.createRange()
+  own.selectNodeContents(element)
+  if (range.compareBoundaryPoints(Range.START_TO_START, own) > 0) own.setStart(range.startContainer, range.startOffset)
+  if (range.compareBoundaryPoints(Range.END_TO_END, own) < 0) own.setEnd(range.endContainer, range.endOffset)
+  return own.toString().replace(/\s+/g, ' ').trim()
+}
+
 /**
  * A piece, to read and to comment on: a paragraph at a time, from its own button, or a passage chosen in it as any
  * text is chosen; and the comments on it, each with the passage it's on, as they come. Its writer can stop sharing
  * it; whoever left a comment can take it back; the group's owner can remove either. Anyone else's can be reported to Nib.
  */
-function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; membership: Kept; piece: string; onBack: () => void }) {
+function PieceView({ api, membership, piece, plus, onBack }: { api: GroupsApi; membership: Kept; piece: string; plus: boolean; onBack: () => void }) {
+  // Whether this is the one piece this writer shared without Plus (groups/store): stopping it says it's used up, without Plus.
+  const mark = useFreeShare()
+  const [freeOne, setFreeOne] = useState<string | null>(null)
+  useEffect(() => {
+    void loadFreeShare()
+    const document = mark && mark.document !== null && isFreePiece(mark, membership, mark.document) ? mark.document : null
+    let live = true
+    void Promise.resolve(document && pieceIdFor(membership, document)).then((id) => live && setFreeOne(id === piece ? document : null))
+    return () => {
+      live = false
+    }
+  }, [mark, membership, piece])
   const [read, setRead] = useState<Read | null>(null)
   const [names, setNames] = useState<Map<string, string>>(new Map())
   // Each member's place in the group, for the colour of their initial, as on the group's page.
@@ -1116,11 +1141,16 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
     const onChange = () => {
       const selection = window.getSelection()
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
-      if (!range || !document.querySelector('[aria-label="The piece"]')?.contains(range.commonAncestorContainer)) return
-      setChosen(selection!.toString().replace(/\s+/g, ' ').trim())
-      const around = range.commonAncestorContainer
-      const block = (around instanceof Element ? around : around.parentElement)?.closest('[data-block]')
-      setChosenIn(block ? Number(block.getAttribute('data-block')) : null)
+      if (!range || !root.current?.contains(range.startContainer)) return
+      // Its title, where that's its opening line, and its text: what's highlighted of them, and nothing between or after,
+      // as a triple-click or a handle dragged past a line ends outside it.
+      const parts = [...root.current.querySelectorAll<HTMLElement>('[data-block], [aria-label="The piece"] > *')]
+      const picked = parts.map((part) => ({ part, words: wordsIn(range, part) })).filter((one) => one.words)
+      // Let go of outside them, by a tap on a button: kept.
+      if (picked.length === 0 && range.collapsed && !parts.some((part) => part.contains(range.startContainer))) return
+      setChosen(picked.map((one) => one.words).join(' '))
+      const block = picked.length === 1 ? picked[0].part.dataset.block : undefined
+      setChosenIn(block === undefined ? null : Number(block))
     }
     document.addEventListener('selectionchange', onChange)
     return () => document.removeEventListener('selectionchange', onChange)
@@ -1166,12 +1196,35 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
   if (!read) return <p className="px-4 py-3 text-[13px] text-muted">{error?.said ?? 'Opening…'}</p>
   const who = (author: string) => (author === membership.member ? 'You' : (names.get(author) ?? 'Someone who left'))
   const initial = (author: string, className: string) => <Initial name={names.get(author) ?? '?'} order={places.get(author) ?? 0} className={className} />
-  // Its title is over it: not again as its first line.
-  const blocks = read.blocks[0]?.text === read.title ? read.blocks.slice(1) : read.blocks
+  // Its opening line is over it as its title, not in it again: chosen and commented on there, as it was nowhere, and a
+  // piece of one paragraph had nothing to comment on (found sharing one for real, 24 December).
+  const opening = read.blocks[0]?.text === read.title
+  const rest = read.blocks.map((block, index) => ({ ...block, index })).slice(opening ? 1 : 0)
+  // Each paragraph's own way to comment: by keyboard and VoiceOver too, where a passage can't be chosen. Quiet till the
+  // paragraph's pointed at, or it's tabbed to; always there on touch. On the passage chosen in it, if one is.
+  const commentButton = (index: number) => (
+    <button
+      type="button"
+      aria-label="Comment on this paragraph"
+      // Pressed, the passage chosen stays chosen.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={(event) => begin(chosenIn === index && chosen ? chosen : read.blocks[index].text, event.currentTarget)}
+      className="nib-tap -my-1.5 ml-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-full align-middle text-muted opacity-0 select-none group-hover/block:opacity-100 hover:bg-item-hover hover:text-ink focus-visible:opacity-100 pointer-coarse:-my-2.5 pointer-coarse:size-9 pointer-coarse:opacity-100"
+    >
+      <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
+      </svg>
+    </button>
+  )
   return (
     <div ref={root} className="flex flex-col gap-4 px-4 pt-2 pb-28">
       <header className="nib-group-in">
-        <h2 className="font-[family-name:var(--nib-serif)] text-[26px] leading-[1.2] font-semibold break-words">{read.title}</h2>
+        <div className="group/block">
+          <h2 data-block={opening ? 0 : undefined} className="inline font-[family-name:var(--nib-serif)] text-[26px] leading-[1.2] font-semibold break-words select-text">
+            {read.title}
+          </h2>
+          {opening && read.blocks[0].t === 'p' && commentButton(0)}
+        </div>
         <p className="mt-1.5 flex items-center gap-2 text-[13px] text-muted">
           {initial(read.author, 'size-6 text-[11px]')}
           <span>
@@ -1180,37 +1233,26 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
         </p>
         <Stale on={stale} />
       </header>
-      <article
-        aria-label="The piece"
-        className="nib-group-in flex flex-col gap-3 rounded-xl border border-line bg-paper px-5 py-4 font-[family-name:var(--nib-serif)] text-[16.5px] leading-[1.7] select-text"
-        style={{ '--i': 1 } as CSSProperties}
-      >
-        {blocks.map((block, index) =>
-          block.t === 'h' ? (
-            <h3 key={index} className="text-[18px] font-semibold">
-              {block.text}
-            </h3>
-          ) : (
-            <p key={index} data-block={index} className="group/block">
-              {block.text}
-              {/* Each paragraph's own way to comment: by keyboard and VoiceOver too, where a passage can't be chosen. Quiet
-                  till the paragraph's pointed at, or it's tabbed to; always there on touch. On the passage chosen in it, if one is. */}
-              <button
-                type="button"
-                aria-label="Comment on this paragraph"
-                // Pressed, the passage chosen stays chosen.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={(event) => begin(chosenIn === index && chosen ? chosen : block.text, event.currentTarget)}
-                className="nib-tap -my-1.5 ml-1 inline-flex size-7 cursor-pointer items-center justify-center rounded-full align-middle text-muted opacity-0 select-none group-hover/block:opacity-100 hover:bg-item-hover hover:text-ink focus-visible:opacity-100 pointer-coarse:-my-2.5 pointer-coarse:size-9 pointer-coarse:opacity-100"
-              >
-                <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-                  <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12Z" />
-                </svg>
-              </button>
-            </p>
-          ),
-        )}
-      </article>
+      {rest.length > 0 && (
+        <article
+          aria-label="The piece"
+          className="nib-group-in flex flex-col gap-3 rounded-xl border border-line bg-paper px-5 py-4 font-[family-name:var(--nib-serif)] text-[16.5px] leading-[1.7] select-text"
+          style={{ '--i': 1 } as CSSProperties}
+        >
+          {rest.map(({ index, ...block }) =>
+            block.t === 'h' ? (
+              <h3 key={index} className="text-[18px] font-semibold">
+                {block.text}
+              </h3>
+            ) : (
+              <p key={index} data-block={index} className="group/block">
+                {block.text}
+                {commentButton(index)}
+              </p>
+            ),
+          )}
+        </article>
+      )}
 
       {writing === null ? (
         <div className="nib-group-in flex flex-wrap items-center gap-x-3 gap-y-2" style={{ '--i': 2 } as CSSProperties}>
@@ -1305,6 +1347,7 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
                 ? STOP_SHARING_PIECE
                 : 'Remove this piece from the group for everyone? Its comments go with it.'
             }
+            more={read.mine && freeOne && !plus ? FREE_SHARE_STOPPED : undefined}
             yes={read.mine ? 'Stop' : 'Remove'}
             onYes={() => void unshare()}
             onNo={() => setStopping(false)}
@@ -1328,6 +1371,7 @@ function PieceView({ api, membership, piece, onBack }: { api: GroupsApi; members
     setBusy(true)
     try {
       await api.unshare(membership, piece)
+      if (freeOne) await endFreeShare(membership, freeOne)
       onBack()
     } catch (failed) {
       setError({ said: said(failed), at: 'piece' })
@@ -1470,24 +1514,98 @@ function Report({ what, name, says, group, member, blocked: was, onBlock, onClos
 /**
  * The open note or page shared with one of the writer's groups, picked: with Nib Plus, as the server checks; shared
  * again in place if it is already. A locked one isn't shared.
+ *
+ * Without Plus (no `jws`), one piece, once (the owner's, 19 December; groups/store `FreeShare`): the first is shared
+ * with no receipt, and said to be the one; that document is shared again in place, in that group; anything else asks
+ * for Plus (`onPlus`), as does the one itself once the server says it's used (taken down by the group's owner).
+ * Where this device isn't sure which piece the server has, the server is asked, and says. `known` false, the App
+ * Store hasn't said yet whether there's Plus: nothing is shared until it has, or a subscriber's free share went in
+ * the moment before their receipt came.
  */
-export function ShareToGroup({ api = (defaultApi ??= groupsApi()), item, jws, onPlus, onDone, onClose }: { api?: GroupsApi; item: Pick<Item, 'id' | 'kind' | 'body'> & Partial<Item>; jws: string | undefined; onPlus: () => void; onDone: (notice: string) => void; onClose: () => void }) {
-  const groups = liveGroups(useGroups())
+export function ShareToGroup({
+  api = (defaultApi ??= groupsApi()),
+  item,
+  jws,
+  known = true,
+  onPlus,
+  onDone,
+  onClose,
+}: {
+  api?: GroupsApi
+  item: Pick<Item, 'id' | 'kind' | 'body'> & Partial<Item>
+  jws: string | undefined
+  known?: boolean
+  onPlus: () => void
+  onDone: (notice: string) => void
+  onClose: () => void
+}) {
+  const all = useGroups()
+  const groups = liveGroups(all)
+  const free = freeShareOf(useFreeShare(), all, item.id)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => void loadGroups(), [])
+  useEffect(() => void loadFreeShare(), [])
+  /** Shared in `group` without Plus, as things stand. */
+  const freeIn = (standing: typeof free, group: string) => standing.here === true || standing.here === group
 
   async function share(group: Kept) {
-    if (!jws) return onPlus()
+    if (!jws && !known) return
     setBusy(group.group)
     setError(null)
+    // As kept, not as last drawn: a tap before the Keychain answered would have found none.
+    await Promise.all([loadGroups(), loadFreeShare()])
+    const membership = readGroups()[group.group] ?? group
+    let mark = jws ? null : readFreeShare()
+    let begun = false
+    if (!jws) {
+      if (!freeIn(freeShareOf(mark, readGroups(), item.id), membership.group)) {
+        setBusy(null)
+        return onPlus()
+      }
+      if (mark && mark.group !== membership.group) {
+        // A first one begun in another group, and never heard back from: that group says whether it's there, before
+        // another is shared in its place. A group that refuses this writer has nothing of theirs.
+        let there = false
+        try {
+          there = await isShared(api, readGroups()[mark.group], mark.document!)
+        } catch (failed) {
+          if (!(failed instanceof GroupHttpError)) {
+            setBusy(null)
+            return setError(said(failed))
+          }
+        }
+        if (there) {
+          await keepFreeShare({ group: mark.group, member: mark.member, document: mark.document })
+          setBusy(null)
+          return onPlus()
+        }
+        mark = null
+      }
+      // The first, kept as begun before it's sent: sent, and its answer lost, it's still the one.
+      if (!mark) {
+        begun = true
+        await keepFreeShare((mark = { group: membership.group, member: membership.member, document: item.id, unsure: true }))
+      }
+    }
     try {
-      await sharePiece(api, readGroups()[group.group] ?? group, item, jws)
+      await sharePiece(api, membership, item, jws)
+      const first = mark?.unsure === true
+      if (first) await keepFreeShare({ group: membership.group, member: membership.member, document: item.id })
       window.dispatchEvent(new Event(PIECES_CHANGED))
-      onDone(`Shared with “${group.title}”. Their comments come back as notes to self.`)
+      onDone(`Shared with “${group.title}”. Their comments come back as notes to self.${first ? ' That was your free share.' : ''}`)
     } catch (failed) {
-      setError(failed instanceof RangeError ? failed.message : said(failed))
       setBusy(null)
+      if (mark && failed instanceof GroupHttpError && failed.status === 403 && failed.code === FREE_SHARE_USED) {
+        // Used, the server says. The one this device knew: it's been taken down, by the group's owner. One begun
+        // before, for another document: that one arrived, and is the one. Otherwise it's one this device never knew.
+        const { group: g, member } = mark
+        await keepFreeShare(!mark.unsure ? { group: g, member, document: mark.document, over: true } : mark.document !== null && mark.document !== item.id ? { group: g, member, document: mark.document } : { group: g, member, document: null, unsure: true })
+        return onPlus()
+      }
+      // Refused outright (too long, or by the server for anything else): nothing was shared, so nothing was begun.
+      if (begun && (failed instanceof RangeError || (failed instanceof GroupHttpError && failed.status >= 400 && failed.status < 500))) await keepFreeShare(null)
+      setError(failed instanceof RangeError ? failed.message : said(failed))
     }
   }
 
@@ -1500,12 +1618,14 @@ export function ShareToGroup({ api = (defaultApi ??= groupsApi()), item, jws, on
         <p className="mt-2 text-[13px] text-muted">You’re in no writing groups yet. Make one, or join one, in Commands: Writing groups…</p>
       ) : (
         <>
-          <p className="mt-1 text-[13px] leading-[1.5] text-muted">Its text goes, as it is now; not its pictures, or your notes to self. Share it again to update it.</p>
+          <p className="mt-1 text-[13px] leading-[1.5] text-muted">
+            {!jws && known && free.first && 'Your one free share. '}Its text goes, as it is now; not its pictures, or your notes to self. Share it again to update it.
+          </p>
           <ul className="mt-3 overflow-hidden rounded-xl border border-line [&>li+li]:border-t [&>li+li]:border-line">
             {groups.map((group, at) => (
               <li key={group.group} className="nib-group-row" style={{ '--j': at } as CSSProperties}>
                 <button
-                  disabled={busy !== null}
+                  disabled={busy !== null || (!jws && !known)}
                   onClick={() => void share(group)}
                   className="nib-tap flex min-h-13 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left hover:bg-item-hover disabled:cursor-default disabled:opacity-50"
                 >
@@ -1513,7 +1633,7 @@ export function ShareToGroup({ api = (defaultApi ??= groupsApi()), item, jws, on
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-medium">
                       {group.title}
-                      {!jws && <PlusTag />}
+                      {!jws && known && !freeIn(free, group.group) && <PlusTag />}
                     </span>
                     {busy === group.group && <span className="block text-[12px] text-muted">Sharing…</span>}
                   </span>

@@ -122,7 +122,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Can I pick a style from Commands?',
     also: ['format from the command palette', 'apply a style by typing its name'],
-    a: 'Yes. Open Commands (⌘K on a Mac, or the Commands button at the top on an iPhone or iPad) and type the style’s name: Bold, Quote, Checklist, Callout, Table, Align center and the rest. They’re listed once you type, so the empty list stays short.',
+    a: 'Yes. Open Commands (⌘K on a Mac, or All commands at the foot of the ••• menu) and type the style’s name: Bold, Quote, Checklist, Callout, Table, Align center and the rest. They’re listed once you type, so the empty list stays short.',
   },
   {
     id: 'nib-clear-formatting',
@@ -204,7 +204,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I keep a to-do list in Nib?',
     also: ['all my to-dos in one place', 'to-do list', 'tasks', 'open tasks', 'due date', 'remind me to do something', 'lists of tasks', 'every unticked box', 'to-dos view'],
-    a: 'Turn on To-dos in Settings → Features, then press the ticked circle beside the library’s search. Add a to-do at the foot of any list, and tap its words to give it a day, a time, a list or a note.\n\nToday has what’s due today, with anything overdue above it, and Upcoming what’s ahead, by day. With Reminders on as well, Nib reminds you at a to-do’s time. Make lists of your own with + New list.\n\nTap a circle to tick one: it goes under Done, with Undo for a moment, and the library’s search still finds it. Boxes you tick in a note stay in that note.',
+    a: 'Turn on To-dos in Settings → Features, then press the ticked circle in the library’s bar (under Features, the four squares, when several are on). Type a to-do in any list: on an iPad or a Mac at the top, with its date beside it to change; on an iPhone at the foot, with Today and Pick a date under it. Tap its words to give it a time, a list or a note.\n\nToday has what’s due today, with anything overdue above it and how much of the day is done; Upcoming has what’s ahead, by day, with the week at the top. With Reminders on as well, Nib reminds you at a to-do’s time. Make lists of your own with + New list.\n\nTap a circle to tick one, or on an iPhone swipe it right; swipe left to delete it. A ticked one goes under Done, with Undo for a moment, and the library’s search still finds it. Boxes you tick in a note stay in that note.',
     see: ['nib-checklist', 'nib-features'],
   },
   {
@@ -323,7 +323,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I bring a spreadsheet into a table?',
     also: ['import a csv', 'csv to table', 'excel table'],
-    a: 'On a page, with the cursor outside any table, choose Insert a table from CSV… in Commands and pick the file. Save the spreadsheet as CSV first; commas, semicolons or tabs between cells all work. The table goes in where the cursor is.\n\nIt’s part of Nib Plus. A very large one, past 10,000 cells, is too long to put in a page.',
+    a: 'On a page, with the cursor outside any table, choose Insert a table from CSV… under Add to it… in the ••• menu and pick the file. Save the spreadsheet as CSV first; commas, semicolons or tabs between cells all work. The table goes in where the cursor is.\n\nIt’s part of Nib Plus. A very large one, past 10,000 cells, is too long to put in a page.',
     see: ['nib-table-csv-out'],
   },
   {
@@ -331,7 +331,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I export a table as CSV?',
     also: ['table to spreadsheet', 'save a table for excel', 'csv export'],
-    a: 'Put the cursor in the table and choose Export this table as CSV in Commands. You get a CSV file any spreadsheet opens. It’s part of Nib Plus.',
+    a: 'Put the cursor in the table and choose Export… in the ••• menu, then CSV. You get a CSV file any spreadsheet opens. It’s part of Nib Plus.',
   },
   {
     id: 'nib-web-link',
@@ -404,7 +404,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I leave myself a note on a passage?',
     also: ['comment on my own writing', 'annotate a sentence', 'note to self', 'margin note'],
-    a: 'Select the words, press ••• on the toolbar over them, and choose Add a note to self (on a Mac it’s in Commands too). Write the note and press Return. The words are underlined; tap or click them to read it, with Edit to change it and Done to take it off.\n\nNotes to self are yours alone: sharing, exporting and copying leave them behind.',
+    a: 'Select the words, press ••• on the toolbar over them, and choose Add a note to self (on a Mac it’s under Add to it… in the ••• menu too). Write the note and press Return. The words are underlined; tap or click them to read it, with Edit to change it and Done to take it off.\n\nNotes to self are yours alone: sharing, exporting and copying leave them behind.',
     see: ['nib-notes-to-self-list', 'nib-tk'],
   },
   {
@@ -412,14 +412,14 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I see all my notes to self?',
     also: ['list of my comments', 'all my annotations', 'notes to self and tks'],
-    a: 'With Nib Plus, choose Notes to self and TKs in Commands. It lists every note to self in the document, in order, with the words it’s on, and every TK. Tap one to go to it. Adding notes to self and TKs is free.',
+    a: 'With Nib Plus, choose Notes to self and TKs under Writing tools… in the ••• menu. It lists every note to self in the document, in order, with the words it’s on, and every TK. Tap one to go to it. Adding notes to self and TKs is free.',
   },
   {
     id: 'nib-tk',
     topic: 'nib',
     q: 'How do I mark something to come back to?',
     also: ['tk', 'placeholder', 'fill in later'],
-    a: 'Write TK, in capitals, as a word of its own, wherever something’s still to come: a name, a date, a scene. Notes to self and TKs in Commands lists every one in the document; tap one and it’s selected, ready to write over.',
+    a: 'Write TK, in capitals, as a word of its own, wherever something’s still to come: a name, a date, a scene. Notes to self and TKs, under Writing tools… in the ••• menu, lists every one in the document; tap one and it’s selected, ready to write over.',
   },
   {
     id: 'nib-note-to-self-done',
@@ -441,7 +441,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I add a picture from a web address?',
     also: ['image from a url', 'picture from a link', 'embed an image from the web'],
-    a: 'In the Nib app on iPhone, iPad and Mac, with Nib Plus, choose Add a picture from a link… in Commands, paste the address (it has to begin https://) and press Add. Nib fetches the picture once and keeps a copy in the document.',
+    a: 'In the Nib app on iPhone, iPad and Mac, with Nib Plus, choose Add a picture from a link… under Add to it… in the ••• menu, paste the address (it has to begin https://) and press Add. Nib fetches the picture once and keeps a copy in the document.',
   },
   {
     id: 'nib-picture-size',
@@ -470,7 +470,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I attach a file?',
     also: ['add a pdf', 'attachment', 'attach a document to a note', 'add an audio file'],
-    a: 'Choose Attach a file… in Commands and pick it, or drop or paste the file into the note. It goes in where the cursor is, as a card with its name, kind and size, and Open to look at it. A PDF shows its first page, and a recording has a player.\n\nAttaching files is part of Nib Plus. One file can be up to 25 MB.',
+    a: 'Choose Attach a file… under Add to it… in the ••• menu and pick it, or drop or paste the file into the note. It goes in where the cursor is, as a card with its name, kind and size, and Open to look at it. A PDF shows its first page, and a recording has a player.\n\nAttaching files is part of Nib Plus. One file can be up to 25 MB.',
     see: ['nib-attachments-list'],
   },
   {
@@ -523,7 +523,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Can Nib play rain or café sounds while I write?',
     also: ['focus sounds', 'white noise', 'ambient sound', 'background noise', 'rain sounds', 'coffee shop sounds', 'fireplace sound', 'typewriter sound effects', 'clacking keys when I type'],
-    a: 'Yes, with Nib Plus. Choose Focus sounds… in Commands and tick any of Rain, Café, Fire and Typewriter keys, each with its own volume. Rain, the café and the fire play together on a loop; the typewriter strikes a key for each key you type, and rings its bell and returns its carriage at Return.\n\nIn focus mode, the speaker at the top right plays or pauses them. Nib keeps your choice on this device, but nothing plays when it opens until you ask, and it all stops while Nib is off the screen.\n\nOn an iPhone or iPad, rain, the café and the fire play even with the ring switch on silent, and pause music from other apps; typewriter keys on their own follow the switch.',
+    a: 'Yes, with Nib Plus. Choose Focus sounds… under Writing tools… in the ••• menu and tick any of Rain, Café, Fire and Typewriter keys, each with its own volume. Rain, the café and the fire play together on a loop; the typewriter strikes a key for each key you type, and rings its bell and returns its carriage at Return.\n\nIn focus mode, the speaker at the top right plays or pauses them. Nib keeps your choice on this device, but nothing plays when it opens until you ask, and it all stops while Nib is off the screen.\n\nOn an iPhone or iPad, rain, the café and the fire play even with the ring switch on silent, and pause music from other apps; typewriter keys on their own follow the switch.',
     see: ['nib-focus', 'nib-read-aloud'],
   },
   {
@@ -545,7 +545,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I find text within a note?',
     also: ['find in this page', 'ctrl f', 'search inside a note'],
-    a: 'Press ⌘F on a Mac, or choose Find in this note (Find in this page, on a page) in Commands. Type what you’re looking for: every match is marked, and the bar counts them. Return goes to the next, ⇧Return to the one before, and Escape closes it.\n\nSelect a few words first, and the bar opens with them in it.',
+    a: 'Press ⌘F on a Mac, or choose Find in this note (Find in this page, on a page) in the ••• menu at the top. Type what you’re looking for: every match is marked, and the bar counts them. Return goes to the next, ⇧Return to the one before, and Escape closes it.\n\nSelect a few words first, and the bar opens with them in it.',
     see: ['nib-replace-in-note', 'nib-find-switches'],
   },
   {
@@ -553,7 +553,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I replace a word in this note?',
     also: ['find and replace', 'change every instance of a word', 'replace all'],
-    a: 'Open the find bar (⌘F, or Find in this note in Commands) and press the arrow at its left. In Replace with, type the new words. Replace changes the match you’re on and moves to the next; All changes every one at once, and a single Undo puts them all back.',
+    a: 'Open the find bar (⌘F, or Find in this note in the ••• menu) and press the arrow at its left. In Replace with, type the new words. Replace changes the match you’re on and moves to the next; All changes every one at once, and a single Undo puts them all back.',
     see: ['nib-find-switches', 'nib-book-find'],
   },
   {
@@ -561,7 +561,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Can Nib check my writing style?',
     also: ['style checker', 'find passive voice', 'spot cliches and adverbs'],
-    a: 'In the Nib app, open a note or page and choose Check style in Commands. It looks for filler and hedging, adverbs ending in -ly, the passive voice, clichés, words repeated close together, and long sentences. Choose Stop checking style to turn it off. It’s on for that document only, on this device.\n\nWithout Nib Plus it counts what it finds, at the bottom right. With Plus each one is underlined in your text, and pointing at it says why; on an iPhone or iPad, put the cursor in it and the reason shows at the bottom right.',
+    a: 'In the Nib app, open a note or page and choose Check style under Writing tools… in the ••• menu. It looks for filler and hedging, adverbs ending in -ly, the passive voice, clichés, words repeated close together, and long sentences. Choose Stop checking style to turn it off. It’s on for that document only, on this device.\n\nWithout Nib Plus it counts what it finds, at the bottom right. With Plus each one is underlined in your text, and pointing at it says why; on an iPhone or iPad, put the cursor in it and the reason shows at the bottom right.',
     see: ['nib-style-check-rules'],
   },
   {
@@ -584,7 +584,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Can Nib read my writing aloud?',
     also: ['text to speech', 'listen to my draft', 'read it back to me'],
-    a: 'Yes, with Nib Plus. Choose Read aloud in Commands, and Nib reads in the best of Apple’s voices on your device, or the one you choose, a sentence at a time, marking each as it goes. It reads the words you’ve selected, or from the sentence the cursor is in to the end.\n\nThe bar at the bottom has Pause, − and + for slower and faster, and Stop. A tap in the text, or any change to it, stops it too, so you can fix what you’ve just heard. To listen away from the screen, Save as audio makes it into a file.',
+    a: 'Yes, with Nib Plus. Choose Read aloud in the ••• menu, and Nib reads in the best of Apple’s voices on your device, or the one you choose, a sentence at a time, marking each as it goes. It reads the words you’ve selected, or from the sentence the cursor is in to the end.\n\nThe bar at the bottom has Pause, − and + for slower and faster, and Stop. A tap in the text, or any change to it, stops it too, so you can fix what you’ve just heard. To listen away from the screen, Save as audio makes it into a file.',
     see: ['nib-read-aloud-speed', 'nib-read-aloud-voice', 'nib-audio'],
   },
   {
@@ -608,7 +608,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I save my writing as audio?',
     also: ['export as audio', 'text to an audio file', 'listen to my draft later', 'save it as an mp3'],
-    a: 'With Nib Plus, in the app, open the note or page and choose Save as audio in Commands. Nib reads it in Read aloud’s voice, at the speed it last used, into an audio file (.m4a), then hands it to you to keep or send: Save to Files on an iPhone or iPad, the Save dialog on a Mac.\n\nWhile it’s made, the notice at the foot says how far it has got, with Stop. Footnotes, pictures and notes to self aren’t read.',
+    a: 'With Nib Plus, in the app, choose Export… in the note or page’s ••• menu, then Audio. Nib reads it in Read aloud’s voice, at the speed it last used, into an audio file (.m4a), then hands it to you to keep or send: Save to Files on an iPhone or iPad, the Save dialog on a Mac.\n\nWhile it’s made, the notice at the foot says how far it has got, with Stop. Footnotes, pictures and notes to self aren’t read.',
     see: ['nib-audio-book', 'nib-read-aloud-speed'],
   },
   {
@@ -670,7 +670,7 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'How do I make a note read-only?',
     also: ['stop accidental edits', 'view only', 'freeze a note'],
-    a: 'Open it and choose Make read-only in Commands. It can be read, copied and searched, but not changed, and says Read-only at the bottom right. Choose Allow editing in Commands to write in it again. It works the same for a page.',
+    a: 'Choose Make read-only under More… in its ••• menu. It can be read, copied and searched, but not changed, and says Read-only at the bottom right. Choose Allow editing in the ••• menu to write in it again. It works the same for a page.',
     see: ['nib-cant-type'],
   },
   {
@@ -678,14 +678,14 @@ export const NIB_WRITING: Answer[] = [
     topic: 'nib',
     q: 'Why can’t I type in this note?',
     also: ['note won’t let me edit', 'cannot edit', 'keyboard won’t type'],
-    a: 'It’s probably read-only: Read-only shows at the bottom right. Choose Allow editing in Commands, and you can write in it again.',
+    a: 'It’s probably read-only: Read-only shows at the bottom right. Choose Allow editing in the ••• menu, and you can write in it again.',
   },
   {
     id: 'nib-undo',
     topic: 'nib',
     q: 'How do I undo a change?',
     also: ['undo', 'redo', 'take back what I typed', 'ctrl z'],
-    a: 'Press ⌘Z on a Mac to undo, and ⇧⌘Z to redo. Undo steps back through your changes one at a time: typing, styles, a Replace all, a deleted table.\n\nFor an older version, choose Version history in Commands.',
+    a: 'Press ⌘Z on a Mac to undo, and ⇧⌘Z to redo. Undo steps back through your changes one at a time: typing, styles, a Replace all, a deleted table.\n\nFor an older version, choose Version history in the ••• menu.',
   },
   {
     id: 'nib-right-to-left',

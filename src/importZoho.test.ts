@@ -52,7 +52,7 @@ describe('importing a Zoho Notebook export', () => {
   for (const [form, exported] of [['HTML', asHtml], ['ZNote', asZnote]] as const) {
     it(`as ${form}, with Nib Plus: links its cards to each other, files each in its notebook as a folder, and makes its tags categories`, async () => {
       await actions(true).importFiles([new File([exported() as BlobPart], 'Notebook.zip')])
-      expect(setNotice).toHaveBeenLastCalledWith('Imported 2 notes.')
+      expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported 2 notes.', good: true })
       expect(setImportReport).not.toHaveBeenCalled()
       const stored = await db.items.toArray()
       const called = (title: string) => stored.find((one) => titleOf(one.body) === title)!

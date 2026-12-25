@@ -126,7 +126,7 @@
   position: absolute;
   left: 0;
   width: 244px;
-  height: 110px;
+  height: var(--post-third);
 }
 .post-stage .post-pf {
   position: absolute;
@@ -149,7 +149,7 @@
   position: absolute;
   left: 0;
   width: 244px;
-  height: 330px;
+  height: calc(3 * var(--post-third));
   padding: 15px 18px 12px;
   box-sizing: border-box;
   font-family: Georgia, serif;
@@ -215,6 +215,18 @@
 .post-stage .post-lc .bx .h + .r {
   border-top: 0;
 }
+.post-stage .post-lc .al .r {
+  padding: 0.5px 0;
+  border-top: 0;
+}
+.post-stage .post-lc .pl {
+  color: #7a7264;
+  white-space: nowrap;
+}
+/* A row's words that wrap, in two lines of a length (1.21.0's "Keeping track of where it goes"). */
+.post-stage .post-lc .r > span:first-child {
+  text-wrap: balance;
+}
 .post-stage .post-lc .go {
   color: #3d6b7d;
   font-weight: 500;
@@ -242,7 +254,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 31px;
+  top: calc(31px + (var(--post-third) - 110px) / 2);
   text-align: center;
   font: 600 31px/1 'Snell Roundhand', 'Apple Chancery', 'Segoe Script', cursive;
   color: #23466b;
@@ -251,7 +263,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 80px;
+  top: calc(80px + (var(--post-third) - 110px) / 2);
   text-align: center;
   font: italic 12.5px/1 Georgia, serif;
   color: rgba(35, 70, 107, 0.78);
@@ -392,6 +404,10 @@
   top: 31px;
   font-size: 17px;
   color: #1d1b17;
+}
+/* The longest of them, "Keeping track of where it goes": at 17px it ran to 8px from the tilted card's right edge, 18 from its left (the device check of 19 December). */
+.post-stage .post-tip[data-kind='tracker'] .tt {
+  font-size: 16px;
 }
 .post-stage .post-tip .dm {
   position: absolute;
@@ -716,6 +732,316 @@
   right: 12px;
   bottom: 17px;
   font: italic 11.5px Georgia, serif;
+  color: #3d6b7d;
+  opacity: 0;
+}
+/* Keeping track (1.21.0): the top of a page with Sent it?, and the library's bar under it. */
+.post-stage .post-tip .dm svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.post-stage .post-tip .dm .tp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid rgba(60, 50, 30, 0.1);
+  font-family: var(--font-sans, system-ui);
+}
+.post-stage .post-tip .dm .tb {
+  font-size: 17px;
+  color: #3d6b7d;
+}
+.post-stage .post-tip .dm .ts {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px 4px 7px;
+  border: 1px solid rgba(74, 122, 140, 0.45);
+  border-radius: 999px;
+  background: #fff;
+  font: 500 10.5px var(--font-sans, system-ui);
+  color: #3d6b7d;
+  cursor: pointer;
+}
+.post-stage .post-tip .dm .ts svg {
+  width: 11px;
+  height: 11px;
+}
+.post-stage .post-tip .dm .tn {
+  position: absolute;
+  left: 14px;
+  top: 42px;
+  font-size: 14px;
+  color: #1d1b17;
+}
+.post-stage .post-tip .dm .tl {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 68px;
+}
+.post-stage .post-tip .dm .tl i {
+  display: block;
+  height: 5px;
+  margin-bottom: 9px;
+  border-radius: 3px;
+  background: rgba(60, 50, 30, 0.1);
+}
+.post-stage .post-tip .dm .tl i:nth-child(2) {
+  width: 90%;
+}
+.post-stage .post-tip .dm .tl i:nth-child(3) {
+  width: 62%;
+}
+.post-stage .post-tip .dm .tr {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 14px;
+  border-top: 1px solid rgba(60, 50, 30, 0.1);
+  background: #f3efe6;
+}
+.post-stage .post-tip .dm .tq {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #6b6356;
+}
+.post-stage .post-tip .dm .tq svg {
+  width: 16px;
+  height: 16px;
+}
+.post-stage .post-tip .dm .tc {
+  min-width: 8px;
+  font: 600 11px var(--font-sans, system-ui);
+  color: #3d6b7d;
+}
+.post-stage .post-tip .dm .tf {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  color: #3d6b7d;
+  opacity: 0;
+  pointer-events: none;
+}
+.post-stage .post-tip .dm .tf svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+/* The ••• menu (1.21.0): the top of a note, the menu dropped from its button, and along the foot what the one tapped does. */
+.post-stage .post-tip .dm .mb {
+  margin: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 700 11px/1 var(--font-sans, system-ui);
+  letter-spacing: 0.08em;
+  color: #26241f;
+  cursor: pointer;
+}
+.post-stage .post-tip .dm .mb[aria-expanded='true'] {
+  background: rgba(60, 50, 30, 0.1);
+}
+.post-stage .post-tip .dm .mm {
+  position: absolute;
+  right: 8px;
+  top: 29px;
+  width: 160px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgba(60, 50, 30, 0.13),
+    0 6px 16px rgba(40, 30, 10, 0.2);
+  transform-origin: 100% 0;
+}
+.post-stage .post-tip .dm .mm[hidden] {
+  display: none;
+}
+.post-stage .post-tip .dm .mts {
+  display: flex;
+  margin-bottom: 2px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(60, 50, 30, 0.1);
+}
+.post-stage .post-tip .dm .mm button {
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: 10px var(--font-sans, system-ui);
+  color: #26241f;
+  text-align: left;
+  cursor: pointer;
+}
+.post-stage .post-tip .dm .mm .mt {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0 3px;
+  font-size: 7.5px;
+  white-space: nowrap;
+}
+.post-stage .post-tip .dm .mm .mt svg {
+  width: 14px;
+  height: 14px;
+}
+.post-stage .post-tip .dm .mm .mr {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 17px;
+}
+.post-stage .post-tip .dm .mm .on {
+  background: rgba(74, 122, 140, 0.16);
+}
+.post-stage .post-tip .dm .mb:focus-visible,
+.post-stage .post-tip .dm .mm button:focus-visible {
+  outline: 2px solid #3d6b7d;
+  outline-offset: -2px;
+}
+.post-stage .post-tip .dm .ms {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  border-top: 1px solid rgba(60, 50, 30, 0.1);
+  background: #f3efe6;
+  font: 9.5px/26px var(--font-sans, system-ui);
+  color: #26241f;
+  text-align: center;
+  white-space: nowrap;
+}
+/* To-dos (1.21.0): today's three, under the day's bar. */
+.post-stage .post-tip .dm .dh {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-family: var(--font-sans, system-ui);
+}
+.post-stage .post-tip .dm .dh b {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1d1b17;
+}
+.post-stage .post-tip .dm .dn {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #26241f;
+}
+.post-stage .post-tip .dm .db {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 36px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(60, 50, 30, 0.12);
+}
+.post-stage .post-tip .dm .db i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 2px;
+  background: #3d6b7d;
+}
+.post-stage .post-tip .dm .dl {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 48px;
+}
+.post-stage .post-tip .dm .dr {
+  margin: 0;
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 12px var(--font-sans, system-ui);
+  color: #26241f;
+  text-align: left;
+  cursor: pointer;
+}
+.post-stage .post-tip .dm .dr:focus-visible {
+  outline: 2px solid #3d6b7d;
+  outline-offset: -2px;
+}
+.post-stage .post-tip .dm .dc {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px rgba(60, 50, 30, 0.35);
+  color: #fff;
+}
+.post-stage .post-tip .dm .dc svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+  stroke-dasharray: 11;
+  stroke-dashoffset: 11;
+}
+.post-stage .post-tip .dm .dr.on .dc {
+  background: #3d6b7d;
+  box-shadow: none;
+}
+.post-stage .post-tip .dm .dr.on .dc svg {
+  stroke-dashoffset: 0;
+}
+.post-stage .post-tip .dm .dw {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0 1.5px;
+}
+.post-stage .post-tip .dm .dr.on .dw {
+  color: #8a8275;
+  background-size: 100% 1.5px;
+}
+.post-stage .post-tip .dm .dd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 84px;
+  text-align: center;
+  font: 600 13px var(--font-sans, system-ui);
   color: #3d6b7d;
   opacity: 0;
 }

@@ -33,15 +33,18 @@ export type Submissions = Record<string, Kept>
 const MAX_ENTRIES = 5000
 
 const asId = (raw: unknown) => (typeof raw === 'string' && /^[\w-]{1,100}$/.test(raw) ? raw : undefined)
+/** As long as a line and a note can be: the form takes no more (components/Submissions), and one longer from outside isn't kept. */
+export const LINE_MAX = 200
+export const NOTE_MAX = 2000
 /** Words the writer gave it, a line of them. */
 const asLine = (raw: unknown) => {
   const line = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : ''
-  return line && line.length <= 200 ? line : undefined
+  return line && line.length <= LINE_MAX ? line : undefined
 }
 /** A few lines, as the writer wrote them. */
 const asNote = (raw: unknown) => {
   const note = typeof raw === 'string' ? raw.trim() : ''
-  return note && note.length <= 2000 ? note : undefined
+  return note && note.length <= NOTE_MAX ? note : undefined
 }
 /** A day that is one. */
 export const asDay = (raw: unknown) => {
@@ -131,16 +134,24 @@ export const ANSWER_WORDS: Record<Answer, string> = { waiting: 'Waiting', more: 
 /** Still to hear back on: waiting, or asked for more. */
 export const pending = (submission: Submission) => answerOf(submission) === 'waiting' || answerOf(submission) === 'more'
 
+/** Past its follow-up day, and still to hear back on: due a follow-up. */
+export const late = (submission: Submission, today: string) => pending(submission) && submission.followUp !== undefined && submission.followUp <= today
+
+/**
+ * Where they stand, for the library's bar (components/SubmissionsButton): how many there are, how many are due a
+ * follow-up today, and how many were accepted; and of each note or page, how many are still out, for its card's mark.
+ */
+export function standing(all: Submissions, today: string) {
+  const live = submissionsOf(all)
+  const out = new Map<string, number>()
+  for (const one of live) if ('document' in one.piece && pending(one)) out.set(one.piece.document, (out.get(one.piece.document) ?? 0) + 1)
+  return { kept: live.length, due: live.filter((one) => late(one, today)).length, accepted: live.filter((one) => answerOf(one) === 'accepted').length, out }
+}
+
 /** The day to follow up on, suggested: 90 days after `sent`. */
 export function followUpAfter(sent: string): string {
   const [year, month, day] = sent.split('-').map(Number)
   return new Date(Date.UTC(year, month - 1, day + 90)).toISOString().slice(0, 10)
-}
-
-/** As the whole list has them: those still waiting first, the soonest follow-up first, then the rest, newest sent first. */
-export function inOrder<T extends Submission>(list: T[]): T[] {
-  const due = (one: T) => one.followUp ?? '9999'
-  return [...list].sort((a, b) => Number(pending(b)) - Number(pending(a)) || (pending(a) ? due(a).localeCompare(due(b)) : 0) || (b.sent ?? '').localeCompare(a.sent ?? ''))
 }
 
 /** Why the Plus sheet opened, when the tracker was asked for without it. */
@@ -212,6 +223,13 @@ export function changeSubmission(id: string, changes: Changes) {
 }
 
 /**
+ * A book about to be kept track of, by the line after it's compiled (fileActions `sent`): the line stays up, and the
+ * book's name goes with its folder meanwhile (`rebook`), as its submissions' do. One at a time, as the line is.
+ */
+let offered: { book: string } | null = null
+export const offerBook = (book: string) => (offered = { book })
+
+/**
  * A book's go with its folder when that's renamed or moved (lib/folders): each
  * is of the book by its folder's name, and left under the old one it would be
  * of no book, its follow-up naming one that's gone, till another folder took
@@ -219,6 +237,7 @@ export function changeSubmission(id: string, changes: Changes) {
  * null if it's removed, which leaves its book's as they are.
  */
 export function rebook(named: (folder: string) => string | null) {
+  if (offered) offered.book = named(offered.book) ?? offered.book
   const next = { ...submissions }
   for (const [id, one] of Object.entries(submissions)) {
     const was = live(one)

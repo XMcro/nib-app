@@ -19,6 +19,7 @@ const clearToAsk = () => quiet() && !caretInText()
  * What Nib brings up without being asked, one at a time and in this order:
  * today's coins, today's pack, first steps' card, then what kind of writer
  * this is, of a writer from before Nib asked (components/WriterTypeSheet), or
+ * that Submissions was turned off at 1.21.0 (components/TrackerOff), or
  * where notes are kept (lib/onlyHere), once, in that launch's place for what
  * Nib asks once, then what Nib asks once, and last, in a launch where that
  * asked nothing, Apple's prompt for a review (lib/review). The Plus offer looks
@@ -40,6 +41,8 @@ export function useUnprompted({
   onlyHereDue = false,
   sayOnlyHere = () => {},
   typeDue = false,
+  trackerDue = false,
+  sayTracker = () => {},
   questionUp = false,
 }: {
   /** The library, once read. */
@@ -61,6 +64,9 @@ export function useUnprompted({
   sayOnlyHere?: () => void
   /** What kind of writer this is is to be asked, of a writer from before Nib asked it (components/WriterTypeSheet). */
   typeDue?: boolean
+  /** That Submissions was turned off at 1.21.0 is to be said (components/TrackerOff), and `sayTracker` says it, at a pause. */
+  trackerDue?: boolean
+  sayTracker?: () => void
   /** A question of App's own is up: the Plus offer (lib/upsell). */
   questionUp?: boolean
 }) {
@@ -119,6 +125,7 @@ export function useUnprompted({
   const moment = useGoodMoment()
   const reviewNow = useEffectEvent(() => reviewDue(Date.now()))
   const sayOnlyHereNow = useEffectEvent(() => sayOnlyHere())
+  const sayTrackerNow = useEffectEvent(() => sayTracker())
 
   // A new launch of a Nib left running (lib/launch): asked afresh, as Nib opening is, and the day's coins and pack offered
   // again. A question still up is the new launch's one. Before the look below, which sees it.
@@ -196,13 +203,15 @@ export function useUnprompted({
               ? 'firsts'
               : plusKnown && typeDue && !questioned.current && !asking && !offeringDaily && !firsts.celebrating
                 ? 'type'
-                : plusKnown && onlyHereDue && (!askedThisLaunch.current || askedNothing) && !asking && !offeringDaily && !firsts.celebrating
-                  ? 'onlyHere'
-                  : plusKnown && !askedThisLaunch.current && !questioned.current && !asking && !offeringDaily && !firsts.celebrating
-                    ? 'ask'
-                    : askedNothing && !questioned.current && !sealed && !offeringDaily && !firsts.celebrating && reviewNow()
-                      ? 'review'
-                      : null
+                : plusKnown && trackerDue && (!askedThisLaunch.current || askedNothing) && !asking && !offeringDaily && !firsts.celebrating
+                  ? 'tracker'
+                  : plusKnown && onlyHereDue && (!askedThisLaunch.current || askedNothing) && !asking && !offeringDaily && !firsts.celebrating
+                    ? 'onlyHere'
+                    : plusKnown && !askedThisLaunch.current && !questioned.current && !asking && !offeringDaily && !firsts.celebrating
+                      ? 'ask'
+                      : askedNothing && !questioned.current && !sealed && !offeringDaily && !firsts.celebrating && reviewNow()
+                        ? 'review'
+                        : null
     if (!next) return
     // Come back to the front, iOS puts the caret and the keyboard back where they were left, and with the caret in the
     // text nothing comes up: a new day's coins and pack never came. Coming back is as good as opening Nib, where they come
@@ -217,8 +226,8 @@ export function useUnprompted({
       // The daily reminder's offer, as what Nib asks once, not under the tap that put the pack away (the owner's word, 14 December), nor over the writing.
       // Where notes are kept waits for the touch as a question does: it came as Nib opened, and the library's pen moved up from under a first tap (the hand test of 16 December).
       if (
-        next === 'ask' || next === 'type' || next === 'review' || next === 'onlyHere'
-          ? ++ticks < 5 || !clearToAsk() || (next !== 'review' && !leftAlone()) || ((next === 'review' || next === 'onlyHere') && (saying() || cardLately()))
+        next === 'ask' || next === 'type' || next === 'review' || next === 'onlyHere' || next === 'tracker'
+          ? ++ticks < 5 || !clearToAsk() || (next !== 'review' && !leftAlone()) || ((next === 'review' || next === 'onlyHere' || next === 'tracker') && (saying() || cardLately()))
           : !quiet(arrival) || (next === 'daily' && (!clearToAsk() || !leftAlone()))
       )
         return
@@ -231,11 +240,11 @@ export function useUnprompted({
         cardCame()
         return setAsking('type')
       }
-      if (next === 'onlyHere') {
+      if (next === 'onlyHere' || next === 'tracker') {
         askedThisLaunch.current = true
         setAskedNothing(false)
         cardCame()
-        return sayOnlyHereNow()
+        return next === 'tracker' ? sayTrackerNow() : sayOnlyHereNow()
       }
       // Kept as asked only once it's gone to Apple: not behind Lock Nib's cover, nor with Nib away (NibStore review).
       if (next === 'review')
@@ -263,7 +272,7 @@ export function useUnprompted({
       live = false
       clearInterval(timer)
     }
-  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment, cards, onlyHereDue, typeDue, launch])
+  }, [read, syncLooked, plusKnown, coinsDue, packWaiting, today, firsts.begun, firsts.earned, firsts.celebrating, asking, offeringDaily, dailyDue, coinsOpen, packOpen, held, fronts, askedNothing, sealed, moment, cards, onlyHereDue, typeDue, trackerDue, launch])
 
   return {
     coinsOpen,

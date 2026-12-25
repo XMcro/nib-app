@@ -18,8 +18,8 @@ export const THE_PEN = 'the pen'
 /** The library's notes or pages, with nothing in them where it's showing; `button`, what the New button shows. */
 export function emptyLibrary(kind: 'note' | 'page', shown: EmptyPlace, touch = touchApp, button = `New ${kind}`): string {
   const add = `${press(touch)} ${button}`
-  if ('templates' in shown) return `No ${kind} templates yet. ${add} to make one, or choose Save as template in Commands.`
-  if ('archive' in shown) return `No ${kind}s in the archive yet. To put one away here, choose Move to the archive in Commands.`
+  if ('templates' in shown) return `No ${kind} templates yet. ${add} to make one, or choose More… → Save as template in a ${kind}’s ••• menu.`
+  if ('archive' in shown) return `No ${kind}s in the archive yet. To put one away here, choose Move to the archive in its ••• menu.`
   if ('named' in shown) return `No ${kind}s in ${shown.named} yet. ${add} to start one here.`
   return kind === 'note' ? `No notes yet. ${add} to jot one down.` : `No pages yet. ${add} to start writing one out.`
 }

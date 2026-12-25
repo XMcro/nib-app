@@ -1,5 +1,5 @@
 import { useDelivered, useInkwellStory } from '../lib/buddy'
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import type { Item, Placed } from '../db/db'
 import { useBirthday } from '../lib/birthday'
 import { useCounted } from '../lib/counts'
@@ -7,6 +7,8 @@ import { useDailyReminder } from '../lib/dailyReminder'
 import { keepOff, rareOrBetter, somethingKept, takeKeptOff, useKeptOff, type Kept } from '../lib/keptOff'
 import type { useFirsts } from '../lib/firsts'
 import { samePlaced } from '../lib/placed'
+import { gotOf } from '../lib/market'
+import { BOOK, foundIn } from '../lib/stampbook'
 import { nativeApp } from '../lib/platform'
 import { remindersAvailable } from '../lib/reminders'
 import { WINTER, type Theme } from '../lib/theme'
@@ -61,6 +63,11 @@ export function useRewardSheets({ on, rewards, firsts, unprompted, everything, s
   const [viewingStampbook, setViewingStampbook] = useState(false)
   // The market on its own, from the library's coin.
   const [viewingMarket, setViewingMarket] = useState(false)
+  // How many of the book's stamps are found, for the bar's list (components/BarFeatures), where the library has stamps: once a
+  // change of them, not at every key typed.
+  const { received, trades } = rewards.market
+  const shown = on && nativeApp
+  const found = useMemo(() => (shown ? foundIn(gotOf(received, trades)).size : 0), [shown, received, trades])
   // A stamp on the writing, tapped open (components/Stampbook StampCard).
   const [lookingAt, setLookingAt] = useState<Placed | null>(null)
   // Christmas Day's present, opened and on screen.
@@ -216,6 +223,6 @@ export function useRewardSheets({ on, rewards, firsts, unprompted, everything, s
     /** The daily reminder, for Settings. */
     daily,
     /** The library's coin and its stamps. Free, in the app, where stamps are. */
-    library: on && nativeApp ? { points: rewards.market.points, onStampbook: () => setViewingStampbook(true), onMarket: () => setViewingMarket(true) } : undefined,
+    library: shown ? { points: rewards.market.points, found, of: BOOK.length, onStampbook: () => setViewingStampbook(true), onMarket: () => setViewingMarket(true) } : undefined,
   }
 }

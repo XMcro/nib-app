@@ -206,6 +206,16 @@ p{margin:0}
 .stg.rv,.stag>img,.rv .stag>img{animation-name:rv3}
 .stag>img{animation-timing-function:var(--ease)}
 }
+
+/* no line of one word at the end of a paragraph */
+.txt p,.btext p,.gplans p,.plan small,.row small,h2+p{text-wrap:pretty}
+.gcol p,#groups h2+p{text-wrap:balance}
+/* the line under New in 1.21.0 whole on a phone, over two lines, not cut short */
+@media (max-width:600px){.newpill .np-t{white-space:normal;line-height:1.3;text-wrap:balance}.newpill{border-radius:24px}}
+/* no taller than its phones where they're drawn small */
+@media (max-width:1180px){.split .stg{min-height:0!important}}
+/* three side by side: the one in front never over the others' words */
+@media (max-width:1000px){.hideside[style*="margin-right: -"]{margin-right:-34px!important}.hideside[style*="margin-left: -"]{margin-left:-34px!important}}
 </style>
 </head>
 <body>
@@ -225,7 +235,7 @@ p{margin:0}
 </div>
 </div>
 </header>
-<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.20.0</span><span class="np-t">A ribbon for new notes, and Look as one screen</span><span class="np-ar" aria-hidden="true">→</span></a></div>
+<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.21.0</span><span class="np-t">A menu on every note, and writing groups a tap away</span><span class="np-ar" aria-hidden="true">→</span></a></div>
 <main>
 <section class="wrap" style="padding-top: 96px; text-align: center">
 <h1 class="serif hin" style="font-size: 96px; line-height: .96">How can we help?</h1>
@@ -233,18 +243,18 @@ p{margin:0}
 </section>
 <section class="wrap" style="padding-top: 64px; max-width: 1080px">
 <div class="stg t-plaster texpan hin d2" style="padding: 72px 24px 0; display: flex; justify-content: center; align-items: flex-end; overflow: hidden">
-<div class="hideside" style="margin-right: -50px; margin-bottom: -40px"><div class="pxs"><img class="dev" src="/assets/img/iphone-notes.png" alt="Nib on iPhone: the Notes library" style="width: 320px"></div></div>
-<div class="pxw" style="z-index: 2; margin-bottom: -150px"><div class="px"><img class="dev" src="/assets/img/iphone-welcome.png" alt="Nib on iPhone: the Welcome to Nib screen" style="width: 400px"></div></div>
+<div class="hideside" style="margin-right: -50px; margin-bottom: -32px"><div class="pxs"><img class="dev" src="/assets/img/1.21/menu.png" alt="Nib on iPhone: a page’s ••• menu, with Pin, Folder, Remind me and Find, then Read aloud, Share, Export and more" style="width: 320px"></div></div>
+<div class="pxw" style="z-index: 2; margin-bottom: -44px"><div class="px"><img class="dev" src="/assets/img/1.21/yours.png" alt="Nib on iPhone: Yours, on this iPhone, with no account and works offline" style="width: 400px"></div></div>
 </div>
 </section>
 <section class="wrap" style="padding-top: 120px; max-width: 900px">
 <div class="rv"><p class="glabel">Getting started</p><div class="group">
 <div class="row"><b>1. Download Nib</b><small>Get Nib - Private Notes free from the App Store, on iPhone, iPad or Mac.</small></div><div class="row"><b>2. Start writing</b><small>There's no account to make. Notes are for catching a thought; pages are for longer writing.</small></div><div class="row"><b>3. Turn on sync, if you want it</b><small>With Nib Plus, go to Settings → Sync &amp; backup → Sync. Nib makes a sync code: keep it safe, as it's the only key to your library.</small></div>
 </div>
-<p style="margin: 10px 4px 0; font-size: 14px; line-height: 1.5; color: #6B665E">Settings is the gear at the top of your library. After an update, what's new waits as a letter in the mailbox beside it. Commands has everything you can do with what's open, at the top of a note on iPhone and iPad, or ⌘K on a Mac.</p></div>
+<p style="margin: 10px 4px 0; font-size: 14px; line-height: 1.5; color: #6B665E">Settings is the gear at the top of your library. After an update, what's new waits as a letter in the mailbox beside it. Every note and page has a ••• menu with everything you can do with it. All commands, at the foot of that menu or ⌘K on a Mac, searches everything Nib can do.</p></div>
 <div class="rv" style="margin-top: 44px"><p class="glabel">Account and privacy</p><div class="group">
 <details><summary>Do I need an account?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>No. There's no account to make: open Nib and start writing.</p></details>
-<details><summary>Where does my writing go?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Nowhere. Your notes, pages and books stay on your device unless you share a draft, turn on sync, send it to your blog or back it up to a folder elsewhere. Settings → Sync &amp; backup says where your notes are kept, and downloading a backup is free.</p></details>
+<details><summary>Where does my writing go?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Nowhere. Your notes, pages and books stay on your device unless you share a draft, turn on sync, post it to a writing group, send it to your blog or back it up to a folder elsewhere. Settings → Sync &amp; backup says where your notes are kept, and downloading a backup is free.</p></details>
 <details><summary>Does Nib send anything?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Nib asks once whether it may send usage counts: daily totals of which features get used. Never your writing, and nothing that says who you are. Nothing is counted or sent unless you say yes, and you can change your answer at any time in Settings.</p></details>
 <details><summary>Can I lock Nib?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes. Lock Nib with Face ID, Touch ID or your passcode. Privacy mode covers Nib in the app switcher, and while the screen is recorded or shared, on iPhone and iPad.</p></details>
 <details><summary>Is Nib open source?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes. The code of the Nib app and of the server it syncs with is public, under the GNU Affero General Public License.</p></details>
@@ -256,6 +266,11 @@ p{margin:0}
 <details><summary>Does one subscription cover all my devices?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes: Nib on iPhone, iPad and Mac, with the same Apple Account.</p></details>
 <details><summary>Can I try Nib Plus first?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Yes. New subscribers get 2 weeks free. Without subscribing, tap a look with a lock in Settings → Look to try it on. Read aloud reads a paragraph, focus sounds play for a minute, and the style check underlines its first three suggestions.</p></details>
 <details><summary>How do I cancel Nib Plus?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Manage or cancel it in your App Store account settings. It renews unless cancelled at least 24 hours before the end of the period.</p></details>
+</div></div>
+<div class="rv" style="margin-top: 44px"><p class="glabel">Writing groups</p><div class="group">
+<details><summary>How do I join a writing group?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Open the link you were sent, or press the two writers in the library's bar, then Join with a code, and type the code. If you don't see them, look under the Features button beside the gear, or turn on Writing groups in Settings → Features.</p></details>
+<details><summary>Does a writing group need Nib Plus?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Not to join one. Without Plus you can read, comment, write in its sprints, and share one piece of your own. Making a group, sharing more and starting sprints come with Nib Plus.</p></details>
+<details><summary>Who can read what's in a group?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Only the writers in it. Everything in a group is encrypted so only its members can read it, and no one outside can find it.</p></details>
 </div></div>
 <div class="rv" style="margin-top: 44px"><p class="glabel">Importing</p><div class="group">
 <details><summary>Which apps can I import from?<svg class="plus" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" style="flex: none"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg></summary><p>Apple Notes, Google Keep, Obsidian, Evernote, Bear, Simplenote, Notesnook, Joplin, UpNote, Zoho Notebook, FuseBase and ColorNote, as well as Markdown files and Word documents.</p></details>

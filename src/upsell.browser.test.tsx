@@ -8,6 +8,7 @@ import type { PlusProduct } from './lib/plus'
 import { replaceFolderSettings } from './lib/folderSettings'
 import { removeFolder } from './lib/folders'
 import { localDay } from './lib/time'
+import { onCard, openCommands, openNoteMenu } from './test-menu'
 
 /**
  * Nib Plus offered of its own accord (lib/upsell, UpgradeDialog), in the app
@@ -253,11 +254,44 @@ describe('Word, PDF and HTML export without Plus', () => {
     await act(async () => void render(<App />))
     await userEvent.click(await screen.findByText('Already here'))
     await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toBe('Already here')
-    await act(async () => [...document.querySelectorAll('button')].find((each) => each.textContent === 'Commands')!.click())
+    await openCommands()
     const word = await screen.findByRole('button', { name: /^Export this one as Word/ })
     expect(word.textContent).toBe('Export this one as WordPlus')
     await userEvent.click(word)
     expect(await screen.findByText('Word, PDF and HTML export are part of Nib Plus. Markdown export is free, always.')).toBeTruthy()
+  })
+
+  it('is in a card’s ••• menu marked Plus, under Export, and asks for Plus from there', async () => {
+    await act(async () => void render(<App />))
+    await onCard('Already here', 'export')
+    const list = within(screen.getByRole('dialog', { name: 'Export' }))
+    const marked = () => list.getAllByRole('button').slice(1).map((row) => [row.querySelector('.font-medium')!.textContent, row.textContent!.endsWith('Plus')])
+    expect(marked()).toEqual([
+      ['Markdown', false],
+      ['Word', true],
+      ['PDF', true],
+      ['HTML', true],
+      ['Audio', true],
+    ])
+    await userEvent.click(list.getByRole('button', { name: /^Word/ }))
+    expect(await screen.findByText('Word, PDF and HTML export are part of Nib Plus. Markdown export is free, always.')).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Export' })).toBeNull()
+  })
+})
+
+describe('the ••• menu without Plus', () => {
+  it('marks a list that’s all Plus’s, and each row that is, and asks for Plus from there', async () => {
+    await items.create('note', { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Mine already' }] }] })
+    await act(async () => void render(<App />))
+    await userEvent.click(await screen.findByText('Mine already'))
+    await openNoteMenu()
+    const marked = () => [...document.querySelectorAll('.nib-features [data-row]')].filter((row) => row.textContent!.endsWith('Plus')).map((row) => row.getAttribute('data-row'))
+    expect(marked()).toContain('add')
+    expect(marked()).not.toContain('tools')
+    await userEvent.click(document.querySelector('.nib-features [data-row="add"]')!)
+    expect(marked()).toEqual(['picture-link', 'attach'])
+    await userEvent.click(document.querySelector('.nib-features [data-row="attach"]')!)
+    expect(await screen.findByText('Attaching files to a note or a page is part of Nib Plus.')).toBeTruthy()
   })
 })
 
@@ -295,7 +329,7 @@ describe('the free folders and categories', () => {
     // Once the library's there.
     await userEvent.click(await screen.findByText('Already here'))
     await expect.poll(() => document.querySelector('.ProseMirror')?.textContent).toBe('Already here')
-    await act(async () => [...document.querySelectorAll('button')].find((each) => each.textContent === 'Commands')!.click())
+    await openCommands()
     await userEvent.click(await screen.findByRole('button', { name: /^Categories…/ }))
     await userEvent.fill(await screen.findByRole('textbox', { name: 'New category' }), 'Fourth')
     await userEvent.click(screen.getAllByRole('button', { name: 'Add' })[1])

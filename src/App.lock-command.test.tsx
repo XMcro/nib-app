@@ -26,9 +26,11 @@ vi.mock('./editor/Editor', () => {
   }
 })
 
+// `receipt`: the App Store's, which sharing in a writing group with Nib Plus goes by; none, as before, unless a test says.
+const plan = vi.hoisted(() => ({ receipt: undefined as string | undefined }))
 vi.mock('./lib/plus', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/plus')>()),
-  usePlus: () => [{ active: true }, () => {}, true],
+  usePlus: () => [{ active: true, ...(plan.receipt ? { jws: plan.receipt } : {}) }, () => {}, true],
 }))
 
 const locking = vi.hoisted(() => ({
@@ -342,7 +344,50 @@ describe('App locking a note shared in a writing group', () => {
     await user.click(screen.getByRole('button', { name: 'Stop sharing' }))
     await waitFor(() => expect(screen.queryByText(/still shared in “Thursday writers”/)).toBeNull())
     expect(ask).toHaveBeenCalledWith(expect.stringMatching(/^Stop sharing this piece\?/))
+    expect(ask).not.toHaveBeenCalledWith(expect.stringContaining('free share'))
     expect(await sharedPieces(api, ada)).toEqual([])
+    ask.mockRestore()
+  })
+
+  // 1.21.0 (the review of 19 December): stopped here, the one piece shared without Nib Plus was used up with nothing said.
+  it.each([
+    ['says so first, of the one piece shared without Nib Plus, and it’s used up', undefined, true],
+    ['says nothing more of it to a writer with Nib Plus', 'plus', false],
+  ])('%s', async (_, receipt, said) => {
+    plan.receipt = receipt
+    onTestFinished(() => void (plan.receipt = undefined))
+    const { fakeGroupServer } = await import('./groups/fakeServer')
+    const { groupsApi } = await import('./groups/api')
+    const { createGroup } = await import('./groups/index')
+    const { sharedPieces, sharePiece } = await import('./groups/pieces')
+    const { keepFreeShare, keepMembership, readFreeShare, replaceGroups } = await import('./groups/store')
+    groupServer.fetcher = fakeGroupServer().fetcher
+    const api = groupsApi()
+    const ada = await createGroup(api, { title: 'Thursday writers', name: 'Ada', jws: 'plus' })
+    await keepMembership(ada)
+    onTestFinished(async () => {
+      await replaceGroups({})
+      await keepFreeShare(null)
+    })
+    await items.create('note', bodyOf('MINE'), { id: 'mine' })
+    await sharePiece(api, ada, { id: 'mine', kind: 'note', body: bodyOf('MINE') }, undefined)
+    await keepFreeShare({ group: ada.group, member: ada.member, document: 'mine' })
+    await vault.openVault('harbour lights', [])
+    locking.release()
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(await screen.findByText('MINE'))
+    await user.keyboard(`{${MOD}>}k{/${MOD}}`)
+    await user.click(await screen.findByRole('button', { name: /^Lock this note/ }))
+
+    expect(await screen.findByText('Locked. It’s still shared in “Thursday writers”, as it was shared.')).toBeTruthy()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await user.click(screen.getByRole('button', { name: 'Stop sharing' }))
+    await waitFor(() => expect(screen.queryByText(/still shared in “Thursday writers”/)).toBeNull())
+    const question = 'Stop sharing this piece? It goes from the group, and its comments with it. The notes they made in your document stay.'
+    expect(ask).toHaveBeenCalledWith(said ? `${question} This was your free share. Sharing again takes Nib Plus.` : question)
+    expect(await sharedPieces(api, ada)).toEqual([])
+    expect(readFreeShare()).toEqual({ group: ada.group, member: ada.member, document: 'mine', over: true })
     ask.mockRestore()
   })
 })

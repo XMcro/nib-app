@@ -7,7 +7,7 @@ export const NIB: Answer[] = [
     topic: 'nib',
     q: 'How do I lock a note?',
     also: ['lock a page', 'put a note in the vault', 'password a note', 'keep a note private'],
-    a: 'Open it, then choose Lock this note in Commands (Lock this page for a page). Commands is ⌘K on a Mac, or the Commands button at the top of the note on an iPhone or iPad.\n\nThe first time, you choose a passcode for the vault. A locked note stays sealed on this device until the vault is open. A vault for chosen notes is part of Nib Plus.',
+    a: 'Open it, then choose Lock this note… in the ••• menu at the top (Lock this page… for a page).\n\nThe first time, you choose a passcode for the vault. A locked note stays sealed on this device until the vault is open. A vault for chosen notes is part of Nib Plus.',
     see: ['nib-unlock'],
   },
   {
@@ -15,7 +15,7 @@ export const NIB: Answer[] = [
     topic: 'nib',
     q: 'How do I take the lock off a note?',
     also: ['unlock a note', 'remove a lock', 'take a note out of the vault', 'close the vault'],
-    a: 'With the vault open, open the note and choose Remove the lock in Commands. To shut the vault again straight away, choose Lock the vault now.',
+    a: 'With the vault open, open the note and choose Remove the lock in the ••• menu. To shut the vault again straight away, choose Lock the vault now.',
     see: ['nib-lock'],
   },
   {
@@ -23,7 +23,7 @@ export const NIB: Answer[] = [
     topic: 'nib',
     q: 'How do I hide everything but my writing?',
     also: ['focus mode', 'distraction free', 'full screen writing', 'hide the library'],
-    a: 'Choose Focus mode in Commands, or press ⇧⌘F on a Mac. Everything but the text steps away, Inkwell too. Choose Leave focus mode, or press it again, to come back.\n\nWith Nib Plus, the speaker at the top right plays your focus sounds: rain, a café, a fire or typewriter keys.',
+    a: 'Choose Focus mode in the ••• menu, or under Writing tools… there. On a Mac, ⇧⌘F does it too. Everything but the text steps away, Inkwell too. Choose Leave focus mode, or press it again, to come back.\n\nWith Nib Plus, the speaker at the top right plays your focus sounds: rain, a café, a fire or typewriter keys.',
     see: ['nib-focus-sounds'],
   },
   {
@@ -31,7 +31,7 @@ export const NIB: Answer[] = [
     topic: 'nib',
     q: 'How do I make a template?',
     also: ['save as template', 'start from a template', 'reuse a note', 'new from template'],
-    a: 'Open the note or page you’d like to start from and choose Save as template in Commands. It keeps a copy in Templates, beside the Archive.\n\nTo use one, choose New from template… in Commands, or Use on its card in Templates. One template is free; as many as you like is part of Nib Plus.',
+    a: 'Open the note or page you’d like to start from and choose Save as template under More… in its ••• menu. It keeps a copy in Templates, beside the Archive.\n\nTo use one, choose New from template… in Commands, or Use on its card in Templates. One template is free; as many as you like is part of Nib Plus.',
     see: ['nib-folder-template'],
   },
   {
@@ -62,7 +62,7 @@ export const NIB: Answer[] = [
     topic: 'nib',
     q: 'How do I find a whole word, or match capitals?',
     also: ['match case', 'whole words', 'find with a pattern', 'regular expression'],
-    a: 'In the find bar (⌘F, or Find in this note in Commands), press the arrow at its left to show its second row. There, Aa matches capitals, ab matches whole words only, and .* reads what you type as a pattern. Closing the row turns them off again.',
+    a: 'In the find bar (⌘F, or Find in this note in the ••• menu), press the arrow at its left to show its second row. There, Aa matches capitals, ab matches whole words only, and .* reads what you type as a pattern. Closing the row turns them off again.',
   },
   {
     id: 'nib-manuscript-format',

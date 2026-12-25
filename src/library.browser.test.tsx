@@ -6,6 +6,8 @@ import './index.css'
 import { db } from './db/db'
 import * as items from './db/items'
 import { App } from './App'
+import { DEFAULT_FEATURES, setFeature, setFeatures } from './lib/features'
+import { menu } from './test-menu'
 
 /**
  * The library (components/Library): Notes and Pages a screen of their own,
@@ -194,8 +196,8 @@ describe('the library', () => {
 
   // Crumpled into a ball and tossed into Trash, which jolts as it lands; the
   // card is gone once it's in, not before.
-  // Asked 2026-11-13: room was kept for the pin and × while they were unseen, and the title stopped short of nothing.
-  it('runs a title to the card’s edge till its pin and × come under the pointer, then makes room for them', async () => {
+  // Asked 2026-11-13: room was kept for the pin and what's beside it while they were unseen, and the title stopped short of nothing.
+  it('runs a title to the card’s edge, on two lines, its first fading under the pin and ••• as they come, with not a word moved', async () => {
     await items.create('note', doc('A loose title long enough to run all the way across its card'))
     await items.create('note', doc('A pinned title long enough to run all the way across its card'), { pinnedAt: Date.now() })
     await act(async () => void render(<App />))
@@ -203,11 +205,17 @@ describe('the library', () => {
     const room = (start: string) => getComputedStyle(title(start)).paddingRight
     await expect.poll(() => title('A loose')).toBeTruthy()
     expect(room('A loose')).toBe('0px')
-    // A pin that's in stays, at the edge, and keeps its room; the × doesn't.
+    // A pin that's in stays, at the edge, and keeps its room; the ••• doesn't.
     expect(room('A pinned')).toBe('28px')
+    const lines = () => title('A loose').getBoundingClientRect().height / (parseFloat(getComputedStyle(title('A loose')).fontSize) * 1.35)
+    expect(Math.round(lines())).toBe(2)
+    const fade = () => getComputedStyle(title('A loose')).maskPosition.split(' ')[0]
+    expect(fade()).toMatch(/^0(px|%)$/)
     await userEvent.hover(title('A loose'))
-    await expect.poll(() => room('A loose')).toBe('56px')
-    await expect.poll(() => getComputedStyle(library().getByRole('button', { name: /^Move A loose .* to trash$/ })).opacity).toBe('1')
+    await expect.poll(fade).toBe('100%')
+    await expect.poll(() => getComputedStyle(library().getByRole('button', { name: /^Menu for A loose / })).opacity).toBe('1')
+    expect(room('A loose')).toBe('0px')
+    expect(Math.round(lines())).toBe(2)
   })
 
   it('crumples a trashed card and tosses it into the trash', async () => {
@@ -222,7 +230,8 @@ describe('the library', () => {
     await act(async () => void render(<App />))
     await expect.poll(cards).toHaveLength(2)
     expect(library().queryByRole('button', { name: /^Trash/ })).toBeNull()
-    await userEvent.click(within(libraryEl()!.querySelector<HTMLElement>('[data-id]')!).getByLabelText(/^Move .* to trash$/))
+    await userEvent.click(within(libraryEl()!.querySelector<HTMLElement>('[data-id]')!).getByLabelText(/^Menu for /))
+    await userEvent.click(menu().getByRole('button', { name: /^Move to trash/ }))
     const ball = document.querySelector<HTMLElement>('body > .nib-toss > .nib-ball')!
     expect(ball).not.toBeNull()
     // Thrown once it's drawn.
@@ -241,8 +250,10 @@ describe('the library', () => {
     await act(async () => void render(<App />))
     await expect.poll(cards).toHaveLength(2)
     const [first, second] = libraryEl()!.querySelectorAll<HTMLElement>('[data-id]')
-    within(first).getByLabelText(/^Move .* to trash$/).focus()
+    within(first).getByLabelText(/^Menu for /).focus()
     await userEvent.keyboard('{Enter}')
+    // The last row: up from the top goes round to it.
+    await userEvent.keyboard('{ArrowUp}{Enter}')
     await expect.poll(cards, { timeout: 3000 }).toHaveLength(1)
     expect(document.activeElement).toBe(second.querySelector(':scope > button'))
   })
@@ -363,3 +374,17 @@ describe('the library', () => {
   })
 })
 
+
+describe('a browser copy', () => {
+  // Left on by 1.20.0's default, a browser has no switch to turn it off (lib/featureList APP_ONLY).
+  it('has none of the submission tracker’s ways in, the tracker left on from before 1.21.0 (the audit of 19 December)', async () => {
+    setFeature('submissions', true)
+    onTestFinished(() => setFeatures(DEFAULT_FEATURES))
+    await act(async () => void render(<App />))
+    await library().findByText('Groceries')
+    expect(library().queryByRole('button', { name: /^Submissions/ })).toBeNull()
+    await userEvent.click(library().getByText('Groceries'))
+    await expect.poll(() => libraryEl()!.dataset.open).toBe('false')
+    expect(screen.queryByRole('button', { name: /^Sent it/ })).toBeNull()
+  })
+})

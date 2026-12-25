@@ -49,6 +49,10 @@ describe('asking', () => {
     // Everyday ones, as they'd be typed.
     expect(first('how do i make a new folder')).toBe('nib-folder-new')
     expect(first('export to word')).toBe('nib-export-word')
+    // One note, asked plainly: its own answer, which says where in the ••• menu, not the one for several or a group's (23 December).
+    expect(first('how do I export a note')).toBe('nib-export-markdown')
+    expect(first('export several notes')).toBe('nib-export-several')
+    expect(first('how do I share a note')).toBe('nib-share-draft')
     expect(first('my notes disappeared')).toBe('nib-missing-note')
     expect(first('sync my iphone and mac')).toBe('nib-sync-on')
     expect(first('make the text bigger')).toBe('nib-text-size')

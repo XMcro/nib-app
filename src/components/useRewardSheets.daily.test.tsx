@@ -37,6 +37,8 @@ function Today() {
     christmas: false,
     market: {
       points: 0,
+      received: [],
+      trades: [],
       login,
       collect: () => {
         setLogin(null)

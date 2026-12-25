@@ -13,6 +13,7 @@ import { padded } from '../sync/crypto'
 import type { GroupsApi, ListedPiece } from './api'
 import { NAME_BYTES, openIn, pieceKey, sealIn } from './crypto'
 import type { Membership } from './index'
+import { endFreeShare } from './store'
 
 /**
  * Pieces shared in a writing group, and comments on their passages (worker/groups). A piece is a document's text,
@@ -75,8 +76,11 @@ export async function pieceIdFor(membership: Pick<Membership, 'key' | 'member'>,
   return base64url(mac.slice(0, 16))
 }
 
-/** Shared, with Nib Plus (`jws`), or shared again in place. Refused for one too long to share. */
-export async function sharePiece(api: GroupsApi, membership: Membership, item: Shareable, jws: string): Promise<string> {
+/**
+ * Shared, with Nib Plus (`jws`), or shared again in place. Refused for one too long to share. With no `jws`, as the
+ * one piece a member shares without Plus: no receipt is sent at all, which is how the server knows (worker/groups).
+ */
+export async function sharePiece(api: GroupsApi, membership: Membership, item: Shareable, jws: string | undefined): Promise<string> {
   const piece = await pieceIdFor(membership, item.id)
   const text = pieceOf(item)
   const length = new TextEncoder().encode(JSON.stringify(text)).length
@@ -84,17 +88,27 @@ export async function sharePiece(api: GroupsApi, membership: Membership, item: S
   await api.share(membership, piece, {
     title: await sealIn(membership.key, `piece-title/${piece}/${membership.member}`, text.title),
     body: await sealIn(membership.key, `piece/${piece}/${membership.member}`, text, padded(length)),
-    jws,
+    ...(jws === undefined ? {} : { jws }),
   })
   return piece
 }
 
 export async function unsharePiece(api: GroupsApi, membership: Membership, document: string) {
   await api.unshare(membership, await pieceIdFor(membership, document))
+  // The one shared without Plus, if this was it, is used up (groups/store).
+  await endFreeShare(membership, document)
+}
+
+/** Whether `document` is this writer's piece in the group now, the group asked. Thrown: it couldn't be. */
+export async function isShared(api: GroupsApi, membership: Membership, document: string): Promise<boolean> {
+  const piece = await pieceIdFor(membership, document)
+  return listOf((await api.pieces(membership)).pieces).some((one) => one.id === piece && one.author === membership.member)
 }
 
 /** Asked before a piece of one's own stops being shared: its comments go with it. */
 export const STOP_SHARING_PIECE = 'Stop sharing this piece? It goes from the group, and its comments with it. The notes they made in your document stay.'
+/** Said with it, to a writer without Nib Plus, of the one piece they shared without it (groups/store `FreeShare`; copy draft §50). */
+export const FREE_SHARE_STOPPED = 'This was your free share. Sharing again takes Nib Plus.'
 
 /**
  * Which of `memberships` this writer has `document` shared in as a piece, each group asked: for a note just locked,
@@ -104,9 +118,7 @@ export const STOP_SHARING_PIECE = 'Stop sharing this piece? It goes from the gro
 export async function sharedIn(api: GroupsApi, memberships: Membership[], document: string): Promise<Membership[]> {
   const found: Membership[] = []
   for (const membership of memberships) {
-    const piece = await pieceIdFor(membership, document)
-    const listed = await api.pieces(membership).then((answer) => listOf(answer.pieces), () => [])
-    if (listed.some((one) => one.id === piece && one.author === membership.member)) found.push(membership)
+    if (await isShared(api, membership, document).catch(() => false)) found.push(membership)
   }
   return found
 }

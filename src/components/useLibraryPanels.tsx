@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
 import type { Editor as TiptapEditor } from '@tiptap/react'
 import type { Item } from '../db/db'
 import * as items from '../db/items'
@@ -12,6 +12,7 @@ import { submissionsOf, SUBMISSIONS_PLUS, useSubmissions, type Piece } from '../
 import type { Trim } from '../lib/printBook'
 import { gathered } from '../lib/placed'
 import { isLocked, shownTitle, vaultOpen } from '../lib/vault'
+import type { Notice } from '../lib/notices'
 import { nativeApp } from '../lib/platform'
 import { useHistory } from '../lib/useHistory'
 import { AttachmentsPanel } from './AttachmentsPanel'
@@ -24,7 +25,7 @@ import { ManuscriptPanel } from './ManuscriptPanel'
 import type { FindSeed } from '../editor/FindBar'
 import { NotesPanel } from './NotesPanel'
 import { NotesToSelfPanel } from './NotesToSelfPanel'
-import { SubmissionsPanel } from './SubmissionsPanel'
+import { Submissions } from './Submissions'
 import { FoldersPanel } from './Places'
 import { GroupsPanel } from './GroupsPanel'
 import type { GroupSprint } from '../groups/api'
@@ -47,7 +48,7 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   trash: Item[]
   /** The open document's editor. */
   editorRef: RefObject<TiptapEditor | null>
-  setNotice: (notice: string) => void
+  setNotice: (notice: string | Notice) => void
   hideListOverText: () => void
   /** Brings the library up, out of focus mode, around whatever `open` puts in it. */
   showInLibrary: (open: () => void) => void
@@ -80,14 +81,23 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   const [viewingNotes, setViewingNotes] = useState<false | 'readers' | 'self'>(false)
   const [managing, setManaging] = useState(false)
   const [viewingAttachments, setViewingAttachments] = useState(false)
-  // The submission tracker (lib/submissions): one piece's, or all of them.
-  const [viewingSubmissions, setViewingSubmissions] = useState<Piece | 'all' | null>(null)
+  // The submission tracker (components/Submissions), a screen of its own: at one piece's, or at Out; at a piece's to add
+  // one, or grown from the bar's plane.
+  const [viewingSubmissions, setViewingSubmissions] = useState<{ at?: Piece; adding?: boolean; from?: { x: number; y: number } } | null>(null)
   const submissions = useSubmissions()
   // Writing groups (components/GroupsPanel), opened at an invite's code when a link brought one.
-  const [viewingGroups, setViewingGroups] = useState<false | { join?: string }>(false)
+  // `at`, so that opened again, from the bar with a group's page up, they're back at the list.
+  const [viewingGroups, setViewingGroups] = useState<false | { join?: string; at: number }>(false)
+  // In place of whichever panel is up: those before it in `panel` stayed over it, and nothing was seen to open.
+  const showGroups = useCallback((join?: string) => {
+    setViewingNotes(false)
+    setManaging(false)
+    setViewingHistory(false)
+    setViewingGroups({ join, at: Date.now() })
+  }, [])
   useEffect(() => {
-    if (joining) setViewingGroups({ join: joining.code })
-  }, [joining])
+    if (joining) showGroups(joining.code)
+  }, [joining, showGroups])
 
   /** A piece as the library says it: a document's title, a locked one's as the vault lets it be said, a book's own. */
   function pieceTitle(piece: Piece): string {
@@ -100,7 +110,8 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   function openPiece(piece: Piece) {
     setViewingSubmissions(null)
     if ('document' in piece) open(piece.document)
-    else setPlace({ folder: piece.book })
+    // The screen comes up over everything: the library may be away.
+    else showInLibrary(() => setPlace({ folder: piece.book }))
   }
   useCounted(viewingNotes === 'self', 'notes_to_self_opened')
   const history = useHistory({ viewing: viewingHistory, close: () => setViewingHistory(false), session, setNotice })
@@ -168,10 +179,8 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
           />
         )}
       </>
-    ) : viewingSubmissions ? (
-      <SubmissionsPanel piece={viewingSubmissions === 'all' ? undefined : viewingSubmissions} titleOf={pieceTitle} onBack={() => setViewingSubmissions(null)} onOpen={openPiece} onPlus={features ? undefined : () => askPlus(SUBMISSIONS_PLUS)} />
     ) : viewingGroups ? (
-      <GroupsPanel joining={viewingGroups.join} jws={jws} onPlus={askPlus} onBack={() => setViewingGroups(false)} onJoinSprint={joinSprint} />
+      <GroupsPanel key={viewingGroups.at} joining={viewingGroups.join} jws={jws} onPlus={askPlus} onBack={() => setViewingGroups(false)} onJoinSprint={joinSprint} />
     ) : viewingAttachments ? (
       <AttachmentsPanel items={documents} trash={trash} onBack={() => setViewingAttachments(false)} onOpen={open} />
     ) : viewingTrash ? (
@@ -219,7 +228,7 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
             onRewrite={features || nativeApp ? session.rewrite : undefined}
             // With Plus, or where Plus can be had. Those the book already has stay to open without it.
             // Submissions off (lib/features): only those already there.
-            onSubmissions={submissionsOf(submissions, { book: folder }).length > 0 || (on.submissions && features) ? () => setViewingSubmissions({ book: folder }) : on.submissions && nativeApp ? () => askPlus(SUBMISSIONS_PLUS) : undefined}
+            onSubmissions={submissionsOf(submissions, { book: folder }).length > 0 || (on.submissions && features) ? () => setViewingSubmissions({ at: { book: folder } }) : on.submissions && nativeApp ? () => askPlus(SUBMISSIONS_PLUS) : undefined}
           />
         )
       : null
@@ -227,16 +236,39 @@ export function useLibraryPanels({ session, view, activeItem, documents, pages, 
   return {
     panel,
     manuscript,
+    /** The submission tracker, while it's open: a sheet over the page, under Nib Plus's offer. */
+    submissions: viewingSubmissions && (
+      <Submissions
+        startAt={viewingSubmissions.at}
+        adding={viewingSubmissions.adding}
+        from={viewingSubmissions.from}
+        titleOf={pieceTitle}
+        onOpen={openPiece}
+        // Not while the App Store has yet to say, as Nib opens (`unlimited`; the audit of 19 December).
+        onPlus={unlimited ? undefined : () => askPlus(SUBMISSIONS_PLUS)}
+        onClose={() => setViewingSubmissions(null)}
+      />
+    ),
     manageFolders: () => setManaging(true),
     /** Back to a new draft: there's no document for History to be of. */
     closeHistory: () => setViewingHistory(false),
     openHistory: () => showInLibrary(() => setViewingHistory(true)),
     openReadersNotes: () => showInLibrary(() => setViewingNotes('readers')),
     openNotesToSelf: () => showInLibrary(() => setViewingNotes('self')),
-    openTrash: () => showInLibrary(() => setViewingTrash(true)),
-    openAttachments: () => showInLibrary(() => setViewingAttachments(true)),
-    /** One piece's submissions, or all of them. */
-    openSubmissions: (piece?: Piece) => showInLibrary(() => setViewingSubmissions(piece ?? 'all')),
-    openGroups: () => showInLibrary(() => setViewingGroups({})),
+    openTrash: () =>
+      showInLibrary(() => {
+        setViewingGroups(false) // over it in `panel`: nothing was seen to open
+        setViewingTrash(true)
+      }),
+    openAttachments: () =>
+      showInLibrary(() => {
+        setViewingGroups(false) // over it in `panel`: nothing was seen to open
+        setViewingAttachments(true)
+      }),
+    /** At one piece's submissions, or at Out; grown from `from`, the bar's plane, if it's said. */
+    openSubmissions: (piece?: Piece, from?: { x: number; y: number }) => setViewingSubmissions({ at: piece, from }),
+    /** At a piece's, its form up to add one, with Nib Plus ("Sent it?", the line after an export). */
+    addSubmission: (piece: Piece) => setViewingSubmissions({ at: piece, adding: true }),
+    openGroups: () => showInLibrary(() => showGroups()),
   }
 }

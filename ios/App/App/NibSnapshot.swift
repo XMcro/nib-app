@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the widgets and Shortcuts read (src/lib/widgets.ts, Nib Plus): a file
+/// What the widgets read (src/lib/widgets.ts, Nib Plus): a file
 /// the app leaves in the App Group each time it leaves the front, since they
 /// can't read the library. Today's words with the day they were on, the
 /// daily goal and its run of days, the books, and the pinned and recent notes
@@ -30,7 +30,6 @@ enum NibSnapshot {
         /// The lines after its title.
         let lines: String
         let pinned: Bool
-        let readOnly: Bool
     }
 
     struct Snapshot: Codable {
@@ -47,7 +46,7 @@ enum NibSnapshot {
         /// Lock Nib was on: no books or notes.
         let locked: Bool
         /// When Nib Plus ends as far as the app knew, in milliseconds since 1970, if it knew: past it, this is no
-        /// snapshot (`read`). The widgets and Shortcuts are Nib Plus, and the app can't take the file away while it's
+        /// snapshot (`read`). The widgets are Nib Plus, and the app can't take the file away while it's
         /// shut: without this a pinned note stayed on the Home Screen for as long as Nib wasn't opened again.
         var until: Double? = nil
         var ends: Date? { until.map { Date(timeIntervalSince1970: $0 / 1000) } }
@@ -74,7 +73,7 @@ enum NibSnapshot {
                 books: books.prefix(20).map { Book(folder: String($0.folder.prefix(600)), title: String($0.title.prefix(120)), words: max(0, $0.words), goal: $0.goal, deadline: $0.deadline) },
                 // An id as nib://open/ takes it (src/lib/inbox.ts linkAction).
                 notes: notes.prefix(20).filter { $0.id.range(of: "^[A-Za-z0-9_-]{1,100}$", options: .regularExpression) != nil }
-                    .map { Note(id: $0.id, kind: $0.kind, title: String($0.title.prefix(120)), lines: String($0.lines.prefix(280)), pinned: $0.pinned, readOnly: $0.readOnly) },
+                    .map { Note(id: $0.id, kind: $0.kind, title: String($0.title.prefix(120)), lines: String($0.lines.prefix(280)), pinned: $0.pinned) },
                 locked: locked, until: until
             )
         }

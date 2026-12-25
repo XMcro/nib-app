@@ -123,7 +123,7 @@ export function UpgradeDialog({
       unasked={offered !== undefined}
       overlay="z-50 flex items-center justify-center bg-black/40 backdrop-blur-[3px] phone:items-end"
       focusOnTouch
-      className="nib-pop nib-plus-sheet relative flex max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[18px] bg-paper text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_30px_80px_rgba(10,20,40,0.3)] lg:max-h-[min(740px,calc(100dvh-2rem))] lg:w-[min(960px,calc(100vw-2rem))] lg:flex-row phone:max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] phone:w-full phone:rounded-b-none phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]"
+      className="nib-pop nib-plus-sheet nib-wide-sheet relative flex max-h-[calc(100dvh-2rem)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[18px] bg-paper text-ink shadow-[0_0_0_1px_rgba(0,0,0,0.06),0_30px_80px_rgba(10,20,40,0.3)] lg:max-h-[min(740px,calc(100dvh-2rem))] lg:w-[min(960px,calc(100vw-2rem))] lg:flex-row phone:max-h-[calc(100dvh-env(safe-area-inset-top)-0.75rem)] phone:w-full phone:rounded-b-none phone:pr-[env(safe-area-inset-right)] phone:pl-[env(safe-area-inset-left)]"
     >
       <button onClick={answer} aria-label="Close" className="nib-tap absolute top-2 right-2 z-10 flex size-11 cursor-pointer items-center justify-center phone:right-[calc(env(safe-area-inset-right)+0.5rem)]">
         <span className="flex size-[30px] items-center justify-center rounded-full bg-white/12 text-white lg:bg-item-hover lg:text-muted">

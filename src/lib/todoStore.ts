@@ -21,7 +21,12 @@ import { asDay } from './submissions'
  * `time`: `HH:MM` on it, for a reminder. `done`: when it was ticked.
  */
 export type Todo = { at: number; made: number; text: string; list?: string; due?: string; time?: string; done?: number; note?: string }
-export type TodoList = { at: number; list: true; name: string; made: number }
+/**
+ * A list of the writer's own. `color`: one of Customize's accents (lib/look); `icon`: one of lib/folderIcons, as a
+ * folder's are (lib/folderSettings), and set with Nib Plus as a folder's are. Each kept as any name a Nib might
+ * give, so one from a later Nib with more isn't lost here. A Nib from before 1.21.0 reads the list without them.
+ */
+export type TodoList = { at: number; list: true; name: string; made: number; color?: string; icon?: string }
 type Kept = Todo | TodoList | { at: number; gone: true }
 export type Todos = Record<string, Kept>
 
@@ -40,6 +45,8 @@ const asNote = (raw: unknown) => {
   const note = typeof raw === 'string' ? raw.trim() : ''
   return note && note.length <= MAX_NOTE ? note : undefined
 }
+/** A colour's or an icon's name, as lib/folderSettings takes one. */
+const asLookName = (raw: unknown) => (typeof raw === 'string' && /^[a-z0-9-]{1,40}$/.test(raw) ? raw : undefined)
 const asTime = (raw: unknown) => (typeof raw === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(raw) ? raw : undefined)
 const asWhen = (raw: unknown) => (Number.isFinite(raw) && (raw as number) >= 0 ? (raw as number) : undefined)
 
@@ -52,7 +59,13 @@ function asKept(raw: unknown): Kept | undefined {
   const made = asWhen(one.made) ?? at
   if (one.list === true) {
     const name = asLine(one.name, MAX_NAME)
-    return name ? { at, list: true, name, made } : undefined
+    if (!name) return undefined
+    const list: TodoList = { at, list: true, name, made }
+    const color = asLookName(one.color)
+    const icon = asLookName(one.icon)
+    if (color) list.color = color
+    if (icon) list.icon = icon
+    return list
   }
   const text = asLine(one.text, MAX_TEXT)
   if (!text) return undefined
@@ -70,8 +83,22 @@ function asKept(raw: unknown): Kept | undefined {
   return todo
 }
 
-/** Whichever of two was changed last; if at once, the same one on every device. */
-const later = (a: Kept | undefined, b: Kept) => (!a || b.at > a.at || (b.at === a.at && JSON.stringify(b) > JSON.stringify(a)) ? b : a)
+/**
+ * What tells two changed at the same moment apart, the same on every device. A list goes by what a Nib from before
+ * 1.21.0 keeps of it, then by its colour and icon, one with either after the same list with neither: an older Nib
+ * hands a list back plain, changed when it was, each time it sends its to-dos, and by what's written alone the plain
+ * one won, the look lost to a to-do ticked on another device.
+ */
+const told = (one: Kept): [string, string] =>
+  'list' in one && one.list === true ? [JSON.stringify({ at: one.at, list: true, name: one.name, made: one.made }), JSON.stringify([one.color ?? '', one.icon ?? ''])] : [JSON.stringify(one), '']
+
+/** Whichever of two was changed last; if at once, the same one on every device (`told`). */
+function later(a: Kept | undefined, b: Kept): Kept {
+  if (!a || b.at > a.at) return b
+  if (b.at < a.at) return a
+  const [x, y] = [told(a), told(b)]
+  return y[0] > x[0] || (y[0] === x[0] && y[1] > x[1]) ? b : a
+}
 
 /**
  * Taken from storage, a backup or another device: each once, in one order, so
@@ -248,6 +275,17 @@ export function renameList(id: string, name: string) {
   const was = todos[id]
   const named = asLine(name, MAX_NAME)
   if (isList(was) && named && named !== was.name) keep({ ...todos, [id]: { ...was, at: after(was), name: named } }, true)
+}
+
+/** A list's colour or icon given, or taken off with null; one left out stays as it is. */
+export function lookList(id: string, changes: { color?: string | null; icon?: string | null }) {
+  const was = todos[id]
+  if (!isList(was)) return
+  // Null takes one off, as does a name that isn't one's; read as one from outside is, so it's written down as every device writes it.
+  const look = (key: 'color' | 'icon') => (changes[key] === undefined ? was[key] : (changes[key] ?? undefined))
+  const next = asKept({ ...was, at: after(was), color: look('color'), icon: look('icon') })
+  if (!next) return
+  if (!same(next, was)) keep({ ...todos, [id]: next }, true)
 }
 
 /** A list taken off, and its to-dos with it, each kept gone. */

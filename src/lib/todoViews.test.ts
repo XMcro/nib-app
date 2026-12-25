@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countIn, dueWords, findTodos, shownIn } from './todoViews'
+import { countIn, dayOf, dueWords, findTodos, shownIn, weekAhead } from './todoViews'
 import type { Todos } from './todoStore'
 
 const TODAY = '2026-12-13'
@@ -32,6 +32,19 @@ describe('the To-dos’ lists', () => {
     ])
     expect(texts(done)).toEqual(['Post the letter'])
     expect(countIn(all, { kind: 'today' }, TODAY)).toBe(4)
+  })
+
+  // 1.21.0, step 6 (Docs/scope-1.21.0.md): "1 of 4 done" in Today, and the ring of the bar's button.
+  it('the day so far: of today’s and the overdue, how many were ticked today, and of how many', () => {
+    expect(dayOf(all, TODAY)).toEqual({ done: 1, of: 5 })
+    // One ticked yesterday, though due today, isn't today's; nor is one not due till tomorrow, ticked today.
+    expect(dayOf({ a: { at: 1, made: 1, text: 'A', due: TODAY, done: at('2026-12-12') }, b: { at: 1, made: 2, text: 'B', due: '2026-12-14', done: at(TODAY) } }, TODAY)).toEqual({ done: 0, of: 0 })
+    expect(dayOf({}, TODAY)).toEqual({ done: 0, of: 0 })
+  })
+
+  it('the week ahead: the seven days after today, with how many are still to do on each', () => {
+    const week = weekAhead({ ...all, ticked: { at: 1, made: 20, text: 'Done early', due: '2026-12-14', done: at(TODAY) }, far: { at: 1, made: 21, text: 'Far', due: '2026-12-21' } }, TODAY)
+    expect(week.map(({ day, count }) => `${day} ${count}`)).toEqual(['2026-12-14 1', '2026-12-15 0', '2026-12-16 0', '2026-12-17 0', '2026-12-18 0', '2026-12-19 0', '2026-12-20 1'])
   })
 
   it('Today with nothing overdue has no headings', () => {

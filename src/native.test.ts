@@ -212,7 +212,11 @@ describe('what the privacy policy promises', () => {
   it('says what a writing group holds, for how long, and what its server can and can’t read', () => {
     expect(policy).toContain(`a private group of up to ${word(MAX_MEMBERS)} writers`)
     expect(policy).toContain(`which lasts ${word(INVITE_DAYS)} days`)
-    expect(policy).toContain(`one subscription can have up to ${word(MAX_GROUPS)} groups at a time, each counted until it’s deleted, even once its maker has left it.`)
+    expect(policy).toContain(`One subscription can have up to ${word(MAX_GROUPS)} groups at a time, each counted until it’s deleted, even once its maker has left it.`)
+    // 1.21.0 (copy draft §51): the one piece shared without Nib Plus, and the two places that remember which it was.
+    expect(policy).toContain('Making a group and starting a group sprint take Nib Plus. So does sharing a piece, but for one: without Nib Plus, each member can share one piece, once, and keep it up to date.')
+    expect(policy).toContain('is kept in your device’s Keychain too, so that it’s the only one. It stays there after Nib is deleted, isn’t synced, and never leaves your device.')
+    expect(policy).toContain('for a member who shared a piece without Nib Plus, which piece it was, by its random identifier, so that it’s the only one; deleted when they leave;')
     expect(policy).toContain('If none of a group’s members opens Nib for a year, the group is deleted too.')
     expect(days(GROUP_IDLE_MS)).toBe(365)
     expect(policy).toContain('Our server stores only the encrypted copies, and neither we nor anyone outside the group can read them.')
@@ -372,6 +376,7 @@ describe('what the app tells the page', () => {
   it.each([
     ['nibkeyboard', 'lib/keyboard.ts'],
     ['nibmenu', 'App.tsx'],
+    ['nibfullscreen', 'lib/macWindow.ts'],
   ])('sends %s with the fields the page reads', (event, file) => {
     const keys = found(main, new RegExp(`eventName: "${event}", data: "(.*)"\\)`, 'g'))[0][1]
     const [, read_] = found(read(`src/${file}`), /event as Event & \{ ([^}]*) \}/g)[0]
@@ -549,10 +554,22 @@ describe('what the app tells the page', () => {
   })
 
   it('opens only the nib:// links the page knows', () => {
-    const links = ['NibIntents.swift', '../NibWidgets/NibWidgets.swift'].flatMap((file) => firsts(app(file), /"(nib:\/\/[a-z-]+)"/g))
+    const links = firsts(app('../NibWidgets/NibWidgets.swift'), /"(nib:\/\/[a-z-]+)"/g)
     for (const link of links) expect(linkAction(link)).not.toBeNull()
     expect(firsts(app('NibInboxPlugin.swift'), /url\.scheme == "(\w+)"/g)).toEqual(['nib'])
     expect(firsts(plist, /CFBundleURLSchemes<\/key>\s*<array>\s*<string>(\w+)</g)).toEqual(['nib'])
+  })
+
+  // Taken out in 1.21.0, at the owner's word (21 December): Shortcuts and Siri are offered nothing of Nib's. A widget's
+  // own choice of book or note is an intent too, and only the widget's.
+  it('offers Shortcuts and Siri nothing: no actions, and no phrases', () => {
+    const swift = ['App', 'NibWidgets', 'NibShare'].flatMap((folder) =>
+      readdirSync(new URL(`../ios/App/${folder}/`, import.meta.url)).filter((file) => file.endsWith('.swift')).map((file) => read(`ios/App/${folder}/${file}`)),
+    )
+    expect(swift.length).toBeGreaterThan(20)
+    for (const code of swift) expect(code).not.toMatch(/AppShortcut|: AppIntent\b|: OpenIntent\b|INIntent|\.donate\(/)
+    expect(firsts(swift.join('\n'), /struct (\w+): WidgetConfigurationIntent/g).sort()).toEqual(['ChooseBook', 'ChooseNote'])
+    expect(pbxproj).not.toContain('NibIntents')
   })
 
   it('gives each thing in the Xcode project an id of its own: two files under one id, and only one of them is built', () => {

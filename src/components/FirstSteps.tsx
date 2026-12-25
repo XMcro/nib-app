@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { STEPS, type Step } from '../lib/firsts'
 import { macApp, touchApp } from '../lib/platform'
 import { firstStepsStamp } from '../lib/rewards'
-import { Sheet } from './Sheet'
+import { SmallSheet } from './SmallSheet'
 import { StampArt } from './StampArt'
 
 /** What each step is, and how to do it, on the device in hand. */
@@ -11,11 +11,12 @@ const WHAT: Record<Step, { title: string; how: string }> = {
   page: { title: 'Make a page', how: 'Notes are for jotting down; pages, in Pages, for writing out. Start one there.' },
   focus: {
     title: 'Try focus mode',
-    how: macApp ? 'Press ⇧⌘F, or choose it after ⌘K. Everything but the words goes.' : 'Choose Focus mode in Commands. Everything but the words goes.',
+    // True under Writing tools… too, where it is with more of those on: that row's own line begins with Focus mode (lib/noteMenu).
+    how: macApp ? 'Press ⇧⌘F, or choose it in the ••• menu at the top. Everything but the words goes.' : 'Choose Focus mode in the ••• menu at the top. Everything but the words goes.',
   },
   commands: {
-    title: 'Open Commands',
-    how: macApp ? 'Press ⌘K. Everything else is there.' : touchApp ? 'Tap Commands, at the top. Everything else is there.' : 'Press Ctrl+K. Everything else is there.',
+    title: 'Open the ••• menu',
+    how: touchApp ? 'Tap ••• at the top of a note. Everything you can do with it is there.' : 'Click ••• at the top of a note. Everything you can do with it is there.',
   },
 }
 
@@ -135,17 +136,21 @@ function Ring({ done }: { done: number }) {
 /** All four done: the first steps stamp, pressed on, to keep in the Stampbook. With stamps off (lib/features), the words alone: the stamp is kept, for the day they're on. */
 export function FirstStepsDone({ day, stamp, onClose }: { day: string; stamp: boolean; onClose: () => void }) {
   return (
-    <Sheet label="First steps, done" onClose={onClose} focusOnTouch className="nib-pop h-fit w-[min(320px,90vw)] rounded-lg border border-line bg-paper p-5 text-center">
-      {stamp && (
-        <div className="nib-stamp mx-auto mb-5 w-fit" data-fresh>
-          <StampArt stamp={firstStepsStamp(day)} width={96} />
-        </div>
-      )}
-      <div className="text-[14px] font-medium">First steps, done</div>
-      <p className="mt-1 text-[12px] leading-[1.5] text-muted">You’ve found your way round Nib.{stamp ? ' This stamp is yours, with the keepsakes in the Stampbook.' : ''}</p>
-      <button onClick={onClose} className="nib-tap mt-4 cursor-pointer rounded-md bg-ink px-4 py-1.5 text-[12px] font-medium text-paper">
-        Close
-      </button>
-    </Sheet>
+    <SmallSheet
+      title="First steps, done"
+      picture={
+        stamp && (
+          <div className="nib-stamp" data-fresh>
+            <StampArt stamp={firstStepsStamp(day)} width={96} />
+          </div>
+        )
+      }
+      bare
+      given
+      yes={{ label: 'Close', moment: stamp ? 'steps' : 'done', onClick: onClose }}
+      onClose={onClose}
+    >
+      <p className="mt-2">You’ve found your way round Nib.{stamp ? ' This stamp is yours, with the keepsakes in the Stampbook.' : ''}</p>
+    </SmallSheet>
   )
 }

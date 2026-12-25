@@ -8,8 +8,8 @@ import * as revisionStore from '../db/revisions'
 import { liveShare } from '../share'
 import { GroupHttpError, groupsApi, type GroupsApi } from '../groups/api'
 import type { Membership } from '../groups/index'
-import { sharedIn, STOP_SHARING_PIECE, unsharePiece } from '../groups/pieces'
-import { liveGroups, loadGroups, readGroups } from '../groups/store'
+import { FREE_SHARE_STOPPED, sharedIn, STOP_SHARING_PIECE, unsharePiece } from '../groups/pieces'
+import { isFreePiece, liveGroups, loadGroups, readFreeShare, readGroups } from '../groups/store'
 import { count } from './counts'
 import type { filing } from './folders'
 import { notWrittenHere, startedHere } from './writtenHere'
@@ -401,7 +401,7 @@ export function useOpenDocument({
    * The editor's text, as it changes. `key` is the key its editor was made
    * under: one other than the open document's is from the editor of the one
    * just left, still on the page until React draws the next. A link opening
-   * a document (a widget, a Shortcut) moves which is open at once, and a
+   * a document (a widget) moves which is open at once, and a
    * keystroke or an inbox capture in that moment went into the new one.
    */
   function handleChange(body: Typed, key?: string) {
@@ -576,9 +576,12 @@ export function useOpenDocument({
   }
 
   /** Its pieces taken out of those groups, once that's said again, as on a piece's own page (components/GroupsPanel). */
-  async function stopGroupLocked() {
+  async function stopGroupLocked(plus: boolean) {
     const locked = groupLocked
-    if (!locked || !confirm(STOP_SHARING_PIECE)) return
+    if (!locked) return
+    // The one piece shared without Nib Plus, stopped without it, is used up: said first, as on its own page.
+    const free = !plus && locked.groups.some((membership) => isFreePiece(readFreeShare(), membership, locked.id))
+    if (!confirm(free ? `${STOP_SHARING_PIECE} ${FREE_SHARE_STOPPED}` : STOP_SHARING_PIECE)) return
     try {
       for (const membership of locked.groups) {
         await unsharePiece(groups(), membership, locked.id).catch((error: unknown) => {
@@ -604,7 +607,7 @@ export function useOpenDocument({
           versionRef.current = item.version + 1
           seededLocked.current = false
         }
-        setNotice('Unlocked. It’s stored like any other note again.')
+        setNotice({ text: 'Unlocked. It’s stored like any other note again.', good: true })
       }))
     })
   }
@@ -627,7 +630,7 @@ export function useOpenDocument({
         await items.reseal(sealed, locked)
         adopt() // only once the new seals are saved
       })
-      setNotice('The vault’s passcode is changed.')
+      setNotice({ text: 'The vault’s passcode is changed.', good: true })
       return
     }
     const { old } = await vault.openVault(passcode, [...(await lockedItems()), ...(await waitingSeals())])

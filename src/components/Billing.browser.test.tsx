@@ -41,6 +41,8 @@ describe('A Nib Plus tile opened out', () => {
     await userEvent.click(tile)
     const panel = await screen.findByRole('region', { name: 'Your look' })
     await Promise.all(panel.getAnimations().map((animation) => animation.finished))
+    // A To-dos list takes a colour and an icon too, since 1.21.0: Plus's own list says both.
+    expect(within(panel).getByText('A colour and icon for each folder and list')).toBeTruthy()
     const window = scroller.getBoundingClientRect()
     const box = panel.getBoundingClientRect()
     expect([box.top, box.left, box.width, box.height].map(Math.round)).toEqual([window.top, window.left, scroller.clientWidth, scroller.clientHeight].map(Math.round))
@@ -70,5 +72,27 @@ describe('A Nib Plus tile opened out', () => {
     await waitFor(() => expect(scroller.style.overflow).toBe(''))
     expect(scroller.scrollTop).toBe(scrolled)
     await waitFor(() => expect(document.activeElement).toBe(tile))
+  })
+})
+
+describe('Nib Plus, on', () => {
+  // Seen on an iPad, 23 December: the plan’s tile is narrower there than a phone, and “Manage subscription” ran to its button’s edge.
+  it.each([820, 390])('holds each button’s words inside its padding, on a screen %i wide', async (width) => {
+    await page.viewport(width, 1180)
+    store.products.mockResolvedValue({ products: [YEARLY] })
+    render(
+      <div style={{ width: Math.min(width, 757) }} className="px-5">
+        <Billing entitlement={{ active: true, productId: YEARLY.id }} onEntitlement={vi.fn()} onOpenSync={vi.fn()} />
+      </div>,
+    )
+    for (const name of ['Sync settings', 'Manage subscription']) {
+      const button = await screen.findByRole('button', { name })
+      const box = button.getBoundingClientRect()
+      const words = document.createRange()
+      words.selectNodeContents(button)
+      const { left, right } = words.getBoundingClientRect()
+      expect(left - box.left).toBeGreaterThanOrEqual(11.5)
+      expect(box.right - right).toBeGreaterThanOrEqual(11.5)
+    }
   })
 })

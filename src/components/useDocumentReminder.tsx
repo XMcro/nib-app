@@ -6,6 +6,12 @@ import { ReminderDialog } from './ReminderDialog'
 
 const REPEAT_PLUS = 'A reminder that comes again, daily, weekly, monthly or yearly, is part of Nib Plus. One that rings once is free.'
 
+/** Its row in the palette, or in a card's ··· menu: with a document, and where reminders can ring. */
+export function reminderRow(item: Item | undefined, run: () => void) {
+  const set = item !== undefined && remindersAvailable && (reminderOf(item) !== undefined || snoozedFor(item.id) !== undefined)
+  return item && remindersAvailable ? [{ id: 'remind', label: set ? 'Change reminder…' : 'Remind me…', kept: set, run }] : []
+}
+
 /** The open document's reminder (lib/reminders): its dialog, the row under its text, and its row in the palette. In the app, which is what can ring. */
 export function useDocumentReminder(activeItem: Item | undefined, focusMode: boolean, plus: { features: boolean; askPlus: (reason: string) => void }) {
   const [reminding, setReminding] = useState(false)
@@ -42,7 +48,6 @@ export function useDocumentReminder(activeItem: Item | undefined, focusMode: boo
         {snoozed !== undefined ? ' · snoozed' : repeatWord(activeItem?.reminder) && ` · ${repeatWord(activeItem?.reminder)}`}
       </button>
     ),
-    /** Its row in the palette, with a document open and where reminders can ring. */
-    commands: activeItem && remindersAvailable ? [{ id: 'remind', label: set ? 'Change reminder…' : 'Remind me…', kept: set, run: () => setReminding(true) }] : [],
+    commands: reminderRow(activeItem, () => setReminding(true)),
   }
 }

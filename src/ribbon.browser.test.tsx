@@ -9,6 +9,7 @@ import * as items from './db/items'
 import type { Pull } from './lib/ribbonCloth'
 import { RIBBON_LABEL } from './lib/ribbon'
 import { App } from './App'
+import { trashCard } from './test-menu'
 
 /**
  * The ribbon on a new note (components/Ribbon) in the app, as the break test of 14 December found it there: over the
@@ -61,8 +62,7 @@ describe.each([
   // M1: its button lay over Dismiss on a phone and Undo on an iPad upright, and took their taps; and it was drawn over them.
   it('leaves a notice at the top right within reach, and drawn over it', async () => {
     await act(async () => void render(<App />))
-    const trash = await within(library()).findByRole('button', { name: 'Move Tides to trash' })
-    await act(async () => trash.click())
+    await trashCard('Tides')
     await act(async () => within(library()).getByRole('button', { name: 'New note' }).click())
     await expect.poll(() => library().dataset.open).toBe('false')
     await expect.poll(ribbon).toBeTruthy()

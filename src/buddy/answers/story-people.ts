@@ -698,7 +698,7 @@ export const STORY_PEOPLE: Answer[] = [
     topic: 'story',
     q: 'How do I test my dialogue?',
     also: ['read dialogue aloud', 'does my dialogue work', 'listen to my dialogue'],
-    a: 'Listen to it. Stumbles, lines no one would say, and speeches that go on too long all show up at once. In Nib, with Nib Plus, choose Read aloud in Commands and listen to the scene in your device’s voice. Without it, your device can read the screen to you: on an iPhone or iPad, turn on Speak Screen in Settings → Accessibility → Spoken Content.\n\nThen cover the names and see whether you can still tell who’s talking.\n\nOne more test: take a line out and read the exchange again. If nothing is lost, leave it out.',
+    a: 'Listen to it. Stumbles, lines no one would say, and speeches that go on too long all show up at once. In Nib, with Nib Plus, choose Read aloud in the ••• menu and listen to the scene in your device’s voice. Without it, your device can read the screen to you: on an iPhone or iPad, turn on Speak Screen in Settings → Accessibility → Spoken Content.\n\nThen cover the names and see whether you can still tell who’s talking.\n\nOne more test: take a line out and read the exchange again. If nothing is lost, leave it out.',
     see: ['nib-read-aloud', 'story-character-voice'],
   },
   {

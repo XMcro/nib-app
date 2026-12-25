@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { Item, Kind } from '../db/db'
 import { setOwn, useFolderSettings } from './folderSettings'
-import { filing, inPlace, libraryOf, sameName, stillThere, useMade, type Place } from './folders'
+import { countedIn, filing, inPlace, libraryOf, sameName, stillThere, useMade, type Place } from './folders'
 import { readSort, sortItems, writeSort, type Sort } from './sort'
 import { searchable, searchWords } from './text'
 import { vaultOpen } from './vault'
@@ -45,6 +45,8 @@ export function useLibraryView({ notes, pages, archived, templates = NOTHING, ki
     void opened
     return libraryOf([...notes, ...pages], made, arranged)
   }, [notes, pages, made, arranged, opened])
+  // For the chips over the list: what's in each, of the tab open.
+  const chips = useMemo(() => (open ? countedIn(library, kind === 'note' ? notes : pages) : library), [open, library, kind, notes, pages])
   // Back to everything when the one shown goes, removed or renamed on another
   // device; not before it's there, as one renamed here is till the rename lands.
   const placeThere = stillThere(place, library)
@@ -108,5 +110,6 @@ export function useLibraryView({ notes, pages, archived, templates = NOTHING, ki
     place,
     setPlace,
     library,
+    chips,
   }
 }

@@ -156,11 +156,11 @@ function base64(bytes: Uint8Array): string {
 }
 
 /** The book as `name`, a PDF, handed over. Literata is Nib's own, read from its files here (the page's policy lets it), and put in the page. */
-export async function printBook(book: PrintBook, name: string): Promise<void> {
+export async function printBook(book: PrintBook, name: string): Promise<boolean> {
   const files = await Promise.all(FACES.map(async ({ url }) => base64(new Uint8Array(await (await fetch(url)).arrayBuffer()))))
   const faces = FACES.map(
     ({ style, range }, i) => `@font-face { font-family: Literata; font-style: ${style}; font-weight: 200 900; src: url(data:font/woff2;base64,${files[i]}) format('woff2'); unicode-range: ${range}; }`,
   ).join('\n  ')
   const { path } = await pdfPrinter.book({ name, ...printOptions(book, faces, files[0]) })
-  await handOverFile(path, share)
+  return handOverFile(path, share)
 }

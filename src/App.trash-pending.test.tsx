@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { JSONContent } from '@tiptap/react'
+import { backToLibrary, trashCard } from './test-menu'
 
 /**
  * Its own file because the mock below is module-wide: `onBlur` is deliberately
@@ -71,7 +72,8 @@ describe('App trash of the open document', () => {
     await openAndEdit(user, 'MINE')
 
     await user.type(screen.getByTestId('editor'), '!')
-    await user.click(screen.getByLabelText(/^Move .* to trash$/))
+    await backToLibrary()
+    await trashCard()
 
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(1))
     expect(textOf((await items.listTrash())[0].body)).toBe('MINE!')
@@ -88,8 +90,8 @@ describe('App trash of the open document', () => {
     await openAndEdit(user, 'KEEP')
     await user.type(screen.getByTestId('editor'), '!')
 
-    const tossRow = screen.getByText('TOSS').closest('[data-id]') as HTMLElement
-    await user.click(within(tossRow).getByLabelText(/^Move .* to trash$/))
+    await backToLibrary()
+    await trashCard('TOSS')
 
     await waitFor(async () => expect(await items.listTrash()).toHaveLength(1))
     expect(screen.getByTestId<HTMLTextAreaElement>('editor').value).toBe('KEEP!')

@@ -206,6 +206,16 @@ p{margin:0}
 .stg.rv,.stag>img,.rv .stag>img{animation-name:rv3}
 .stag>img{animation-timing-function:var(--ease)}
 }
+
+/* no line of one word at the end of a paragraph */
+.txt p,.btext p,.gplans p,.plan small,.row small,h2+p{text-wrap:pretty}
+.gcol p,#groups h2+p{text-wrap:balance}
+/* the line under New in 1.21.0 whole on a phone, over two lines, not cut short */
+@media (max-width:600px){.newpill .np-t{white-space:normal;line-height:1.3;text-wrap:balance}.newpill{border-radius:24px}}
+/* no taller than its phones where they're drawn small */
+@media (max-width:1180px){.split .stg{min-height:0!important}}
+/* three side by side: the one in front never over the others' words */
+@media (max-width:1000px){.hideside[style*="margin-right: -"]{margin-right:-34px!important}.hideside[style*="margin-left: -"]{margin-left:-34px!important}}
 </style>
 </head>
 <body>
@@ -225,7 +235,7 @@ p{margin:0}
 </div>
 </div>
 </header>
-<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.20.0</span><span class="np-t">A ribbon for new notes, and Look as one screen</span><span class="np-ar" aria-hidden="true">→</span></a></div>
+<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.21.0</span><span class="np-t">A menu on every note, and writing groups a tap away</span><span class="np-ar" aria-hidden="true">→</span></a></div>
 <main>
 <section class="wrap" style="padding-top: 96px; text-align: center">
 <p class="hin" style="font-size: 14px; font-weight: 600; color: #6B665E">Privacy</p>

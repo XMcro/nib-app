@@ -22,6 +22,7 @@ const props = (extra: Partial<ComponentProps<typeof Library>> = {}): ComponentPr
   open: true,
   archived: 0,
   onOpenSettings: vi.fn(),
+  onOpenFeatures: vi.fn(),
   kind: 'note',
   onKindChange: vi.fn(),
   query: '',
@@ -72,7 +73,7 @@ describe('a card', () => {
     render(<Library {...props({ items: [item('a', 'Ask Mara'), item('b', 'Bread', { pinnedAt: 1 })] })} />)
     expect(screen.getByLabelText('Pin Ask Mara')).toBeTruthy()
     expect(screen.getByLabelText('Unpin Bread')).toBeTruthy()
-    expect(screen.getByLabelText('Move Ask Mara to trash')).toBeTruthy()
+    expect(screen.getByLabelText('Menu for Ask Mara')).toBeTruthy()
   })
 
   it('shows each item by its first line, and opens the one clicked', async () => {
@@ -83,10 +84,15 @@ describe('a card', () => {
     expect(shown.onSelect).toHaveBeenCalledWith('a')
   })
 
-  it('trashes in a single click, because trashing is undoable', async () => {
-    const shown = props({ items: [item('a', 'Ask Mara')] })
+  it('asks for its ••• menu, and is trashed as that says, with nothing more asked', async () => {
+    const onMenu = vi.fn()
+    const shown = props({ items: [item('a', 'Ask Mara')], onMenu })
     render(<Library {...shown} />)
-    await userEvent.click(screen.getByLabelText(/^Move .* to trash$/))
+    await userEvent.click(screen.getByLabelText('Menu for Ask Mara'))
+    const [, card] = onMenu.mock.calls[0]
+    expect(card.id).toBe('a')
+    expect(shown.onDelete).not.toHaveBeenCalled()
+    card.trash()
     expect(shown.onDelete).toHaveBeenCalledWith('a')
     // The card underneath must not also open.
     expect(shown.onSelect).not.toHaveBeenCalled()

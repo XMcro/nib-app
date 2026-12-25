@@ -3,12 +3,15 @@ import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import '../index.css'
 import { installTrustedTypes } from '../lib/trustedTypes'
-import { setLetters } from '../lib/letters'
+import { latestLetter, LETTERS, setLetters } from '../lib/letters'
 import { Mailbox } from './Mailbox'
 
 // Which device this is, for the one thing here that asks: how large the letter may be.
 const device = vi.hoisted(() => ({ kind: 'iphone' }))
 vi.mock('../lib/platform', async (original) => ({ ...(await original<typeof import('../lib/platform')>()), deviceKind: () => device.kind }))
+
+// The 1.20.0 letter, the one that comes as a parcel and asks whether to keep them (lib/letters), as when it was the latest.
+while (latestLetter().version !== '1.20.0') LETTERS.pop()
 
 /**
  * The mailbox with the real letter in it (lib/post): opened, it no longer waits; what's switched in the letter is what

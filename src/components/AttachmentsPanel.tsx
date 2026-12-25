@@ -23,7 +23,7 @@ export function AttachmentsPanel({ items, trash, onBack, onOpen }: { items: Item
       </div>
 
       {rows.length === 0 ? (
-        <div className="px-4 py-[22px] text-[12px] text-muted">Nothing attached. With Nib Plus, Attach a file… in Commands puts any file in a note or a page.</div>
+        <div className="px-4 py-[22px] text-[12px] text-muted">Nothing attached. With Nib Plus, Add to it… → Attach a file… in the ••• menu puts any file in a note or a page.</div>
       ) : (
         <ul className="flex flex-col gap-px px-2">
           {rows.map((row) => (

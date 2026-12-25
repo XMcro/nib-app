@@ -778,7 +778,7 @@ describe('Settings', () => {
   it('ties each switch’s line to it, to be read with it', async () => {
     setup()
     await openPlace('Features')
-    expect(screen.getByRole('switch', { name: 'To-dos', description: 'Your own to-dos, with days, times and lists of their own, from the ticked circle beside the library’s search.' })).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'To-dos', description: 'Your own to-dos, with days, times and lists of their own, from the ticked circle in the library’s bar.' })).toBeTruthy()
   })
 
   it('says in a browser that screenplays are made in the app', async () => {

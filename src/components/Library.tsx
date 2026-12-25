@@ -17,18 +17,24 @@ import { NEW_NOTE_SHORTCUT, NEW_PAGE_SHORTCUT, showsShortcuts } from '../lib/pla
 import { describeExpiry } from '../lib/expiry'
 import { useLook } from '../lib/look'
 import { describeReminder, reminderOf, remindersAvailable, repeatWord } from '../lib/reminders'
-import { SORTS, SORT_LABEL } from '../lib/sort'
+import { SORTS, SORT_LABEL, SORT_SAID } from '../lib/sort'
+import { DropList, DropRow, fromPointer, under, type DropAt } from './DropList'
+import { Dots, MENU_WIDTH } from './NoteMenu'
 import { passageOf, previewOf, searchWords } from '../lib/text'
 import { emptyLibrary, noMatches, THE_PEN, type EmptyPlace } from '../lib/emptyLists'
 import { isWhen, relativeTime } from '../lib/time'
 import { isScreenplay, scriptPreview } from '../lib/fountain'
 import { isLocked, shownTitle, vaultOpen } from '../lib/vault'
 import { Banner } from './Banner'
-import { Coin } from './Coin'
 import { ExportDialog } from './ExportDialog'
 import { FilingDialog } from './FilingDialog'
+import { Gear } from './Gear'
 import { InkLine } from './InkLine'
 import { Mailbox } from './Mailbox'
+import { BarFeatures, type BarStamps } from './BarFeatures'
+import type { BarTodos } from './TodosButton'
+import type { BarGroups } from './GroupsButton'
+import { PlaneIcon, type BarSubmissions } from './SubmissionsButton'
 import { NibMark } from './NibMark'
 import { StampArt } from './StampArt'
 import { Wallpaper } from './Wallpaper'
@@ -48,6 +54,8 @@ type LibraryProps = {
   activeId: string | null
   onSelect: (id: string) => void
   onDelete: (which: string | string[]) => void
+  /** A card's ··· menu (components/NoteMenu), from `at`. */
+  onMenu?: (at: DropAt, card: CardMenu) => void
   /** Into the archive, said as the trash is, with Undo. */
   onArchive: (ids: string[]) => void
   onTogglePin: (id: string) => void
@@ -75,8 +83,10 @@ type LibraryProps = {
   /** Showing over the text, or put away while a document has the window. */
   open: boolean
   onOpenSettings: () => void
+  /** Settings at Features, from the foot of the features button's list (components/BarFeatures). */
+  onOpenFeatures: () => void
   /** In the app: the Stampbook and its market a tap away, with the coins there are. */
-  stamps?: { points: number; onStampbook: () => void; onMarket: () => void }
+  stamps?: BarStamps
   /** Shown in place of the list (components/useLibraryPanels): History, the trash, folders, notes on the document. */
   panel?: ReactNode
   onManage: () => void
@@ -84,6 +94,8 @@ type LibraryProps = {
   place: Place
   onPlaceChange: (place: Place) => void
   library: Filing
+  /** `library`, each count that of the tab open: for the chips (lib/folders countedIn). */
+  chips?: Filing
   /** How many documents are in the archive, and how many templates (lib/templates). */
   archived: number
   templates?: number
@@ -98,9 +110,16 @@ type LibraryProps = {
   onLimit: (kind: 'folder' | 'category') => void
   /** With a folder shown that has pages: them as a manuscript's chapters (components/useLibraryPanels), as the panel for it, given the way back. */
   manuscript?: ((onBack: () => void) => ReactNode) | null
-  /** With To-dos on in Settings → Features: its button beside search, with how many are due today or overdue, and the to-dos search finds; opened at one if it's said (components/Todos). */
-  todos?: { count: number; onOpen: (at?: string) => void } | null
+  /** With To-dos on in Settings → Features: its button in the bar (components/BarFeatures), with how many are due today or overdue, and the to-dos search finds; opened at one if it's said (components/Todos). */
+  todos?: BarTodos | null
+  /** With Submissions on: its button in the bar (components/SubmissionsButton), and on each note or page that's out, how many are, by its id. */
+  submissions?: (BarSubmissions & { out: ReadonlyMap<string, number> }) | null
+  /** In the app with Writing groups on: its button in the bar (components/GroupsButton). */
+  groups?: BarGroups | null
 }
+
+/** A card whose ··· menu is open (App): its document, how it's tossed in the trash, and the keyboard handed on to the next as it goes. */
+export type CardMenu = { id: string; trash: () => void; next: () => void }
 
 /**
  * Notes and Pages as a screen of their own, cards across the window, over
@@ -126,7 +145,9 @@ function LibraryScreen(props: LibraryProps) {
   if (arranging && !manuscript) setArranging(false)
   const elsewhere = Boolean(props.panel) || (arranging && Boolean(manuscript))
   const off = elsewhere ? 'invisible phone:hidden' : ''
-  const nextSort = SORTS[(SORTS.indexOf(props.sort) + 1) % SORTS.length]
+  // The list the order is chosen from, where it drops from.
+  const [sorting, setSorting] = useState<DropAt | null>(null)
+  if (sorting && !props.open) setSorting(null)
 
   // "+ New folder" taking a name, and the card dropped on it, if one was. Or "+ Subfolder", for one inside the folder `inside`.
   const [naming, setNaming] = useState<{ file?: Item; inside?: string } | null>(null)
@@ -189,7 +210,7 @@ function LibraryScreen(props: LibraryProps) {
     setSelected(null)
   }
 
-  // The same four for the life of the screen, so a card with nothing new isn't drawn again (Card's memo).
+  // The same for the life of the screen, so a card with nothing new isn't drawn again (Card's memo).
   const latest = useRef({ props, drag, selected })
   latest.current = { props, drag, selected }
   const [handlers] = useState(() => ({
@@ -206,6 +227,7 @@ function LibraryScreen(props: LibraryProps) {
       } else if (!latest.current.drag.justDropped()) latest.current.props.onSelect(id)
     },
     onDelete: (id: string) => latest.current.props.onDelete(id),
+    onMenu: (at: DropAt, card: CardMenu) => latest.current.props.onMenu?.(at, card),
     onTogglePin: (id: string) => latest.current.props.onTogglePin(id),
     onUse: (id: string) => latest.current.props.onUseTemplate?.(id),
   }))
@@ -248,11 +270,11 @@ function LibraryScreen(props: LibraryProps) {
           each, laid out twice, rather than two copies. Just wider than a
           phone (an iPhone Duo open), search gives way, not New's label. */}
       <header
-        className={`grid h-14 shrink-0 items-center gap-4 border-b border-line px-5 phone:h-auto phone:gap-1 phone:border-0 phone:px-4 phone:pt-2 ${props.stamps ? 'grid-cols-[auto_1fr_minmax(0,230px)_auto_auto_auto] phone:grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[auto_1fr_minmax(0,230px)_auto_auto] phone:grid-cols-[minmax(0,1fr)_auto]'}`}
+        className="grid h-14 shrink-0 grid-cols-[auto_1fr_minmax(0,230px)_auto_auto] items-center gap-4 border-b border-line pr-5 pb-[calc(2*var(--nib-row-up,0px))] pl-[calc(1.25rem+var(--nib-buttons,0px))] phone:h-auto phone:grid-cols-[minmax(0,1fr)_auto] phone:gap-1 phone:border-0 phone:px-4 phone:pt-2"
       >
         <span className="flex items-center gap-[7px] text-[15px] font-semibold tracking-[-0.012em] phone:hidden">
           <NibMark className="h-[18px] w-[11px]" />
-          Nib
+          <span className="nib-name">Nib</span>
         </span>
         {/* As large as Larger Text makes it while its place is wide enough, and no larger than fits there: "Pages", the
             wider word, is 2.9 of its own size across, and has 3 here. Its place is what the buttons leave, and its
@@ -267,8 +289,7 @@ function LibraryScreen(props: LibraryProps) {
         {/* Over a panel, neither this nor search: they changed nothing to be seen there (the audit of 2026-12-12). Their
             places kept, on a wider screen, so the rest stay where they are. */}
         <KindSwitch kind={kind} onChange={props.onKindChange} className={`justify-self-center phone:order-3 phone:col-span-full phone:mt-2 phone:justify-self-stretch ${off}`} />
-        <div className={`flex min-w-0 items-center gap-1.5 phone:order-4 phone:col-span-full phone:mt-2 ${off}`}>
-          {props.todos && <TodosButton count={props.todos.count} onOpen={props.todos.onOpen} />}
+        <div className={`flex min-w-0 items-center phone:order-4 phone:col-span-full phone:mt-2 ${off}`}>
           <input
             value={query}
             onChange={(event) => props.onQueryChange(event.target.value)}
@@ -293,26 +314,13 @@ function LibraryScreen(props: LibraryProps) {
             <path d="M13.5 6.5l4 4" />
           </svg>
         </button>
-        {props.stamps && (
-          <span className="flex items-center gap-1 phone:order-2">
-            <button aria-label="Stampbook" title="Stampbook" onClick={props.stamps.onStampbook} className="nib-tap flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:h-11 phone:w-[44px]">
-              <StampbookIcon />
-            </button>
-            <button
-              aria-label={`Market, ${props.stamps.points.toLocaleString()} ${props.stamps.points === 1 ? 'coin' : 'coins'}`}
-              title="Market"
-              onClick={props.stamps.onMarket}
-              className="nib-tap flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-muted hover:text-ink phone:h-11"
-            >
-              <MarketIcon />
-              {props.stamps.points > 0 && <span className="text-[12px] font-medium tabular-nums">{props.stamps.points.toLocaleString()}</span>}
-            </button>
-          </span>
-        )}
-        {/* The mailbox beside the gear, in the gear's place in the bar, so the bar's columns stay as they were (lib/letters). */}
+        {/* What's turned on, folded into one button when there are more than two, then the mailbox (lib/letters), which never
+            folds, and the gear: one group, so each is the same distance from the next whatever is on (the owner's word,
+            18 December). */}
         <span className="flex items-center gap-1 phone:order-2">
+          <BarFeatures open={props.open} todos={props.todos} submissions={props.submissions} groups={props.groups} stamps={props.stamps} onOpenFeatures={props.onOpenFeatures} />
           <Mailbox />
-          <button aria-label="Settings" onClick={props.onOpenSettings} // 44 points across whatever the text's size: in rem it doubled with Larger Text, and with the Stampbook's took the title's room.
+          <button aria-label="Settings" data-lands="settings" onClick={props.onOpenSettings} // 44 points across whatever the text's size: in rem it doubled with Larger Text, and with the Stampbook's took the title's room.
             className="nib-tap nib-gear flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted hover:text-ink phone:h-11 phone:w-[44px]">
             <Gear />
           </button>
@@ -320,10 +328,12 @@ function LibraryScreen(props: LibraryProps) {
       </header>
 
       {!elsewhere && (
-        <div className="mx-auto flex w-full max-w-[1100px] shrink-0 items-start gap-3 px-5 pt-5 pb-3 phone:flex-wrap phone:px-4 phone:pt-3 phone:pb-2">
+        // As wide as the cards under it with the room at their sides, so the two begin on one line: 1100 with that room taken from it, it began 20 points in.
+        <div className="mx-auto flex w-full max-w-[calc(1100px+2.5rem)] shrink-0 items-start gap-3 px-5 pt-5 pb-3 phone:flex-wrap phone:px-4 phone:pt-3 phone:pb-2">
           <PlaceChips
+            kind={kind}
             place={place}
-            library={props.library}
+            library={props.chips ?? props.library}
             archived={props.archived}
             templates={props.templates ?? 0}
             onChange={props.onPlaceChange}
@@ -376,9 +386,41 @@ function LibraryScreen(props: LibraryProps) {
                   </button>
                 )}
                 {/* Named for what it does too, not only by the order it's in (the audit of 2026-11-29). */}
-                <button onClick={() => props.onSortChange(nextSort)} aria-label={`Sort: ${SORT_LABEL[props.sort]}`} className={controlClass}>
+                <button
+                  onClick={(event) => setSorting(under(event.currentTarget))}
+                  aria-label={`Sort: ${SORT_LABEL[props.sort]}`}
+                  aria-haspopup="dialog"
+                  aria-expanded={sorting !== null}
+                  className={`${controlClass} gap-1`}
+                >
                   {SORT_LABEL[props.sort]}
+                  <svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
                 </button>
+                {sorting && (
+                  <DropList at={sorting} heading="Sort by" width={272} onClose={() => setSorting(null)}>
+                    {SORTS.map((sort, i) => (
+                      <DropRow
+                        key={sort}
+                        i={i}
+                        name={SORT_LABEL[sort]}
+                        what={SORT_SAID[sort]}
+                        aria-pressed={sort === props.sort}
+                        onClick={() => {
+                          setSorting(null)
+                          props.onSortChange(sort)
+                        }}
+                      >
+                        {sort === props.sort && (
+                          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-accent">
+                            <path d="M5 12.5l4.5 4.5L19 7.5" />
+                          </svg>
+                        )}
+                      </DropRow>
+                    ))}
+                  </DropList>
+                )}
               </>
             )}
           </div>
@@ -404,9 +446,10 @@ function LibraryScreen(props: LibraryProps) {
           selected={selected}
           handlers={handlers}
           library={props.library}
+          out={props.submissions?.out}
         />
       ) : (
-        <div key={kind} className="nib-swap mx-auto flex w-full max-w-[1100px] flex-1 flex-col items-start gap-[5px] px-5 py-4 phone:px-4">
+        <div key={kind} className="nib-swap mx-auto flex w-full max-w-[calc(1100px+2.5rem)] flex-1 flex-col items-start gap-[5px] px-5 py-4 phone:px-4">
           <span className="text-[13px] text-muted">
             {/* Where search doesn't look, if anything's there: the archive (searched only while it's open) and the trash. "No matches." alone left a note there unfound (the audit of 2026-11-29). */}
             {searching ? `${foundTodos.length ? `No ${noun}s match.` : noMatches(searchWords(props.query).length)}${unsearched ? ` Search doesn’t look in ${unsearched}.` : ''}` : <EmptyLibrary noun={noun} shown={!place ? { all: true } : 'templates' in place ? { templates: true } : 'archive' in place ? { archive: true } : { named: 'folder' in place ? saidAs(place.folder) : place.category }} />}
@@ -513,7 +556,7 @@ function LibraryScreen(props: LibraryProps) {
 function FoundTodos({ found, onOpen }: { found: Shown[]; onOpen: (at?: string) => void }) {
   const shown = found.slice(0, 3)
   return (
-    <section aria-label="To-dos found" className="mx-auto w-full max-w-[1100px] shrink-0 px-5 pb-2 phone:px-4">
+    <section aria-label="To-dos found" className="mx-auto w-full max-w-[calc(1100px+2.5rem)] shrink-0 px-5 pb-2 phone:px-4">
       <ul className="rounded-xl border border-line">
         {shown.map((todo) => (
           <li key={todo.id} className="border-b border-line last:border-0">
@@ -532,24 +575,6 @@ function FoundTodos({ found, onOpen }: { found: Shown[]; onOpen: (at?: string) =
         )}
       </ul>
     </section>
-  )
-}
-
-/** To-dos (components/Todos), beside search: a ticked circle, and how many are due today or overdue. */
-function TodosButton({ count, onOpen }: { count: number; onOpen: (at?: string) => void }) {
-  return (
-    <button
-      aria-label={count ? `To-dos, ${count} due` : 'To-dos'}
-      title="To-dos"
-      onClick={() => onOpen()}
-      className="nib-tap flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 text-muted hover:text-ink phone:h-10 phone:min-w-11"
-    >
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="m8.5 12.2 2.4 2.4 4.6-5" />
-      </svg>
-      {count > 0 && <span className="text-[12px] font-medium tabular-nums">{count}</span>}
-    </button>
   )
 }
 
@@ -685,7 +710,7 @@ async function openOut(button: HTMLElement, ms: number, covered: () => void): Pr
  * of thousands costs what a screenful does. It stays between returns to the
  * library, and so keeps its place; the first cards in sight rise in again.
  */
-function CardGrid({ items, library, arrivals, activeId, showKind, searched, heldId, selected, handlers }: {
+function CardGrid({ items, library, arrivals, activeId, showKind, searched, heldId, selected, handlers, out }: {
   items: Item[]
   /** For each card's folder, its colour and icon. */
   library: Filing
@@ -696,7 +721,9 @@ function CardGrid({ items, library, arrivals, activeId, showKind, searched, held
   searched: string
   heldId: string | undefined
   selected: ReadonlySet<string> | null
-  handlers: Pick<Parameters<typeof Card>[0], 'onPress' | 'onSelect' | 'onDelete' | 'onTogglePin' | 'onUse'>
+  handlers: Pick<Parameters<typeof Card>[0], 'onPress' | 'onSelect' | 'onDelete' | 'onMenu' | 'onTogglePin' | 'onUse'>
+  /** With Submissions on: how many of each are out, by its id. */
+  out?: ReadonlyMap<string, number>
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
@@ -847,6 +874,7 @@ function CardGrid({ items, library, arrivals, activeId, showKind, searched, held
           when={relativeTime(isWhen(item.updatedAt) ? item.updatedAt : item.createdAt)}
           reminder={describeOf(item)}
           expires={item.expires ? describeExpiry(item.expires) : undefined}
+          out={out?.get(item.id) ?? 0}
           vaultIsOpen={vaultOpen()}
           risesIn={risesIn}
           {...handlers}
@@ -916,7 +944,7 @@ function TrashButton({ count, onOpen }: { count: number; onOpen: () => void }) {
 
 /**
  * One note or page: its title, a little of what follows, and where it's filed,
- * with its pin and trash buttons. Drawn again only for something new: `when`,
+ * with its pin and its ··· menu. Drawn again only for something new: `when`,
  * `reminder` and `expires` are worked out where it's placed, and `vaultIsOpen`, which
  * says what a locked one shows, is passed for that alone.
  */
@@ -934,10 +962,12 @@ const Card = memo(function Card({
   when,
   reminder,
   expires,
+  out,
   risesIn,
   onPress,
   onSelect,
   onDelete,
+  onMenu,
   onTogglePin,
   onUse,
 }: {
@@ -962,12 +992,16 @@ const Card = memo(function Card({
   reminder: string | undefined
   /** The day it moves to the trash (lib/expiry), in words, if it has one. */
   expires: string | undefined
+  /** How many of its submissions are out, waiting or asked for more (lib/submissions), with the tracker on. */
+  out: number
   vaultIsOpen: boolean
   /** Whether it rises in, asked as it's first drawn. */
   risesIn: (id: string, index: number) => boolean
   onPress: (event: PointerEvent<HTMLElement>, item: Item) => void
   onSelect: (id: string) => void
   onDelete: (id: string) => void
+  /** Its ··· menu, from `at`. */
+  onMenu: (at: DropAt, card: CardMenu) => void
   onTogglePin: (id: string) => void
   /** For a template: a new note or page from it. */
   onUse: (id: string) => void
@@ -980,7 +1014,7 @@ const Card = memo(function Card({
   const preview = locked ? '' : isScreenplay(item) ? scriptPreview(item.body) : previewOf(item.body)
   // Searched, where it's found after the title, the words marked (lib/text passageOf); found in the title alone, the preview as ever.
   const passage = !locked && searched ? passageOf(item.body, searched) : null
-  // The pin and ×, each its own width, unseen under a pointer till it's over the card or one has the focus; seen always by touch. What's in use while
+  // The pin and ···, each its own width, unseen under a pointer till it's over the card or one has the focus; seen always by touch. What's in use while
   // they're unseen (Use, a pin that's in) slides to the card's edge, into their room, and back as they come (index.css .nib-card-tool).
   const tool = 'nib-tap nib-card-tool flex w-7 cursor-pointer items-center justify-center rounded text-[12px] text-muted hover:text-ink pointer-coarse:size-11 pointer-coarse:opacity-100'
   const tucked = 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
@@ -990,12 +1024,16 @@ const Card = memo(function Card({
   // cards after it glide up.
   const box = useRef<HTMLDivElement>(null)
   const leaving = useRef(false)
+  // By the keyboard, on to the card after it, or the one before: it went with the card, and the next Tab began at the top (the audit of 2026-12-12).
+  function next() {
+    if (box.current?.contains(document.activeElement)) nextTo(box.current)?.querySelector<HTMLElement>(':scope > button')?.focus()
+  }
+  const menu = (at: DropAt) => onMenu(at, { id: item.id, trash, next })
   function trash() {
     const card = box.current
     const ms = TRASH_MS * motion()
     if (leaving.current) return
-    // By the keyboard, on to the card after it, or the one before: it went with the card, and the next Tab began at the top (the audit of 2026-12-12).
-    if (card?.contains(document.activeElement)) nextTo(card)?.querySelector<HTMLElement>(':scope > button')?.focus()
+    next()
     if (!ms || !card || typeof card.animate !== 'function') return onDelete(item.id)
     leaving.current = true
     void toss(card, ms).then(() => {
@@ -1032,6 +1070,12 @@ const Card = memo(function Card({
       data-id={item.id}
       data-held={held || undefined}
       onPointerDown={(event) => onPress(event, item)}
+      // Pressed with the mouse's other button, what its ··· opens, there. Not by touch, where a hold picks the card up (cardDrag).
+      onContextMenu={(event) => {
+        if (selecting || !matchMedia('(pointer: fine)').matches) return
+        event.preventDefault()
+        menu(fromPointer(event, MENU_WIDTH))
+      }}
       onAnimationEnd={(event) => {
         if (event.target !== event.currentTarget) return
         event.currentTarget.dataset.arrived = ''
@@ -1047,18 +1091,19 @@ const Card = memo(function Card({
           (selecting ? marked : active) ? 'border-accent' : 'border-line hover:border-faint'
         }`}
       >
-        {/* Room on its right for what's showing there: under a pointer only what's in use (Use, a pin that's in) till the pointer's over the card, the
-            title giving way as the pin and × open out (index.css .nib-card-tool); by touch all of them, always; the tick while choosing. */}
+        {/* On two lines when it needs them: cut at one, a title said half of itself over an empty card. Room on its right for
+            what's showing there: under a pointer only what's in use (Use, a pin that's in), the end of its first line
+            fading as the pin and ··· come over it (index.css); by touch all of them, always; the tick while choosing. */}
         {/* dir="auto": a title or preview in a right-to-left script starts at the right and is cut at its end, not its start (the audit of 2026-11-29). */}
         <div
           data-title
           dir="auto"
-          className={`w-full truncate text-start text-[15px] font-semibold tracking-[-0.005em] ${
+          className={`line-clamp-2 w-full text-start text-[15px] leading-[1.35] font-semibold tracking-[-0.005em] wrap-break-word ${
             selecting
               ? 'pr-8'
               : item.template === true
-                ? `${pinned ? 'pr-[68px]' : 'pr-10'} group-focus-within:pr-24 group-hover:pr-24 pointer-coarse:pr-32`
-                : `${pinned ? 'pr-7' : 'pr-0'} group-focus-within:pr-14 group-hover:pr-14 pointer-coarse:pr-20`
+                ? `[--nib-tools:88px] ${pinned ? 'pr-[68px]' : 'pr-10'} pointer-coarse:pr-32`
+                : `[--nib-tools:46px] ${pinned ? 'pr-7' : 'pr-0'} pointer-coarse:pr-20`
           }`}
         >
           {locked ? (
@@ -1122,6 +1167,13 @@ const Card = memo(function Card({
               ))}
             </span>
           )}
+          {/* Out somewhere, waiting to hear (lib/submissions): how many, at the end of the line. */}
+          {out > 0 && (
+            <span data-out className={`${categories?.length || (!locked && item.stamps?.length) ? '' : 'ml-auto'} flex shrink-0 items-center gap-[5px] rounded-full border border-accent/30 bg-accent/8 px-2 py-[3px] leading-none font-semibold whitespace-nowrap text-accent`}>
+              <PlaneIcon due={false} size={11} />
+              Out · {out}
+            </span>
+          )}
         </div>
       </button>
       {selecting ? (
@@ -1153,8 +1205,8 @@ const Card = memo(function Card({
         >
           <PinIcon pinned={pinned} />
         </button>
-        <button aria-label={`Move ${shownTitle(item)} to trash`} onClick={trash} className={`${tool} ${tucked}`}>
-          ×
+        <button aria-label={`Menu for ${shownTitle(item)}`} aria-haspopup="dialog" onClick={(event) => menu(under(event.currentTarget))} className={`${tool} pointer-fine:-my-[4px] pointer-fine:py-[4px] ${tucked}`}>
+          <Dots />
         </button>
       </div>
       )}
@@ -1168,31 +1220,6 @@ export function PinIcon({ pinned }: { pinned: boolean }) {
     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="mx-auto block">
       <path d="M5.5 1.25h5a.75 .75 0 0 1 0 1.5H10V6c0 1.8 1.1 3.1 2.5 3.5h-9C4.9 9.1 6 7.8 6 6V2.75h-.5a.75 .75 0 0 1 0-1.5z" fill="currentColor" fillOpacity={pinned ? 1 : 0} />
       <path d={pinned ? 'M8 9.5v3' : 'M8 9.5v5.25'} />
-    </svg>
-  )
-}
-
-/** The Stampbook: an album, a perforated stamp on its cover. */
-function StampbookIcon() {
-  return (
-    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v16H6.5A1.5 1.5 0 0 0 5 20.5z" />
-      <path d="M5 20.5A1.5 1.5 0 0 0 6.5 22H19v-3" />
-      <rect x="9.5" y="7" width="6" height="7" rx="0.6" strokeDasharray="1.4 1.2" />
-    </svg>
-  )
-}
-
-/** The market: a Nib coin, the nib on its face (components/Coin). */
-function MarketIcon() {
-  return <Coin size={19} plain />
-}
-
-export function Gear() {
-  return (
-    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   )
 }

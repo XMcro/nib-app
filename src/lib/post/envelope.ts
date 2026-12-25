@@ -1,5 +1,5 @@
 import { DPR, E, FW, SHADOW, ab, ctx2d, cv, esc, exitDist, fillNib, markup, pat, rr, type Ctx } from './kit'
-import { letterHtml, liftL, makeLetter, openFlat, unfold } from './letter'
+import { letterHtml, liftL, makeLetter, openFlat, THIRD, unfold } from './letter'
 import { CRACK, SEAL, SEAL_WAX, sealHalf } from './seal'
 
 /**
@@ -340,8 +340,9 @@ export function envelope(ctx: Ctx): Item {
   const sh = mk('border-radius:4px;visibility:hidden;box-shadow:' + SHADOW(0), 0)
   const inr = mk('visibility:hidden', 1)
   inr.appendChild(cv(EW, EH, drawLiner))
-  const L = makeLetter(S, letterHtml(letter))
-  L.w.style.top = Y + 44 - 110 + 'px'
+  const L = makeLetter(S, letterHtml(letter), letter.third)
+  // Folded, inside the envelope's foot: nearer its top where the paper is deeper than the sketch's.
+  L.w.style.top = Y + Math.min(44, EH - 6 - L.third) - L.third + 'px'
   L.w.style.zIndex = '3'
   L.w.style.visibility = 'hidden'
   liftL(L, -1)
@@ -631,11 +632,13 @@ export function envelope(ctx: Ctx): Item {
     }
     inr.style.visibility = 'visible'
     await run.tween(800, (t) => setFlap(180 * t), E.io)
-    const top0 = parseFloat(L.w.style.top)
+    const top0 = parseFloat(L.w.style.top),
+      // Up till it's clear of the envelope: further, where its paper is deeper than the sketch's.
+      rise = 170 + L.third - THIRD
     await run.tween(
       1700,
       (t) => {
-        L.w.style.transform = 'translateY(' + -170 * t + 'px)'
+        L.w.style.transform = 'translateY(' + -rise * t + 'px)'
       },
       E.sine,
     )
@@ -653,7 +656,7 @@ export function envelope(ctx: Ctx): Item {
     ).then(() => {
       for (const p of parts) p.style.display = 'none'
     })
-    const fromY = top0 - 170,
+    const fromY = top0 - rise,
       toY = 28
     L.w.style.transform = 'none'
     L.w.style.top = fromY + 'px'

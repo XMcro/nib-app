@@ -221,6 +221,16 @@ export function libraryOf(documents: Item[], made: Made = MADE_NONE, settings: F
   }
 }
 
+/** `library`, each folder and category counting only what's in it of `documents`: those of the tab open, for its chips. With Pages open, a folder of two notes said 2 and showed none. */
+export function countedIn(library: Library, documents: Item[]): Library {
+  const own = libraryOf(documents)
+  const counted = <T extends { name: string; count: number }>(all: T[], of: { name: string; count: number }[]) => {
+    const counts = new Map(of.map(({ name, count }) => [name.toLocaleLowerCase(), count]))
+    return all.map((one) => ({ ...one, count: counts.get(one.name.toLocaleLowerCase()) ?? 0 }))
+  }
+  return { folders: counted(library.folders, own.folders), categories: counted(library.categories, own.categories) }
+}
+
 /** Those given a place first, in its order; then the rest, as they were. */
 const byPlace = (a: Folder, b: Folder) => (a.place === b.place ? 0 : a.place === undefined ? 1 : b.place === undefined ? -1 : a.place - b.place)
 

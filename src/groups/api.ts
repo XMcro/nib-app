@@ -182,7 +182,8 @@ export function groupsApi(base: string = SERVER, fetcher: typeof fetch = (...arg
     leave: (who: Asker, whom: string) => send<{ deleted: boolean }>(who, 'DELETE', at(who, `/members/${whom}`)),
     delete: (who: Asker) => send<unknown>(who, 'DELETE', at(who)),
     pieces: (who: Asker) => send<{ pieces: ListedPiece[] }>(who, 'GET', at(who, '/pieces'), undefined, MOST_PIECES),
-    share: (who: Asker, piece: string, sealed: { title: string; body: string; jws: string }) => send<unknown>(who, 'PUT', at(who, `/pieces/${piece}`), sealed),
+    /** `jws` left out altogether: the member's one share without Nib Plus (worker/groups). */
+    share: (who: Asker, piece: string, sealed: { title: string; body: string; jws?: string }) => send<unknown>(who, 'PUT', at(who, `/pieces/${piece}`), sealed),
     piece: (who: Asker, piece: string) =>
       send<{ id: string; author: string; title: string; body: string; updated: number; comments: { id: number; piece: string; author: string; body: string; at: number }[] }>(who, 'GET', at(who, `/pieces/${piece}`), undefined, MOST_PIECE),
     unshare: (who: Asker, piece: string) => send<unknown>(who, 'DELETE', at(who, `/pieces/${piece}`)),

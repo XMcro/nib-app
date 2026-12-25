@@ -9,7 +9,7 @@ import * as items from './db/items'
 
 /** Commands → Save as audio and the Manuscript's audio (fileActions saveAsAudio, listenToManuscript): the voice itself stood in for (lib/readAloud record). And compiling, which gathers a book the same way. */
 
-const audio = vi.hoisted(() => ({ record: vi.fn(), stop: vi.fn(async () => {}), handed: vi.fn(), downloaded: vi.fn() }))
+const audio = vi.hoisted(() => ({ record: vi.fn(), stop: vi.fn(async () => {}), handed: vi.fn(async (..._: unknown[]) => true), downloaded: vi.fn(async (..._: unknown[]) => true) }))
 vi.mock('./lib/readAloud', async (actual) => ({ ...(await actual<typeof import('./lib/readAloud')>()), record: audio.record, stopRecording: audio.stop }))
 vi.mock('./lib/exportFile', async (actual) => ({ ...(await actual<typeof import('./lib/exportFile')>()), handOverFile: audio.handed }))
 vi.mock('./lib/download', async (actual) => ({ ...(await actual<typeof import('./lib/download')>()), download: audio.downloaded }))
@@ -65,7 +65,7 @@ describe('saving the open note or page as audio', () => {
     expect(setNotice).toHaveBeenLastCalledWith('There’s nothing here to read.')
     audio.record.mockRejectedValueOnce(new RecordingStopped())
     await actions(id).saveAsAudio()
-    expect(setNotice).toHaveBeenLastCalledWith('Stopped. No audio was saved.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Stopped. No audio was saved.', good: true })
     expect(audio.handed).not.toHaveBeenCalled()
   })
 
@@ -98,6 +98,16 @@ describe('a book, as the Manuscript makes it', () => {
     expect(audio.record.mock.calls[0][0]).toBe('The Lighthouse.m4a')
     expect(said()).toEqual(['The Lighthouse', '—', 'One', 'Steps.', '—', 'Later', '—', 'Two', 'Oil.'])
     expect(setNotice).toHaveBeenLastCalledWith('One locked page couldn’t be opened, so it isn’t in the audio.')
+  })
+
+  // The Save panel cancelled, or the share sheet put away: there's no audio for a page to be missing from (the audit of 19 December, L17).
+  it('says nothing of a locked page after audio the writer didn’t take', async () => {
+    const parts = await book()
+    audio.record.mockResolvedValueOnce('file:///caches/exports/The%20Lighthouse.m4a')
+    audio.handed.mockResolvedValueOnce(false)
+    await actions(null).listenToManuscript('The Lighthouse', parts)
+    expect(audio.handed).toHaveBeenCalledTimes(1)
+    expect(setNotice).not.toHaveBeenCalledWith('One locked page couldn’t be opened, so it isn’t in the audio.')
   })
 
   it('is compiled from the same pages, as it was', async () => {

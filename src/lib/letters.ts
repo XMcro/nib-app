@@ -15,6 +15,33 @@ export const LETTERS_LINE = 'What’s new, waiting in your mailbox.'
 export const LETTERS_WELCOME_LINE = 'What’s new, waiting in your mailbox.'
 export const LETTERS_OFF_LINE = 'Off. You can turn letters back on any time in Settings → Features.'
 
+/**
+ * 1.21.0's letter, things Nib has made better: an envelope (copy draft §49). Every improvement is in it, the three
+ * largest each with its card, on paper as deep as its envelope takes (the owner's word on build 83; copy draft §59).
+ */
+export const LETTER_1_21_0: PostLetter = {
+  version: '1.21.0',
+  tier: 'envelope',
+  title: 'Nib 1.21.0',
+  front: 'Update 1.21.0',
+  third: 148,
+  body:
+    '<p>Dear writer,</p><p>This time, things you already have, easier to find and calmer to use.</p>' +
+    '<div class="bx"><div class="h">Better now</div>' +
+    '<div class="r"><span>A menu on every note</span><span class="go" data-show="menu">Show me ›</span></div>' +
+    '<div class="r"><span>Keeping track of where it goes</span><span class="go" data-show="tracker">Show me ›</span></div>' +
+    '<div class="r"><span>To-dos, a calm list</span><span class="go" data-show="todos">Show me ›</span></div></div>' +
+    // A line each, the last writing groups' (copy draft §50): no cards, as there's nothing in them to try or switch on.
+    '<div class="bx al"><div class="h">Also</div>' +
+    '<div class="r"><span>One free share in a writing group</span></div>' +
+    '<div class="r"><span>Writing groups, in the library’s bar</span></div>' +
+    '<div class="r"><span>One Features button beside the gear</span></div>' +
+    '<div class="r"><span>Colours for your to-do lists</span><span class="pl">Plus</span></div>' +
+    '<div class="r"><span>A list to sort by, and longer titles</span></div>' +
+    '<div class="r"><span>On a Mac, no title bar</span></div></div>' +
+    '<div class="sg">With care,<br>Nib</div>',
+}
+
 /** The letters, oldest first: the last is this version's, or the last one sent. A big new feature comes as the parcel. */
 export const LETTERS: PostLetter[] = [
   {
@@ -28,6 +55,7 @@ export const LETTERS: PostLetter[] = [
       '<div class="r"><span>Ideas for how you write</span><span class="go" data-show="kinds">Show me ›</span></div></div>' +
       '<p>Settings → Look is one screen now.</p><p>Nib Plus now says plainly what it gives.</p><div class="sg">With care,<br>Nib</div>',
   },
+  LETTER_1_21_0,
 ]
 
 export const latestLetter = (): PostLetter => LETTERS[LETTERS.length - 1]

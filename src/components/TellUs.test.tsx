@@ -44,10 +44,12 @@ beforeEach(() => {
 
 describe('asking about counts', () => {
   // Left any other way, it's unanswered, and asked again at a later launch (the owner's word, 14 December): it counted as no.
-  it('takes a yes or a no, and leaving it answers nothing', () => {
+  it('takes a yes or a no, and leaving it answers nothing', async () => {
     const onAnswer = vi.fn()
     const onClose = vi.fn()
     render(<CountsAsk onAnswer={onAnswer} onClose={onClose} />)
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await new Promise((resolve) => setTimeout(resolve, 1100))
     fireEvent.click(screen.getByRole('button', { name: 'Send counts' }))
     expect(onAnswer).toHaveBeenLastCalledWith(true)
     fireEvent.click(screen.getByRole('button', { name: 'No thanks' }))

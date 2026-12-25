@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '../index.css'
@@ -132,25 +132,55 @@ describe('the writing buddy’s face', () => {
 })
 
 // The audit of 2026-11-29 (20), decided 30 November: on a phone the writing starts 32 in (App's px-8), and the face
-// was drawn from 23.6 to 48.4, over the words as they scrolled under it. An iPad's and a Mac's corner is as it was.
-describe('the writing buddy’s corner on a phone', () => {
+// was drawn from 23.6 to 48.4, over the words as they scrolled under it. In the margin at its full size it was 6 from the
+// edge and 1 from the words (the owner, 21 December): smaller there, and further in over the library, with no round drawn for it (the owner, the same day).
+describe('the writing buddy’s corner', () => {
   const at = () => ({ button: screen.getByRole('button', { name: 'Inkwell' }).getBoundingClientRect(), face: document.querySelector('svg.nib-buddy')!.getBoundingClientRect() })
 
-  it.each([320, 375, 390, 430])('has its face in the margin at %i wide, and all of its button on the screen', async (width) => {
+  it.each([320, 375, 390, 430])('has its face in the margin of the writing on a phone %i wide, clear of the edge and the words, and all of its button on the screen', async (width) => {
     await page.viewport(width, 800)
     render(<BuddyCorner onOpen={vi.fn()} />)
     const { button, face } = at()
-    expect(face.right).toBeLessThanOrEqual(32)
-    expect(face.left).toBeGreaterThan(0)
+    // Half a pixel for its breathing.
+    expect(face.left).toBeGreaterThanOrEqual(9.5)
+    expect(face.right).toBeLessThanOrEqual(28.5)
     expect(button.left).toBeGreaterThanOrEqual(0)
     expect(button.width).toBeGreaterThanOrEqual(44)
   })
 
-  it('is where it was on an iPad', async () => {
+  it.each([
+    [320, 800],
+    [430, 800],
+    [820, 1180],
+    [1280, 800],
+  ])('is 20 in over the library at %i by %i, its face in the middle of its button and nothing drawn round it, above the foot however tall', async (width, height) => {
+    await page.viewport(width, height)
+    render(<BuddyCorner library onOpen={vi.fn()} />)
+    const { button, face } = at()
+    expect(button.left).toBe(20)
+    expect(button.width).toBe(48)
+    expect(Math.round(face.height)).toBe(32)
+    expect(face.left + face.width / 2).toBeCloseTo(44, 0)
+    const its = getComputedStyle(screen.getByRole('button', { name: 'Inkwell' }))
+    expect(its.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(its.boxShadow).toBe('none')
+    // Solid, for what scrolls under it not to show through.
+    expect(its.opacity).toBe('1')
+    // A phone's round New: 56 across, 3.5rem up, or 15 over a taller foot (Library).
+    const middle = () => height - at().button.top - 24
+    expect(middle()).toBe(56 + 28)
+    document.documentElement.style.setProperty('--nib-foot', '90px')
+    onTestFinished(() => void document.documentElement.style.removeProperty('--nib-foot'))
+    expect(middle()).toBe(90 + 15 + 28)
+  })
+
+  it('is its face alone over the writing on an iPad, where it was', async () => {
     await page.viewport(820, 1180)
     render(<BuddyCorner onOpen={vi.fn()} />)
     const { button, face } = at()
     expect(button.left).toBe(12)
-    expect(Math.round(face.left + face.width / 2)).toBe(36)
+    expect(face.left + face.width / 2).toBeCloseTo(36, 0)
+    expect(Math.round(face.height)).toBe(40)
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Inkwell' })).backgroundColor).toBe('rgba(0, 0, 0, 0)')
   })
 })

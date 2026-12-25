@@ -468,6 +468,41 @@ describe('a sheet in the Mac app', () => {
     await expect.poll(words).toBe('Ferry!')
   })
 
+  // Pressed with the mouse, a button takes the keyboard from the writing, and the menu had nowhere to hand it back to.
+  it('gives the keyboard back to the writing from the ••• menu, pressed with the mouse and closed with Escape', async () => {
+    await writing()
+    await userEvent.click(screen.getByRole('button', { name: 'Note menu' }))
+    await expect.poll(() => document.activeElement).toBe(screen.getByRole('dialog', { name: 'Note menu' }))
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await expect.poll(editorFocused).toBe(true)
+    await expect.poll(() => window.getSelection()?.anchorOffset).toBe('Ferry'.length)
+    await userEvent.keyboard('!')
+    await expect.poll(words).toBe('Ferry!')
+  })
+
+  // Left to macOS too, it takes the keyboard from the page: the next menu opened wouldn't close with Escape.
+  it('leaves macOS no Escape to use, but one that ends a word being composed', async () => {
+    const escape = async (on: Element, isComposing = false) => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing })
+      await act(async () => void on.dispatchEvent(event))
+      return event.defaultPrevented
+    }
+    await writing()
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Settings' }))
+    const settings = await screen.findByRole('dialog', { name: 'Settings' })
+    const search = within(settings).getByLabelText<HTMLInputElement>('Search settings')
+    await userEvent.fill(search, 'goals')
+    // Emptying the search, it goes no further than the search.
+    expect(await escape(search)).toBe(true)
+    expect(search.value).toBe('')
+    expect(settings.isConnected).toBe(true)
+    expect(await escape(settings)).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await escape(document.body)).toBe(true)
+    expect(await escape(document.body, true)).toBe(false)
+  })
+
   it('gives the keyboard back to the writing when closed by a press outside it too', async () => {
     await writing()
     await command('Move to folder')

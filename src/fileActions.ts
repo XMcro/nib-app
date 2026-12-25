@@ -13,7 +13,7 @@ import { scriptDocx, scriptHtml } from './lib/scriptExport'
 import { withoutNotes } from './editor/NoteToSelf'
 import { download, SaveRefused, share } from './lib/download'
 import { handOverFile } from './lib/exportFile'
-import { asCategories, asFolder } from './lib/folders'
+import { asCategories, asFolder, under } from './lib/folders'
 import { compileEpub } from './lib/epub'
 import { buildExport, exportFilename } from './lib/export'
 import { forPlus, zipOf, type ManyFormat } from './lib/exportMany'
@@ -28,8 +28,9 @@ import { PRINT_PLUS, printBook, TRIMS, type Trim } from './lib/printBook'
 import { AUDIO_PLUS, piecesOf, record, RecordingBusy, RecordingStopped, stopRecording } from './lib/readAloud'
 import { coloursFor } from './editor/codeColours'
 import { gathered } from './lib/placed'
-import type { Notice } from './lib/notices'
+import { BOOK_EMPTY, NOTE_DELETED, NOTE_IN_TRASH, type Notice } from './lib/notices'
 import { postedOn } from './lib/posted'
+import { offerBook, type Piece } from './lib/submissions'
 import type { Sort } from './lib/sort'
 import { countWords } from './lib/stats'
 import { plainText, titleOf } from './lib/text'
@@ -45,6 +46,9 @@ const LOCKED_EXPORT = 'This is locked. Open the vault to export it.'
 
 /** A post on its way to the blog: one at a time, as a second press while it went made a second draft. Here, as fileActions is made anew each render. */
 let sending = false
+
+/** Said once a piece has been handed over, with the tracker on (Docs/scope-1.21.0.md): it may be on its way somewhere. */
+export const SENDING = 'Sending it somewhere?'
 
 /** What to say when a file didn't leave Nib: on the Mac, a folder that wouldn't take it (lib/download), else `otherwise`. */
 const notHanded = (error: unknown, otherwise: string) => (error instanceof SaveRefused ? 'That folder wouldn’t take the file. Try another, such as Downloads.' : otherwise)
@@ -62,6 +66,8 @@ export function fileActions({
   onRestored,
   askPassword,
   openBlog,
+  keepTrack,
+  noticesSaid,
 }: {
   session: OpenDocument
   setNotice: (notice: string | Notice | null) => void
@@ -78,16 +84,64 @@ export function fileActions({
   askPassword?: AskPassword
   /** Settings at Your blog, to connect one (components/BlogPanel). */
   openBlog?: () => void
+  /** With the tracker on: a piece's submissions, to add the one it's being sent as (App keepTrack). */
+  keepTrack?: (piece: Piece) => void
+  /** How many notices have been said (lib/notices). */
+  noticesSaid?: () => number
 }) {
   const { flush, whenSaved, guarded, currentKind, dropPending, dropKept, resetToDraft, setConflict, setSaveFailed } = session
 
   // Not awaited inside guarded(): handing a file over is not storage, and a
   // failed share reported as "Can't save to this device" would be a lie.
+  // Whether it was handed over.
   function handOver(content: string, filename: string, type?: string) {
-    download(content, filename, type).catch((error: unknown) => {
-      console.warn('Nib: could not hand the file over', error)
-      setNotice(notHanded(error, 'Couldn’t hand that file over. Your writing is safe here.'))
-    })
+    // Handed over, or false: the writer cancelled, or it couldn't be.
+    return download(content, filename, type).then(
+      (handed) => handed,
+      (error: unknown) => {
+        console.warn('Nib: could not hand the file over', error)
+        setNotice(notHanded(error, 'Couldn’t hand that file over. Your writing is safe here.'))
+        return false
+      },
+    )
+  }
+
+  /**
+   * A note, page or book handed over: one line, to keep track of where it's going (the tracker on). Without Plus, marked
+   * so. Not for a template, or a note in the trash, as "Sent it?" isn't over one (App; the review of 19 December).
+   */
+  function sent(of: Item | { book: string }) {
+    if (!keepTrack || ('id' in of && (of.template === true || of.deletedAt))) return
+    // A book, as it's called when the line's pressed (lib/submissions offerBook).
+    const piece = 'id' in of ? { document: of.id } : offerBook(of.book)
+    setNotice({ text: SENDING, plain: true, action: { label: features ? 'Keep track of it' : 'Keep track of it · Plus', run: () => void track('book' in piece ? { book: piece.book } : piece) } })
+  }
+
+  /**
+   * "Keep track of it", pressed: the line stays up, and the piece is the one it was handed over as. Its note may be in
+   * the trash by now, said so; or its book's folder gone, no page left under the name, said so too: one kept under it
+   * would be of no book, its follow-up never rung (lib/reminders; the audit of 19 December).
+   */
+  async function track(piece: Piece) {
+    if ('book' in piece) {
+      const pages = await items.list('page')
+      if (pages.some((page) => page.folder && under(page.folder, piece.book))) keepTrack?.(piece)
+      else setNotice(BOOK_EMPTY)
+      return
+    }
+    const note = await items.get(piece.document)
+    if (!note || note.deletedAt) setNotice(note ? NOTE_IN_TRASH : NOTE_DELETED)
+    else keepTrack?.(piece)
+  }
+
+  /**
+   * `sent`, for what's about to be handed over, to call with whether it was. Not over what's been said since: the
+   * Save panel or the share sheet can be up a while, and a notice come meanwhile, with its Undo perhaps, is the
+   * later word (the audit of 19 December).
+   */
+  function offering(of: Item | { book: string }) {
+    const before = noticesSaid?.()
+    return (handed: boolean) => void (handed && noticesSaid?.() === before && sent(of))
   }
 
   async function exportAll() {
@@ -104,7 +158,7 @@ export function fileActions({
       const savedPages = [...pages, ...apart.filter((item) => item.kind === 'page')]
       // Locked documents stay locked: their text isn't in the file. A backup carries them, sealed.
       const unlocked = (list: Item[]) => list.filter((item) => !vault.isLocked(item))
-      handOver(buildExport(unlocked(savedNotes), unlocked(savedPages), at), exportFilename(at))
+      void handOver(buildExport(unlocked(savedNotes), unlocked(savedPages), at), exportFilename(at))
       // How many, as exportMany says it: one notice said "that note" of any number (the audit of 2026-11-29).
       const left = [...savedNotes, ...savedPages].filter(vault.isLocked).length
       if (left === 1) setNotice('One locked note isn’t in the export. Remove its lock to export it.')
@@ -114,7 +168,7 @@ export function fileActions({
 
   function exportTableCsv(editor: Editor) {
     const table = tableAtCaret(editor)
-    if (table) handOver(toCsv(rowsOf(table)), csvFilename(editor.getJSON()), 'text/csv;charset=utf-8')
+    if (table) void handOver(toCsv(rowsOf(table)), csvFilename(editor.getJSON()), 'text/csv;charset=utf-8')
   }
 
   async function insertTableCsv(editor: Editor) {
@@ -145,7 +199,7 @@ export function fileActions({
         }
         const at = Date.now()
         const [notesOnly, pagesOnly] = item.kind === 'note' ? [[item], []] : [[], [item]]
-        handOver(buildExport(notesOnly, pagesOnly, at), exportFilename(at))
+        void handOver(buildExport(notesOnly, pagesOnly, at), exportFilename(at)).then(offering(item))
       })
     })
   }
@@ -166,8 +220,8 @@ export function fileActions({
           return
         }
         const name = fileNamed(nameOf(item), format)
-        if (format === 'fdx') handOver(toFdx(withoutNotes(item.body)), name, 'application/xml;charset=utf-8')
-        else handOver(toFountain(item.body), name, 'text/plain;charset=utf-8')
+        const handing = format === 'fdx' ? handOver(toFdx(withoutNotes(item.body)), name, 'application/xml;charset=utf-8') : handOver(toFountain(item.body), name, 'text/plain;charset=utf-8')
+        void handing.then(offering(item))
       })
     })
   }
@@ -232,6 +286,7 @@ export function fileActions({
     const name = bookFilename(title, format)
     // Its length as the Manuscript gives it: the chapters' words, those that could be opened.
     const manuscript = { title, author, words: readable.reduce((sum, chapter) => sum + countWords(plainText(chapter.body)), 0) }
+    const offer = offering({ book: folder })
     const made = print
       ? printBook({ title, author, chapters: book, ...print, year: new Date().getFullYear(), lang: navigator.language || 'en' }, bookFilename(`${title} (${TRIMS[print.trim].name})`, 'pdf'))
       : format === 'epub'
@@ -240,7 +295,7 @@ export function fileActions({
           ? makeFile(format, name, { docx: () => standardDocx(manuscript, book), html: () => standardHtml(manuscript, book), header: runningHead(manuscript) })
           : makeFile(format, name, { docx: () => compileDocx(title, book), html: () => compileHtml(title, book) })
     const handed = await made.then(
-      () => true,
+      (went) => went,
       (error: unknown) => {
         console.warn('Nib: could not compile', error)
         setNotice(notHanded(error, 'Couldn’t compile that. Your writing is safe here.'))
@@ -248,6 +303,7 @@ export function fileActions({
       },
     )
     if (handed && left > 0) setNotice(left === 1 ? 'One locked page couldn’t be opened, so it isn’t in the book.' : `${left} locked pages couldn’t be opened, so they aren’t in the book.`)
+    else offer(handed)
   }
 
   /**
@@ -262,14 +318,14 @@ export function fileActions({
       return false
     }
     const stop = { label: 'Stop', run: () => void stopRecording() }
-    setNotice({ text: 'Making the audio…', action: stop })
+    setNotice({ text: 'Making the audio…', good: true, action: stop })
     try {
-      const path = await record(name, pieces, (done) => setNotice({ text: `Making the audio… ${Math.floor(done * 100)}%`, action: stop }))
+      const path = await record(name, pieces, (done) => setNotice({ text: `Making the audio… ${Math.floor(done * 100)}%`, good: true, action: stop }))
       setNotice(null)
-      await handOverFile(path, share)
-      return true
+      // Not one the writer didn't take (the Save panel, the share sheet): lib/download share.
+      return await handOverFile(path, share)
     } catch (error) {
-      if (error instanceof RecordingStopped) setNotice('Stopped. No audio was saved.')
+      if (error instanceof RecordingStopped) setNotice({ text: 'Stopped. No audio was saved.', good: true })
       else if (error instanceof RecordingBusy) setNotice('Nib is already making audio. Stop that first, or wait for it.')
       else {
         console.warn('Nib: could not make the audio', error)
@@ -319,21 +375,29 @@ export function fileActions({
       if (isScreenplay(written)) {
         const name = fileNamed(nameOf(written), format)
         const body = withoutNotes(written.body)
+        const offer = offering(written)
         const made = format === 'pdf' ? printScreenplay(body, name) : makeFile(format, name, { docx: () => scriptDocx(body, nameOf(written)), html: () => scriptHtml(body, nameOf(written)) })
-        await made.catch((error: unknown) => {
-          console.warn('Nib: could not export', error)
-          setNotice(notHanded(error, 'Couldn’t export that. Your writing is safe here.'))
-        })
+        await made.then(
+          offer,
+          (error: unknown) => {
+            console.warn('Nib: could not export', error)
+            setNotice(notHanded(error, 'Couldn’t export that. Your writing is safe here.'))
+          },
+        )
         return
       }
       if (format !== 'docx') await mathFor([written.body])
       await coloursFor([written.body])
+      const offer = offering(written)
       const made = makeFile(format, documentFilename(written, format), { docx: () => toDocx(written), html: () => toHtml(written) })
       // Making or handing over the file, not storage: see handOver.
-      await made.catch((error: unknown) => {
-        console.warn('Nib: could not export', error)
-        setNotice(notHanded(error, 'Couldn’t export that. Your writing is safe here.'))
-      })
+      await made.then(
+        offer,
+        (error: unknown) => {
+          console.warn('Nib: could not export', error)
+          setNotice(notHanded(error, 'Couldn’t export that. Your writing is safe here.'))
+        },
+      )
     })
   }
 
@@ -366,7 +430,7 @@ export function fileActions({
         if (stored && !item) setNotice('This is locked. Open the vault to send it.')
       })
       if (!item) return
-      setNotice(`Sending to ${host}…`)
+      setNotice({ text: `Sending to ${host}…`, good: true })
       const written = { ...item, body: await withOriginals(item.body) }
       await mathFor([written.body])
       await coloursFor([written.body])
@@ -379,7 +443,7 @@ export function fileActions({
       }
       const { updated, ...where } = sent
       await guarded(() => items.setPosted(id, { site, ...where }))
-      setNotice({ text: updated ? `Updated your post on ${host}.` : `Sent to ${host} as a draft.`, action: { label: 'Open it', run: () => void window.open(where.edit, '_blank') } })
+      setNotice({ text: updated ? `Updated your post on ${host}.` : `Sent to ${host} as a draft.`, good: true, action: { label: 'Open it', run: () => void window.open(where.edit, '_blank') } })
     })
   }
 
@@ -409,7 +473,7 @@ export function fileActions({
     const handed = await zipOf(readable, format, making)
       .then((zip) => download(zip, exportFilename(Date.now(), 'zip')))
       .then(
-        () => true,
+        (went) => went,
         (error: unknown) => {
           console.warn('Nib: could not export', error)
           setNotice(notHanded(error, 'Couldn’t export those. Your writing is safe here.'))
@@ -471,7 +535,7 @@ export function fileActions({
       // Said once for each place they came from, in its own words for them.
       if (!features && imported.some((document) => document.screenplay)) skipped.push('The screenplay layout, which comes with Nib Plus: the script’s lines are in as a page')
       if (skipped.length) setImportReport({ imported: imported.map((document) => document.kind), skipped })
-      else setNotice(`Imported ${importedWords(imported.map((document) => document.kind))}.`)
+      else setNotice({ text: `Imported ${importedWords(imported.map((document) => document.kind))}.`, good: true })
     })
   }
 
@@ -479,7 +543,7 @@ export function fileActions({
     await flush()
     await guarded(async () => {
       const { content, filename, type } = await takeBackup({ theme, sort })
-      handOver(content, filename, type)
+      void handOver(content, filename, type)
     })
   }
 
@@ -495,7 +559,7 @@ export function fileActions({
       onRestored()
       setConflict(null)
       resetToDraft()
-      setNotice('Your backup is restored.')
+      setNotice({ text: 'Your backup is restored.', good: true })
       return true
     } catch (error) {
       // Deliberately not `guarded`: a rejected backup is almost always the

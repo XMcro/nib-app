@@ -37,7 +37,7 @@ describe('importing an Obsidian vault', () => {
       'Vault/Notes/Ferry times.md': strToU8('Weekdays at seven. Back to [[Harbour log]].'),
     })
     await actions(true).importFiles([new File([vault as BlobPart], 'Vault.zip')])
-    expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported 3 notes.', good: true })
     expect(setImportReport).not.toHaveBeenCalled()
     const stored = await db.items.toArray()
     const called = (title: string) => stored.find((item) => titleOf(item.body) === title)!
@@ -88,7 +88,7 @@ describe('importing an Obsidian vault', () => {
   it('files them with Nib Plus: each in its folder, each tag a category, one colour to a name, the one it has here already', async () => {
     const here = { id: 'h', kind: 'note', body: { type: 'doc' }, version: 1, createdAt: 1, updatedAt: 1, categories: [{ name: 'Boats', color: 'pink' }] } as Item
     await actions(true, [here]).importFiles([new File([filed() as BlobPart], 'Vault.zip')])
-    expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes and pages.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported 3 notes and pages.', good: true })
     expect(setImportReport).not.toHaveBeenCalled()
     expect(await kept()).toEqual({
       // "Boats" is pink here already; the others take the next of Customize's colours: teal, then green.
@@ -105,14 +105,14 @@ describe('importing an Obsidian vault', () => {
     await actions(false).importFiles([new File([filed() as BlobPart], 'Vault.zip')])
     const names = Object.fromEntries(Object.entries(await kept()).map(([title, [kind, folder, categories]]) => [title, [kind, folder, (categories as Item['categories'])?.map((one) => one.name)]]))
     expect(names).toEqual({ Log: ['note', undefined, ['sailing', 'Log', 'boats']], 'Chapter 1': ['page', 'Projects/Novel', ['log']], Deep: ['note', undefined, undefined] })
-    expect(setNotice).toHaveBeenLastCalledWith('Imported 3 notes and pages.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported 3 notes and pages.', good: true })
     expect(setImportReport).not.toHaveBeenCalled()
   })
 
   it('says nothing of Nib Plus for a vault with neither', async () => {
     const plain = zipSync({ 'Vault/.obsidian/app.json': strToU8('{}'), 'Vault/Log.md': strToU8('At the top.') })
     await actions(false).importFiles([new File([plain as BlobPart], 'Vault.zip')])
-    expect(setNotice).toHaveBeenLastCalledWith('Imported one note.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported one note.', good: true })
     expect(setImportReport).not.toHaveBeenCalled()
   })
 })
@@ -122,7 +122,7 @@ describe('importing a screenplay', () => {
 
   it('is laid out as one with Nib Plus', async () => {
     await actions(true).importFiles([fountain()])
-    expect(setNotice).toHaveBeenLastCalledWith('Imported one page.')
+    expect(setNotice).toHaveBeenLastCalledWith({ text: 'Imported one page.', good: true })
     const [stored] = await db.items.toArray()
     expect(stored).toMatchObject({ kind: 'page', screenplay: true })
   })

@@ -14,6 +14,8 @@ describe('invitations to write, offered', () => {
     const onNo = vi.fn()
     render(<InvitationsOffer onYes={onYes} onNo={onNo} onClose={vi.fn()} />)
     expect(screen.getByText('A nudge now and then?')).toBeTruthy()
+    // Past its first second, when a tap on it reaches nothing (components/SmallSheet).
+    await new Promise((resolve) => setTimeout(resolve, 1100))
     await userEvent.click(screen.getByRole('button', { name: 'Yes, nudge me' }))
     expect((await screen.findByRole('alert')).textContent).toContain('Notifications are off for Nib')
     await userEvent.click(screen.getByRole('button', { name: 'Yes, nudge me' }))

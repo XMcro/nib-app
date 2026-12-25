@@ -4,6 +4,7 @@ import { touchApp } from '../lib/platform'
 import { NibMark } from './NibMark'
 import { BuddyAsk } from './BuddyAsk'
 import { Sheet } from './Sheet'
+import { SmallSheet } from './SmallSheet'
 
 /** How the buddy is moved, for a moment: perking up as it's opened or speaks, thinking as a question is typed, nodding as it answers. None, it just lives. */
 export type Mood = 'perk' | 'think' | 'nod' | null
@@ -99,12 +100,18 @@ function useSaying(showing: boolean) {
  * screen (components/Library, z-30), and under every sheet. Not drawn while
  * the writing has the keyboard on an iPhone or iPad; the App leaves it out in
  * focus mode. Now and then it has something to say (lib/cheers), just above.
- * On a phone its face sits in the margin, short of where the writing starts
- * (App's px-8), with its button at the edge of the screen, or of the safe
- * area on its side: drawn from 23.6 to 48.4, it lay 16 over the words as they
- * scrolled under it (the audit of 2026-11-29, decided 30 November).
+ * It has two places, at one height, and glides from one to the other. Over
+ * the library its button is 20 in, as a phone's round New is on its side, and
+ * level with it; no round is drawn for it (the owner, 21 December). Over the
+ * writing on a phone its face is in the margin, short of where the words
+ * start (App's px-8), its button at the edge of the screen, or of the
+ * safe area on its side: drawn from 23.6 to 48.4, it lay 16 over the words as
+ * they scrolled under it (the audit of 2026-11-29, decided 30 November), and
+ * at its full size in the margin it was 6 from the edge and 1 from the words
+ * (the owner, 21 December). So it's smaller there, 10 from the edge and 5
+ * from them. Its padding, not centring, puts it in its button: that glides.
  */
-export function BuddyCorner({ onOpen, plus = false }: { onOpen: () => void; plus?: boolean }) {
+export function BuddyCorner({ onOpen, library = false, plus = false }: { onOpen: () => void; library?: boolean; plus?: boolean }) {
   const writing = useWritingOnTouch()
   const saying = useSaying(!writing)
   // It perks up as it has something to say.
@@ -119,7 +126,14 @@ export function BuddyCorner({ onOpen, plus = false }: { onOpen: () => void; plus
   }
   return (
     <>
-      <div role="status" className="fixed bottom-[calc(env(safe-area-inset-bottom)+6.5rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-[35]">
+      <div
+        role="status"
+        className={`fixed z-[35] ${
+          library
+            ? 'bottom-[calc(env(safe-area-inset-bottom)+max(3.5rem,var(--nib-foot,0px)+15px)+4rem)] left-[calc(env(safe-area-inset-left)+1.25rem)]'
+            : 'bottom-[calc(env(safe-area-inset-bottom)+7.25rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] phone:bottom-[calc(env(safe-area-inset-bottom)+6.75rem)]'
+        }`}
+      >
         {saying.text && (
           <button
             onClick={open}
@@ -127,16 +141,21 @@ export function BuddyCorner({ onOpen, plus = false }: { onOpen: () => void; plus
             className="nib-pop relative block max-w-[min(260px,70vw)] cursor-pointer rounded-lg border border-line bg-paper px-3 py-2 text-left text-[12.5px] leading-[1.45] text-ink shadow-[0_8px_20px_rgba(0,0,0,0.12)] transition-opacity duration-500"
           >
             {saying.text}
-            <span aria-hidden className="absolute -bottom-[5px] left-5 size-2.5 rotate-45 border-r border-b border-line bg-paper phone:left-1.5" />
+            <span aria-hidden className={`absolute -bottom-[5px] left-5 size-2.5 rotate-45 border-r border-b border-line bg-paper ${library ? '' : 'phone:left-1.5'}`} />
           </button>
         )}
       </div>
       <button
         aria-label="Inkwell"
+        data-lands="inkwell"
         onClick={open}
-        className="nib-tap fixed bottom-[calc(env(safe-area-inset-bottom)+3rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] z-[35] flex size-12 cursor-pointer items-center justify-center rounded-full text-ink opacity-85 transition-opacity hover:opacity-100 phone:left-[env(safe-area-inset-left)] phone:justify-start phone:pl-1.5"
+        className={`nib-tap fixed z-[35] flex size-12 cursor-pointer items-center rounded-full text-ink transition-[opacity,left,padding] duration-[calc(150ms*var(--m))] hover:opacity-100 motion-reduce:transition-opacity ${
+          library
+            ? 'bottom-[calc(env(safe-area-inset-bottom)+max(3.5rem,var(--nib-foot,0px)+15px)+0.25rem)] left-[calc(env(safe-area-inset-left)+1.25rem)] pl-[calc(1.5rem-9.9px)]'
+            : 'bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] left-[calc(env(safe-area-inset-left)+0.75rem)] pl-[calc(1.5rem-12.4px)] opacity-85 phone:left-[env(safe-area-inset-left)] phone:pl-2.5'
+        }`}
       >
-        <BuddyFace className="h-[40px]" mood={mood} onSettled={() => setMood(null)} plus={plus} />
+        <BuddyFace className={`transition-[height] duration-[calc(150ms*var(--m))] motion-reduce:transition-none ${library ? 'h-[32px]' : 'h-[40px] phone:h-[28px]'}`} mood={mood} onSettled={() => setMood(null)} plus={plus} />
       </button>
     </>
   )
@@ -199,28 +218,19 @@ export function BuddyPanel({ onClose, plus = false, wrote = false, onFinish }: {
  * Escape, it's unanswered, and offered again at a later launch (the owner's word, 14 December).
  */
 export function BuddyOffer({ onAnswer, onClose, plus = false }: { onAnswer: (yes: boolean) => void; onClose: () => void; plus?: boolean }) {
-  const heading = useId()
   return (
-    <Sheet aria-labelledby={heading} onClose={onClose} unasked z="z-[57]" top="pt-[10vh]" focusOnTouch className="nib-pop h-fit w-[min(380px,90vw)] rounded-lg border border-line bg-paper p-4">
-      <div className="flex items-start gap-3">
-        <BuddyFace className="h-[52px] shrink-0 text-ink" plus={plus} />
-        <div className="min-w-0 flex-1">
-          <h2 id={heading} className="text-[14px] font-medium">
-            Meet Inkwell?
-          </h2>
-          <p className="mt-2 text-[12px] leading-[1.5] text-muted">
-            Inkwell is a small nib in the corner that answers questions about Nib and about writing, and cheers you on now and then. It’s free, and everything it does stays on this device. You can turn it off in Settings, under Features.
-          </p>
-        </div>
-      </div>
-      <div className="mt-3 flex items-center justify-end gap-4">
-        <button onClick={() => onAnswer(false)} className="nib-tap cursor-pointer text-[12px] text-muted hover:text-ink">
-          Not now
-        </button>
-        <button onClick={() => onAnswer(true)} className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper">
-          Say hello
-        </button>
-      </div>
-    </Sheet>
+    <SmallSheet
+      title="Meet Inkwell?"
+      picture={<BuddyFace className="h-[52px] text-ink" plus={plus} />}
+      bare
+      yes={{ label: 'Say hello', moment: 'inkwell', onClick: () => onAnswer(true) }}
+      no={{ label: 'Not now', onClick: () => onAnswer(false) }}
+      where="You can turn it off in Settings, under Features."
+      onClose={onClose}
+      unasked
+      z="z-[57]"
+    >
+      <p className="mt-2">Inkwell is a small nib in the corner that answers questions about Nib and about writing, and cheers you on now and then. It’s free, and everything it does stays on this device.</p>
+    </SmallSheet>
   )
 }

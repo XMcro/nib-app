@@ -306,4 +306,34 @@ describe('ShareDialog', () => {
       expect(onShares).toHaveBeenCalledWith([])
     })
   })
+
+  /** The dialog, its link made and handed back to it as App does (onShares). */
+  const dialog = (shares: ShareRef[], onKeepTrack?: { run: () => void; plus: boolean }) => (
+    <ShareDialog item={item({ shares })} subscribed jws="the-jws" onShares={vi.fn()} onOpenNotes={vi.fn()} onPlus={vi.fn()} onClose={vi.fn()} onKeepTrack={onKeepTrack} />
+  )
+  const line = () => screen.queryByRole('button', { name: /^Sending it somewhere\?/ })
+
+  it('once a link is made here, offers to keep track of where it’s going (the tracker on); marked Plus without it', async () => {
+    const run = vi.fn()
+    const { rerender } = render(dialog([], { run, plus: false }))
+    expect(line()).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Create link' }))
+    rerender(dialog([NEW], { run, plus: false }))
+    await userEvent.click(screen.getByRole('button', { name: 'Sending it somewhere? Keep track of it ›' }))
+    expect(run).toHaveBeenCalledOnce()
+    rerender(dialog([NEW], { run, plus: true }))
+    expect(screen.getByRole('button', { name: 'Sending it somewhere? Keep track of it · Plus ›' })).toBeTruthy()
+  })
+
+  it('says nothing of it for a link made before, or with the tracker off', async () => {
+    render(dialog([NEW], { run: vi.fn(), plus: false }))
+    expect(screen.getByRole('button', { name: 'Stop sharing' })).toBeTruthy()
+    expect(line()).toBeNull()
+    cleanup()
+    const { rerender } = render(dialog([]))
+    await userEvent.click(screen.getByRole('button', { name: 'Create link' }))
+    rerender(dialog([NEW]))
+    expect(screen.getByRole('button', { name: 'Stop sharing' })).toBeTruthy()
+    expect(line()).toBeNull()
+  })
 })

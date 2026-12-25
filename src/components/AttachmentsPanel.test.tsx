@@ -86,7 +86,7 @@ describe('the attachments list', () => {
 
   it('says so when nothing is attached, and how to; and speaks of those in the trash, which still take room', () => {
     show([item('c', 'No files')])
-    expect(screen.getByText('Nothing attached. With Nib Plus, Attach a file… in Commands puts any file in a note or a page.')).toBeTruthy()
+    expect(screen.getByText('Nothing attached. With Nib Plus, Add to it… → Attach a file… in the ••• menu puts any file in a note or a page.')).toBeTruthy()
     expect(screen.queryByRole('listitem')).toBeNull()
     expect(screen.getByText('Attachments')).toBeTruthy()
     expect(screen.queryByText(/in the trash/)).toBeNull()

@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Features · Nib - Private Notes</title>
-<meta name="description" content="Notes, pages and whole books in Nib: an outline, index cards, Inkwell writing help, import from 12 apps, on iPhone, iPad and Mac.">
+<meta name="description" content="Notes, pages and whole books in Nib: writing groups, index cards, to-dos, Inkwell writing help and import from 12 apps, on iPhone, iPad and Mac.">
 <link rel="canonical" href="https://nibprivacy.com/features/">
 <meta name="theme-color" content="#F4F2ED">
 <meta name="apple-itunes-app" content="app-id=6815422995">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Nib - Private Notes">
 <meta property="og:title" content="Features · Nib - Private Notes">
-<meta property="og:description" content="Notes, pages and whole books in Nib: an outline, index cards, Inkwell writing help, import from 12 apps, on iPhone, iPad and Mac.">
+<meta property="og:description" content="Notes, pages and whole books in Nib: writing groups, index cards, to-dos, Inkwell writing help and import from 12 apps, on iPhone, iPad and Mac.">
 <meta property="og:url" content="https://nibprivacy.com/features/">
 <meta property="og:image" content="https://nibprivacy.com/assets/img/nib-icon.png">
 <link rel="icon" type="image/png" href="/assets/img/nib-icon.png">
@@ -206,6 +206,33 @@ p{margin:0}
 .stg.rv,.stag>img,.rv .stag>img{animation-name:rv3}
 .stag>img{animation-timing-function:var(--ease)}
 }
+
+/* a writing group's three pictures, each whole, with its words under it */
+.gcols{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:56px}
+.gcol{min-width:0;text-align:center}
+.gcol .dev{width:100%;max-width:330px;margin:0 auto}
+.gcol h3{font-size:19px;font-weight:600;color:#F6F3EC}
+.gcol p{margin:8px auto 0;font-size:16px;line-height:1.5;color:#C9C2B6;max-width:300px}
+.gplans{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:64px}
+.gplans>div{min-width:0;border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:22px 24px;background:rgba(20,18,16,.42)}
+.gplans b{font-size:16px;font-weight:600;color:#F6F3EC}
+.gplans p{margin-top:6px;font-size:16px;line-height:1.5;color:#C9C2B6}
+@media (max-width:760px){.gcols{grid-template-columns:1fr;gap:56px}.gcol .dev{max-width:290px}.gplans{grid-template-columns:1fr;margin-top:56px}}
+
+/* no line of one word at the end of a paragraph */
+.txt p,.btext p,.gplans p,.plan small,.row small,h2+p{text-wrap:pretty}
+.gcol p,#groups h2+p{text-wrap:balance}
+/* the line under New in 1.21.0 whole on a phone, over two lines, not cut short */
+@media (max-width:600px){.newpill .np-t{white-space:normal;line-height:1.3;text-wrap:balance}.newpill{border-radius:24px}}
+/* no taller than its phones where they're drawn small */
+@media (max-width:1180px){.split .stg{min-height:0!important}}
+/* three side by side: the one in front never over the others' words */
+@media (max-width:1000px){.hideside[style*="margin-right: -"]{margin-right:-34px!important}.hideside[style*="margin-left: -"]{margin-left:-34px!important}}
+
+/* the iPad under the Mac's text, not over it, and both small ones on one line */
+.lineup{padding-bottom:4%}
+.lineup .lp{width:37%;bottom:-3%}
+.lineup .lph{bottom:-3%}
 </style>
 </head>
 <body>
@@ -225,7 +252,7 @@ p{margin:0}
 </div>
 </div>
 </header>
-<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.20.0</span><span class="np-t">A ribbon for new notes, and Look as one screen</span><span class="np-ar" aria-hidden="true">→</span></a></div>
+<div class="wrap newwrap"><a href="/updates/" class="newpill"><span class="np-tag">New in 1.21.0</span><span class="np-t">A menu on every note, and writing groups a tap away</span><span class="np-ar" aria-hidden="true">→</span></a></div>
 <main>
 <section class="wrap" style="padding-top: 96px; text-align: center">
 <p class="hin" style="font-size: 14px; font-weight: 600; color: #6B665E">Features</p>
@@ -235,9 +262,9 @@ p{margin:0}
 </section>
 <section style="padding: 72px 12px 0">
 <div class="stg t-stone texpan hin d3" style="border-radius: 28px; padding: 80px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 0; overflow: hidden">
-<div class="hideside" style="margin-right: -60px; margin-bottom: -40px"><div class="pxs"><img class="dev" src="/assets/img/iphone-features.png" alt="Nib on iPhone: Settings, Features" style="width: 340px"></div></div>
-<div class="pxw" style="z-index: 2; margin-bottom: -170px"><div class="px"><img class="dev" src="/assets/img/iphone-writing.png" alt="Nib on iPhone: writing a chapter" style="width: 420px"></div></div>
-<div class="hideside" style="margin-left: -60px; margin-bottom: -40px"><div class="pxs"><img class="dev" src="/assets/img/iphone-notes.png" alt="Nib on iPhone: the Notes library" style="width: 340px"></div></div>
+<div class="hideside" style="margin-right: -60px; margin-bottom: -35px"><div class="pxs"><img class="dev" src="/assets/img/1.21/library.png" alt="Nib on iPhone: the Notes library in dark, with folders and a ••• menu on each card" style="width: 340px"></div></div>
+<div class="pxw" style="z-index: 2; margin-bottom: -48px"><div class="px"><img class="dev" src="/assets/img/1.21/chapter.png" alt="Nib on iPhone: writing a chapter of The Keeper’s Year" style="width: 420px"></div></div>
+<div class="hideside" style="margin-left: -60px; margin-bottom: -35px"><div class="pxs"><img class="dev" src="/assets/img/1.21/cards.png" alt="Nib on iPhone: a book’s chapters as index cards, each with a summary and a status" style="width: 340px"></div></div>
 </div>
 </section>
 <section class="wrap">
@@ -246,10 +273,9 @@ p{margin:0}
 <p style="font-size: 14px; font-weight: 600; color: #6B665E; margin-bottom: 14px">Writing</p>
 <h2 class="serif" style="font-size: 52px; line-height: 1.02; color: #141210">Write the way you write.</h2>
 <p style="margin-top: 18px; font-size: 18px; line-height: 1.55; color: #5A554D; max-width: 520px">A note is quick: a blank line, the cursor ready. A page is for longer work, with headings and an outline to jump through.</p>
-<div class="group" style="margin-top: 26px"><div class="row"><b>To-dos with days, times and lists</b><small>And a reminder at a to-do's time.</small></div><div class="row"><b>Voice notes, made into text on your device</b><small>Up to 15 minutes at a time.</small></div><div class="row"><b>A daily word goal and a streak</b><small>Focus mode and a style check, too.</small></div><div class="row"><b>A ribbon on a new note</b><small>Tap it, or pull it down, for an idea to begin with, from more than 500. Turn it on in Settings → Features.</small></div><div class="row"><b>Writing groups of up to eight writers you know</b><small>Free to join.</small></div></div>
-
+<div class="group" style="margin-top: 26px"><div class="row"><b>A ••• menu on every note and page</b><small>Everything you can do with it, in one place. Each card in the library has it too.</small></div><div class="row"><b>To-dos with days, times and lists</b><small>How much of today is done, a tick that draws a line through, and the week ahead at a glance.</small></div><div class="row"><b>Voice notes, made into text on your device</b><small>Up to 15 minutes at a time.</small></div><div class="row"><b>A daily word goal and a streak</b><small>Focus mode and a style check, too.</small></div><div class="row"><b>A ribbon on a new note</b><small>Tap it, or pull it down, for an idea to begin with, from more than 500. Turn it on in Settings → Features.</small></div></div>
 </div>
-<div class="stg t-plaster lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="px" style="margin-bottom: -60px"><img class="dev" src="/assets/img/iphone-today.png" alt="Nib on iPhone: Today, the to-do list" style="width: 320px"></div><div class="pxs hideside" style="margin-bottom: -100px"><img class="dev" src="/assets/img/iphone-writing.png" alt="Nib on iPhone: a chapter being written" style="width: 300px"></div></div>
+<div class="stg t-plaster lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="px" style="margin-bottom: -33px"><img class="dev" src="/assets/img/1.21/menu.png" alt="Nib on iPhone: a page’s ••• menu, with Pin, Folder, Remind me and Find, then Read aloud, Share, Export and more" style="width: 330px"></div><div class="pxs hideside" style="margin-bottom: -27px"><img class="dev" src="/assets/img/1.21/todos.png" alt="Nib on iPhone: Today in To-dos, one of six done" style="width: 290px"></div></div>
 </div>
 <div class="split rev" style="margin-top: 140px">
 <div class="txt rv">
@@ -259,9 +285,40 @@ p{margin:0}
 <div class="group" style="margin-top: 26px"><div class="row"><b>Chapters dragged into order</b><small>With each one's words and the book's.</small></div><div class="row"><b>The whole book compiled into one Word, PDF or EPUB file<span class="tag">Plus</span></b></div><div class="row"><b>Standard manuscript format for agents and editors<span class="tag">Plus</span></b></div><div class="row"><b>A paperback's inside, ready for Amazon KDP or IngramSpark<span class="tag">Plus</span></b></div><div class="row"><b>Chapters as index cards, each with a summary and a status<span class="tag">Plus</span></b></div></div>
 <a href="/pricing/" class="lnk" style="margin-top: 12px">Compare free and Plus <span>→</span></a>
 </div>
-<div class="stg t-concrete lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="px" style="margin-bottom: -60px"><img class="dev" src="/assets/img/iphone-book.png" alt="Nib on iPhone: a book in Pages, with Compile as Word, PDF or EPUB" style="width: 340px"></div></div>
+<div class="stg t-concrete lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="pxs hideside" style="margin-bottom: -27px"><img class="dev" src="/assets/img/1.21/pages.png" alt="Nib on iPhone: Pages, with the chapters of a book in its folder" style="width: 290px"></div><div class="px" style="margin-bottom: -33px"><img class="dev" src="/assets/img/1.21/manuscript.png" alt="Nib on iPhone: a book’s Manuscript, with its chapters in order and Compile as Word, PDF or EPUB" style="width: 330px"></div></div>
 </div>
+</section>
+<section id="groups" style="padding: 140px 12px 0">
+<div class="stg t-grunge full texpan" style="border-radius: 28px; padding: 112px 24px 104px">
+<div class="wrap" style="padding: 0; max-width: 1120px">
+<div class="rv" style="text-align: center; max-width: 760px; margin: 0 auto">
+<p style="font-size: 14px; font-weight: 600; color: #B9B2A6; margin-bottom: 14px">Writing groups</p>
+<h2 class="serif" style="font-size: 72px; line-height: 1.02; color: #F6F3EC">A few writers you know, and no one else.</h2>
+<p style="margin: 20px auto 0; font-size: 18px; line-height: 1.55; color: #C9C2B6; max-width: 600px">A private group of up to eight. Share pieces, comment on each other's passages, and write together in sprints. Only the group can read what's in it.</p>
+</div>
+<div class="gcols stag">
+<div class="gcol"><img class="dev" src="/assets/img/1.21/groups.png" alt="Nib on iPhone: Writing groups, with two groups, New group and Join with a code"><h3>Open it from your library</h3><p>Press the two writers in the bar to see your groups, start one, or join with a code.</p></div>
+<div class="gcol"><img class="dev" src="/assets/img/1.21/group.png" alt="Nib on iPhone: a writing group in a sprint, with each writer’s words so far"><h3>Write together in sprints</h3><p>Everyone writes in their own Nib and sees each other's counts, never the words.</p></div>
+<div class="gcol"><img class="dev" src="/assets/img/1.21/piece.png" alt="Nib on iPhone: a piece shared in a writing group, a passage chosen and the comments under it"><h3>Comment on a passage</h3><p>Choose the words, and say what you think. Comments on your pieces come back as notes to self, at their passages.</p></div>
+</div>
+<div class="gplans rv">
+<div><b>Free</b><p>Join any group you're invited to, read, comment, write in its sprints, and share one piece of your own.</p></div>
+<div><b>With Nib Plus</b><p>Make groups of your own, share as many pieces as you like, and start sprints.</p></div>
+</div>
+</div>
+</div>
+</section>
+<section class="wrap">
 <div class="split" style="margin-top: 140px">
+<div class="txt rv">
+<p style="font-size: 14px; font-weight: 600; color: #6B665E; margin-bottom: 14px">Submissions<span class="tag">Plus</span></p>
+<h2 class="serif" style="font-size: 52px; line-height: 1.02; color: #141210">Know where every piece is.</h2>
+<p style="margin-top: 18px; font-size: 18px; line-height: 1.55; color: #5A554D; max-width: 520px">Where you sent each story, poem or book, what came back, and a reminder to follow up.</p>
+<div class="group" style="margin-top: 26px"><div class="row"><b>Sent it?</b><small>Tap it at the top of your writing as a piece goes off.</small></div><div class="row"><b>What to follow up, first</b><small>Then what's waiting, and who has asked for more.</small></div><div class="row"><b>An answer in one tap</b><small>Swipe a row on iPhone, or rest the pointer on it on a Mac.</small></div><div class="row"><b>Off until you want it</b><small>Turn it on in Settings → Features.</small></div></div>
+</div>
+<div class="stg t-stone lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="px" style="margin-bottom: -33px"><img class="dev" src="/assets/img/1.21/submissions.png" alt="Nib on iPhone: Submissions, with what’s out and what to follow up first" style="width: 330px"></div><div class="pxs hideside" style="margin-bottom: -27px"><img class="dev" src="/assets/img/1.21/sent.png" alt="Nib on iPhone: a chapter, with Sent it? at the top" style="width: 290px"></div></div>
+</div>
+<div class="split rev" style="margin-top: 140px">
 <div class="txt rv">
 <p style="font-size: 14px; font-weight: 600; color: #6B665E; margin-bottom: 14px">Make it yours</p>
 <h2 class="serif" style="font-size: 52px; line-height: 1.02; color: #141210">Only what you pick.</h2>
@@ -269,11 +326,11 @@ p{margin:0}
 <div class="group" style="margin-top: 26px"><div class="row"><b>Look, on one screen</b><small>Your page stays in view while you choose a theme, style, wallpaper, colour or text.</small></div><div class="row"><b>Themes and styles</b><small>Five themes come free. With Nib Plus, fourteen more, and twelve styles that change Nib's shape. Without Plus, tap one with a lock to try it on.</small></div><div class="row"><b>Lock Nib</b><small>With Face ID, Touch ID or your passcode.</small></div></div>
 
 </div>
-<div class="stg t-grunge lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="pxs hideside" style="margin-bottom: -100px"><img class="dev" src="/assets/img/iphone-pick.png" alt="Nib on iPhone: choosing what you write" style="width: 300px"></div><div class="px" style="margin-bottom: -60px"><img class="dev" src="/assets/img/iphone-settings.png" alt="Nib on iPhone: Settings, with Look, Features, Writing and Goals" style="width: 330px"></div></div>
+<div class="stg t-plaster lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 600px"><div class="pxs hideside" style="margin-bottom: -27px"><img class="dev" src="/assets/img/1.21/switches.png" alt="Nib on iPhone: Settings, Features, with a switch for each" style="width: 290px"></div><div class="px" style="margin-bottom: -33px"><img class="dev" src="/assets/img/1.21/look.png" alt="Nib on iPhone: Look, with a page in view while a wallpaper is chosen" style="width: 330px"></div></div>
 </div>
 </section>
-<section class="wrap" id="inkwell" style="padding-top: 160px">
-<div class="split rev">
+<section class="wrap" id="inkwell" style="padding-top: 140px">
+<div class="split">
 <div class="txt rv">
 <p style="font-size: 14px; font-weight: 600; color: #6B665E; margin-bottom: 14px">Inkwell</p>
 <h2 class="serif" style="font-size: 52px; line-height: 1.02; color: #141210">Writing help, with no network.</h2>
@@ -284,7 +341,7 @@ p{margin:0}
 <div class="row"><b>Price</b><small>Free</small></div>
 </div>
 </div>
-<div class="stg t-stone lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 560px"><div class="px" style="margin-bottom: -60px"><img class="dev" src="/assets/img/iphone-inkwell.png" alt="Nib on iPhone: Inkwell answering what makes a good opening line, found among 2,612 written answers on the device" style="width: 330px"></div></div>
+<div class="stg t-concrete lift rv" style="padding: 64px 24px 0; display: flex; justify-content: center; align-items: flex-end; gap: 20px; min-height: 560px"><div class="px" style="margin-bottom: -33px"><img class="dev" src="/assets/img/1.21/inkwell.png" alt="Nib on iPhone: Inkwell explaining the hero’s journey, found among 2,630 written answers on the device" style="width: 330px"></div></div>
 </div>
 </section>
 <section style="padding: 160px 12px 0">
@@ -313,15 +370,15 @@ p{margin:0}
 </div>
 <div class="stg t-plaster rv" style="margin-top: 56px; padding: 80px 4% 72px; overflow: hidden">
 <div class="zin"><div class="lineup stag">
-<img class="dev mac" src="/assets/img/mac-writing.png" alt="Nib on Mac: a chapter of The Keeper’s Year, with its outline beside it">
-<img class="dev lp" src="/assets/img/ipad-writing.png" alt="Nib on iPad: the same chapter in landscape, with its outline">
-<img class="dev lph" src="/assets/img/iphone-writing.png" alt="Nib on iPhone: the same chapter, with the word count and daily goal under the page">
+<img class="dev mac" src="/assets/img/1.21/mac.png" alt="Nib on Mac: a chapter of The Keeper’s Year, with a note on its character beside it">
+<img class="dev lp" src="/assets/img/1.21/ipad.png" alt="Nib on iPad: the library, over the Ridgeline wallpaper">
+<img class="dev lph" src="/assets/img/1.21/voice.png" alt="Nib on iPhone: a voice note made into text, with the time marked">
 </div></div>
 </div>
 <div class="cols3 rv" style="margin-top: 40px; gap: 40px">
 <div style="border-top: 1px solid #DCD6CA; padding-top: 18px"><h3 style="font-size: 17px; font-weight: 600">iPhone</h3><p style="margin-top: 8px; font-size: 16px; line-height: 1.5; color: #5A554D">Catch a thought, a to-do or a voice note.</p></div>
 <div style="border-top: 1px solid #DCD6CA; padding-top: 18px"><h3 style="font-size: 17px; font-weight: 600">iPad</h3><p style="margin-top: 8px; font-size: 16px; line-height: 1.5; color: #5A554D">A second document beside the one you write, with Plus.</p></div>
-<div style="border-top: 1px solid #DCD6CA; padding-top: 18px"><h3 style="font-size: 17px; font-weight: 600">Mac</h3><p style="margin-top: 8px; font-size: 16px; line-height: 1.5; color: #5A554D">Commands at ⌘K, and tabs with Plus.</p></div>
+<div style="border-top: 1px solid #DCD6CA; padding-top: 18px"><h3 style="font-size: 17px; font-weight: 600">Mac</h3><p style="margin-top: 8px; font-size: 16px; line-height: 1.5; color: #5A554D">No title bar: your writing reaches the top of the window. Commands at ⌘K, and tabs with Plus.</p></div>
 </div>
 </section>
 <section class="wrap" style="padding-top: 120px; padding-bottom: 120px">

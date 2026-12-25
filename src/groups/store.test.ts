@@ -240,3 +240,106 @@ describe('the key a group is being joined with', () => {
   })
 
 })
+
+// 1.21.0 (the owner's, 19 December): the one piece a writer shares without Nib Plus, remembered by this device.
+describe('this device’s free share', () => {
+  const KEY = 'nib-group-free-share'
+  // The Keychain's two stores (NibKeychainPlugin): the lasting one stays through Nib being deleted and downloaded again.
+  const kept = { lasting: new Map<string, string>(), other: new Map<string, string>() }
+  const of = (lasting?: boolean) => (lasting ? kept.lasting : kept.other)
+  const mark = { group: G1, member: 'a'.repeat(32), document: 'doc-1' }
+
+  beforeEach(() => {
+    kept.lasting.clear()
+    kept.other.clear()
+    keychain.get.mockImplementation(async ({ key, lasting }: { key: string; lasting?: boolean }) => ({ value: of(lasting).get(key) ?? null }))
+    keychain.set.mockImplementation(async ({ key, value, lasting }: { key: string; value: string; lasting?: boolean }) => void of(lasting).set(key, value))
+    keychain.remove.mockImplementation(async ({ key, lasting }: { key: string; lasting?: boolean }) => void of(lasting).delete(key))
+  })
+
+  it('is none until one is kept; then kept among the Keychain’s lasting entries, and there after Nib is put back', async () => {
+    const store = await import('./store')
+    await store.loadFreeShare()
+    expect(store.readFreeShare()).toBeNull()
+    await store.keepFreeShare(mark)
+    expect(JSON.parse(kept.lasting.get(KEY)!)).toEqual(mark)
+    // Not with the rest, which a new download of Nib starts without (the review of 19 December); nor among the groups, which sync.
+    expect([...kept.other.keys()]).not.toContain(KEY)
+    expect(kept.other.get('nib-groups') ?? '').not.toContain('doc-1')
+
+    // Nib deleted and downloaded again: the lasting entries are all that's left.
+    kept.other.clear()
+    localStorage.clear()
+    vi.resetModules()
+    const again = await import('./store')
+    expect(again.readFreeShare()).toBeNull()
+    await again.loadFreeShare()
+    expect(again.readFreeShare()).toEqual(mark)
+  })
+
+  it('is let go of from there too, when a first share was refused outright', async () => {
+    const store = await import('./store')
+    await store.keepFreeShare({ ...mark, unsure: true })
+    expect(JSON.parse(kept.lasting.get(KEY)!)).toEqual({ ...mark, unsure: true })
+    await store.keepFreeShare(null)
+    expect(kept.lasting.has(KEY)).toBe(false)
+    expect(store.readFreeShare()).toBeNull()
+  })
+
+  it('is for one document in one group, for as long as this writer is the same member of it', async () => {
+    const store = await import('./store')
+    await store.keepMembership(membership(G1, 0))
+    await store.keepMembership(membership(G2, 0))
+    const groups = store.readGroups()
+    expect(store.freeShareOf(null, groups, 'doc-1')).toEqual({ first: true, here: true })
+    expect(store.freeShareOf(mark, groups, 'doc-1')).toEqual({ first: false, here: G1 })
+    expect(store.freeShareOf(mark, groups, 'doc-2')).toEqual({ first: false, here: null })
+    expect(store.freeShareOf({ ...mark, over: true }, groups, 'doc-1')).toEqual({ first: false, here: null })
+    // Joined again, with another key; or left.
+    expect(store.freeShareOf({ ...mark, member: 'b'.repeat(32) }, groups, 'doc-1')).toEqual({ first: false, here: null })
+    await store.forgetMembership(G1)
+    expect(store.freeShareOf(mark, store.readGroups(), 'doc-1')).toEqual({ first: false, here: null })
+    expect(store.freeShareOf({ ...mark, unsure: true }, store.readGroups(), 'doc-1')).toEqual({ first: false, here: null })
+  })
+
+  it('unsure, leaves it to the server: a first one begun is still the first, anywhere; one never known of, anything in its group', async () => {
+    const store = await import('./store')
+    await store.keepMembership(membership(G1, 0))
+    await store.keepMembership(membership(G2, 0))
+    const groups = store.readGroups()
+    expect(store.freeShareOf({ ...mark, unsure: true }, groups, 'doc-1')).toEqual({ first: true, here: true })
+    expect(store.freeShareOf({ ...mark, unsure: true }, groups, 'doc-2')).toEqual({ first: true, here: true })
+    expect(store.freeShareOf({ ...mark, document: null, unsure: true }, groups, 'doc-2')).toEqual({ first: false, here: G1 })
+    expect(store.freeShareOf({ ...mark, unsure: true, over: true }, groups, 'doc-1')).toEqual({ first: false, here: null })
+  })
+
+  it('ends for the piece it was, and only for that one', async () => {
+    const store = await import('./store')
+    await store.keepFreeShare(mark)
+    await store.endFreeShare({ group: G2, member: mark.member }, 'doc-1')
+    await store.endFreeShare({ group: G1, member: mark.member }, 'doc-2')
+    await store.endFreeShare({ group: G1, member: 'b'.repeat(32) }, 'doc-1')
+    expect(store.readFreeShare()).toEqual(mark)
+    await store.endFreeShare({ group: G1, member: mark.member }, 'doc-1')
+    expect(store.readFreeShare()).toEqual({ ...mark, over: true })
+    expect(JSON.parse(kept.lasting.get(KEY)!)).toEqual({ ...mark, over: true })
+  })
+
+  it('reads anything that isn’t one as none', async () => {
+    for (const bad of ['"used"', '{"group":7}', '[]', '{"group":"' + G1 + '","member":"x","document":"doc-1"}', '{"group":"' + G1 + '","member":"' + mark.member + '","document":7}', 'not json']) {
+      vi.resetModules()
+      kept.lasting.set(KEY, bad)
+      const store = await import('./store')
+      await store.loadFreeShare()
+      expect(store.readFreeShare()).toBeNull()
+    }
+  })
+
+  it('is read before one is kept over it: what’s there isn’t lost to something done before the Keychain answered', async () => {
+    kept.lasting.set(KEY, JSON.stringify(mark))
+    const store = await import('./store')
+    // Asked at once, nothing read yet: it ends the one that's kept, not none.
+    await store.endFreeShare({ group: G1, member: mark.member }, 'doc-1')
+    expect(store.readFreeShare()).toEqual({ ...mark, over: true })
+  })
+})

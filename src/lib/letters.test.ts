@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { asksToKeep, isRead, latestLetter, LETTERS, lettersAnswer, lettersOn, markRead, setLetters } from './letters'
+import { asksToKeep, isRead, latestLetter, LETTER_1_21_0, LETTERS, lettersAnswer, lettersOn, markRead, setLetters } from './letters'
 
 beforeEach(() => localStorage.clear())
+
+/** A version as one number, 1.21.0 as 1021000, to compare. */
+const at = (version: string) => version.split('.').map(Number).reduce((sum, part) => sum * 1000 + part, 0)
+const appVersion = () => (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version
 
 describe('letters after an update', () => {
   it('are on till they’re turned off, and the answer is kept', () => {
@@ -47,15 +51,33 @@ describe('letters after an update', () => {
   })
 
   it('carry no date (the owner’s word, 21 December)', () => {
-    for (const letter of LETTERS) {
+    for (const letter of [...LETTERS, LETTER_1_21_0]) {
       expect(letter).not.toHaveProperty('date')
       expect(letter.title + letter.body).not.toMatch(/\b20\d\d\b/)
     }
   })
 
   it('end with this version’s letter, or an earlier one', () => {
-    const at = (version: string) => version.split('.').map(Number).reduce((sum, part) => sum * 1000 + part, 0)
-    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
-    expect(at(latestLetter().version)).toBeLessThanOrEqual(at(version))
+    expect(at(latestLetter().version)).toBeLessThanOrEqual(at(appVersion()))
+  })
+
+  it('have 1.21.0’s ready as an envelope with every improvement and three cards, and send it once Nib is 1.21.0 (copy draft §49, §59 and §60)', () => {
+    expect(LETTER_1_21_0.tier).toBe('envelope')
+    expect(asksToKeep(LETTER_1_21_0)).toBe(false)
+    expect([...LETTER_1_21_0.body.matchAll(/data-show="(\w+)"/g)].map((show) => show[1])).toEqual(['menu', 'tracker', 'todos'])
+    expect([...LETTER_1_21_0.body.matchAll(/<div class="r"><span>(.+?)<\/span>/g)].map((row) => row[1])).toEqual([
+      'A menu on every note',
+      'Keeping track of where it goes',
+      'To-dos, a calm list',
+      'One free share in a writing group',
+      'Writing groups, in the library’s bar',
+      'One Features button beside the gear',
+      'Colours for your to-do lists',
+      'A list to sort by, and longer titles',
+      'On a Mac, no title bar',
+    ])
+    // The bump to 1.21.0 puts it in LETTERS: left out, this says so.
+    if (at(appVersion()) >= at('1.21.0')) expect(LETTERS).toContain(LETTER_1_21_0)
+    else expect(LETTERS).not.toContain(LETTER_1_21_0)
   })
 })

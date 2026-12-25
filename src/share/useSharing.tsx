@@ -9,9 +9,10 @@ import type { OpenDocument } from '../lib/useOpenDocument'
 import * as vault from '../lib/vault'
 import { freeShareHolder, liveShare, reportRenewal, revokeShare, stopSharingQuestion } from './index'
 import { nameOf } from '../lib/fountain'
+import type { Piece } from '../lib/submissions'
 
 /** Share a draft (components/ShareDialog): the dialog and how it's wired, its rows in the palette, a renewal told to the server, and taking a locked note's share down. */
-export function useSharing({ session, setNotice, activeItem, documents, subscribed, jws, askPlus, openNotes }: {
+export function useSharing({ session, setNotice, activeItem, documents, subscribed, jws, askPlus, openNotes, keepTrack, features }: {
   session: OpenDocument
   setNotice: (notice: string) => void
   activeItem: Item | undefined
@@ -22,6 +23,10 @@ export function useSharing({ session, setNotice, activeItem, documents, subscrib
   askPlus: (reason: string) => void
   /** Readers' notes on the open document's share, in the library. */
   openNotes: () => void
+  /** With the tracker on: a piece's submissions, to add the one it's being sent as (App keepTrack). */
+  keepTrack?: (piece: Piece) => void
+  /** Plus's features are open: adding a submission is one. */
+  features: boolean
 }) {
   const { guarded, setSharedLocked } = session
   const [sharing, setSharing] = useState(false)
@@ -71,6 +76,18 @@ export function useSharing({ session, setNotice, activeItem, documents, subscrib
           setSharing(false)
           askPlus(reason)
         }}
+        // Not for a template, or one in the trash, as "Sent it?" isn't over one (App; the review of 19 December).
+        onKeepTrack={
+          keepTrack && activeItem.template !== true && !activeItem.deletedAt
+            ? {
+                run: () => {
+                  setSharing(false)
+                  keepTrack({ document: activeItem.id })
+                },
+                plus: !features,
+              }
+            : undefined
+        }
         onClose={() => setSharing(false)}
       />
     ),

@@ -11,6 +11,13 @@ export const SORT_LABEL: Record<Sort, string> = {
   title: 'A–Z',
 }
 
+/** What each puts first, for the list it's chosen from. */
+export const SORT_SAID: Record<Sort, string> = {
+  updated: 'What you changed last comes first.',
+  created: 'The newest comes first.',
+  title: 'By title.',
+}
+
 const STORAGE_KEY = 'nib-sort'
 
 /** Guarded for the same reason as readTheme: this runs during the first render. */

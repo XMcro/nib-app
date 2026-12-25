@@ -28,6 +28,7 @@ const props = (extra: Partial<ComponentProps<typeof Library>> = {}): ComponentPr
   open: true,
   archived: 0,
   onOpenSettings: vi.fn(),
+  onOpenFeatures: vi.fn(),
   kind: 'note',
   onKindChange: vi.fn(),
   query: '',
@@ -58,7 +59,7 @@ const props = (extra: Partial<ComponentProps<typeof Library>> = {}): ComponentPr
   onExport: vi.fn(async () => {}),
   unlimited: true,
   onLimit: vi.fn(),
-  stamps: { points: 1240, onStampbook: vi.fn(), onMarket: vi.fn() },
+  stamps: { points: 1240, found: 3, of: 425, onStampbook: vi.fn(), onMarket: vi.fn() },
   ...extra,
 })
 
@@ -103,7 +104,7 @@ describe('the library’s title on a phone at the largest text', () => {
     const heading = screen.getByRole('heading', { name: title })
     expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth)
     expect(parseFloat(getComputedStyle(heading).fontSize)).toBeGreaterThanOrEqual(least)
-    for (const name of ['Stampbook', 'Mailbox: a parcel is waiting', 'Settings']) expect(screen.getByRole('button', { name }).getBoundingClientRect().width, name).toBe(44)
+    for (const name of ['Stampbook', 'Mailbox: a letter is waiting', 'Settings']) expect(screen.getByRole('button', { name }).getBoundingClientRect().width, name).toBe(44)
   })
 
   it('is the size it was at the default text', async () => {
@@ -120,7 +121,7 @@ describe('the library’s title on a phone at the largest text', () => {
   it('is never smaller than body text, however little room the coins leave', async () => {
     await page.viewport(320, 568)
     twice()
-    render(<Library {...props({ stamps: { points: 123456, onStampbook: vi.fn(), onMarket: vi.fn() } })} />)
+    render(<Library {...props({ stamps: { points: 123456, found: 3, of: 425, onStampbook: vi.fn(), onMarket: vi.fn() } })} />)
     expect(parseFloat(getComputedStyle(screen.getByRole('heading', { name: 'Notes' })).fontSize)).toBe(17)
   })
 

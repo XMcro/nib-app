@@ -9,7 +9,7 @@ import { recorder } from '../lib/voiceNotes'
  * database: it offers a backup of it, as Settings makes, and to try again.
  * `save` hands the file over, as fileActions' exports do.
  */
-export class ErrorBoundary extends Component<{ children: ReactNode; save: (content: string, filename: string, type: string) => Promise<void> }, { failed: boolean; unsaved: boolean }> {
+export class ErrorBoundary extends Component<{ children: ReactNode; save: (content: string, filename: string, type: string) => Promise<unknown> }, { failed: boolean; unsaved: boolean }> {
   state = { failed: false, unsaved: false }
 
   static getDerivedStateFromError() {

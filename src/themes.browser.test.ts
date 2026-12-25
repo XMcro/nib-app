@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { Switch } from './components/SettingsParts'
 import { Goals } from './components/Goals'
+import { CountsAsk } from './components/TellUs'
 import { CALLOUT_KINDS } from './lib/callouts'
 import { applyTheme, NAMED } from './lib/theme'
 import './index.css'
@@ -219,4 +220,19 @@ describe('off the paper', () => {
     }
   })
 
+})
+
+/**
+ * The small sheets' words (components/SmallSheet), softer than the ink: found by the review of 19 December, at three
+ * quarters of it Cream Soda's were 4.1:1 on its paper.
+ */
+describe('the small sheets', () => {
+  it.each(['light', 'dark', ...NAMED.map((one) => one.id), 'custom'] as const)('%s: the words read on the sheet', (theme) => {
+    applyTheme(theme)
+    render(createElement(CountsAsk, { onAnswer: () => {}, onClose: () => {} }))
+    const sheet = document.querySelector<HTMLElement>('[role="dialog"]')!
+    const paper = getComputedStyle(sheet).backgroundColor
+    const words = painted(getComputedStyle(sheet.querySelector('p')!).color, paper)
+    expect(contrast(words, paper)).toBeGreaterThanOrEqual(4.5)
+  })
 })

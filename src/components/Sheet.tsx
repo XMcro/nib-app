@@ -37,7 +37,11 @@ function useFocusBack(sheet: Focusable, target: Focusable | null, onTouch: boole
     return () => {
       letGo()
       const lost = !document.activeElement || document.activeElement === document.body
-      if (lost && before instanceof HTMLElement) before.focus()
+      if (!lost || !(before instanceof HTMLElement)) return
+      // Gone meanwhile, as the bar's features button once Settings leaves it two to show (the audit of 19 December): the gear that's seen.
+      const seen = (one: HTMLElement) => one.getClientRects().length > 0 && getComputedStyle(one).visibility !== 'hidden'
+      const to = before.isConnected ? before : [...document.querySelectorAll<HTMLElement>('[data-lands="settings"]')].find(seen)
+      to?.focus()
     }
   }, [sheet, target, onTouch])
 }
@@ -75,6 +79,12 @@ function keepTabIn(event: Pick<KeyboardEvent, 'shiftKey' | 'preventDefault'>, sh
  * clicked there. ⌘K and ⌘F leave it too.
  */
 if (macApp) {
+  // An Escape Nib has used isn't macOS's to use as well: it takes the keyboard from the page. The next menu opened hadn't it,
+  // for Escape to close or the arrows to go round, nor had Settings' search, emptied (the Mac check of 23 December). Not one
+  // that ends a word being composed.
+  const keep = (event: globalThis.KeyboardEvent) => {
+    if (!event.isComposing) event.preventDefault()
+  }
   const inWriting = () => document.activeElement instanceof HTMLElement && document.activeElement.isContentEditable
   let goesOn = false
   window.addEventListener('focusin', () => (goesOn = false), true)
@@ -83,6 +93,14 @@ if (macApp) {
   window.addEventListener(
     'keydown',
     (event) => {
+      // Stopped on its way up by what used it, it never comes to the listener below.
+      if (event.key === 'Escape') {
+        const stop = event.stopPropagation
+        event.stopPropagation = () => {
+          keep(event)
+          stop.call(event)
+        }
+      }
       if (!inWriting() || up.length > 0) return
       if (event.key === 'Tab' && goesOn && !event.ctrlKey && !event.metaKey) {
         event.stopPropagation()
@@ -96,6 +114,7 @@ if (macApp) {
     // The way out, once nothing in the writing has used the Escape for itself: one that closed its link picker, or
     // a note being read, isn't it, and the Tab after that one is still the writing's (the check of the picks).
     if (event.key === 'Escape' && !event.defaultPrevented) goesOn = true
+    if (event.key === 'Escape') keep(event)
     if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.metaKey || up.length > 0) return
     if (inWriting()) return event.preventDefault()
     keepTabIn(event, document.body)

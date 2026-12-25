@@ -1,7 +1,7 @@
 #if !targetEnvironment(macCatalyst)
 import AppIntents
 
-/// The books and the notes the widgets and Shortcuts can be pointed at:
+/// The books and the notes the widgets can be pointed at:
 /// those in the snapshot the app leaves (NibSnapshot.swift), so the books
 /// written in last, and the pinned notes then the ten edited last. None while
 /// Lock Nib is on, and none without Plus. Part of the app and the widget
@@ -44,8 +44,7 @@ struct NibNote: AppEntity {
 struct NibNoteQuery: EntityQuery {
     private var all: [NibNote] { (NibSnapshot.read()?.notes ?? []).map { NibNote(id: $0.id, title: $0.title, pinned: $0.pinned) } }
     /// One no longer in the snapshot, or any while Lock Nib is on, is still
-    /// found, untitled: a shortcut saved with it keeps working, and the app
-    /// decides what becomes of it (a note gone takes the text as one of its own).
+    /// found, untitled: it stays the one its widget was pointed at.
     func entities(for identifiers: [String]) async throws -> [NibNote] {
         let known = all
         return identifiers.compactMap { id in
@@ -53,13 +52,5 @@ struct NibNoteQuery: EntityQuery {
         }
     }
     func suggestedEntities() async throws -> [NibNote] { all }
-}
-
-/// What Append to a note offers: the same, less those that can't be added to.
-@available(iOS 16, *)
-struct NibNotesToAddTo: DynamicOptionsProvider {
-    func results() async throws -> [NibNote] {
-        (NibSnapshot.read()?.notes ?? []).filter { !$0.readOnly }.map { NibNote(id: $0.id, title: $0.title, pinned: $0.pinned) }
-    }
 }
 #endif

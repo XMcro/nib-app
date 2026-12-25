@@ -684,7 +684,7 @@ export function Settings({
         {/* Only in the app. Which documents are checked is chosen in the
             palette; which rules run is chosen here. Without Plus it counts. */}
         {nativeApp && features.styleCheck && (
-          <Group title="Style check" foot={`Checked on this device. Turn it on for a document with Check style in Commands.${plus ? '' : ' It counts what it finds; Nib Plus underlines each one.'}`}>
+          <Group title="Style check" foot={`Checked on this device. To turn it on, open a note or page and choose Writing tools… → Check style in its ••• menu.${plus ? '' : ' It counts what it finds; Nib Plus underlines each one.'}`}>
             {RULES.map((rule) => (
               <label key={rule.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2.5 text-[14.5px]">
                 <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={rulesOn().has(rule.id)} onChange={(event) => setRule(rule.id, event.target.checked)} />

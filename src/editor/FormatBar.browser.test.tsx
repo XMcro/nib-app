@@ -30,7 +30,12 @@ async function focus() {
     editor!.commands.focus('end')
     editor!.view.dom.focus()
   })
-  await waitFor(() => expect(screen.getByRole('toolbar', { name: 'Formatting' })).toBeTruthy())
+  const bar = await screen.findByRole('toolbar', { name: 'Formatting' })
+  // Up only once it has risen. A click waits for what it presses to stop
+  // moving, and on a loaded machine the bar can sit still a frame or two
+  // before it starts: pressed there, just below the screen, the click missed
+  // it and took the focus from the text (2026-12-19).
+  await Promise.all(bar.getAnimations().map((animation) => animation.finished))
 }
 
 /** Lines enough to scroll, in a scroller as App's, and the keyboard watched (lib/keyboard). The text hasn't focus yet. */
@@ -371,8 +376,6 @@ describe('the keys always on the bar', () => {
   it('keep the text in focus when one that can’t be used is pressed', async () => {
     mount()
     await focus()
-    // Forced, the click doesn't wait for the bar to finish rising.
-    await Promise.all(document.getAnimations().map((animation) => animation.finished))
     await userEvent.click(key('Undo'), { force: true })
     expect(editorFocused()).toBe(true)
   })

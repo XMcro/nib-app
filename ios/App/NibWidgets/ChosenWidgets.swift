@@ -25,7 +25,7 @@ struct Pick: TimelineEntry {
 private let sample = NibSnapshot.Snapshot(
     day: "", words: 0, goal: 0, streakDay: "", streak: 0,
     books: [NibSnapshot.Book(folder: "", title: "The Lighthouse Keeper", words: 41_200, goal: 80_000, deadline: nil)],
-    notes: [NibSnapshot.Note(id: "", kind: "note", title: "The Lighthouse Keeper", lines: "Every evening at six, Mara climbed the ninety-one steps with a tin of oil and a notebook.\nThe light did not need her.", pinned: true, readOnly: false)],
+    notes: [NibSnapshot.Note(id: "", kind: "note", title: "The Lighthouse Keeper", lines: "Every evening at six, Mara climbed the ninety-one steps with a tin of oil and a notebook.\nThe light did not need her.", pinned: true)],
     locked: false
 )
 

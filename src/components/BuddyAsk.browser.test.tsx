@@ -43,7 +43,7 @@ describe('a conversation with the writing buddy', () => {
     expect(says().getByText('how do I lock a note')).toBeTruthy()
     expect((field() as HTMLInputElement).value).toBe('')
     expect((await answer()).getAttribute('aria-label')).toBe('How do I lock a note?')
-    expect((await answer()).textContent).toMatch(/choose Lock this note in Commands/)
+    expect((await answer()).textContent).toMatch(/choose Lock this note… in the ••• menu/)
     expect(says().getByText(/^Found among [\d,]+ written answers, on this device$/)).toBeTruthy()
     await userEvent.click(within(says().getByRole('group', { name: 'Ask next' })).getByRole('button', { name: 'How do I take the lock off a note?' }))
     expect((await answer()).getAttribute('aria-label')).toBe('How do I take the lock off a note?')
@@ -248,7 +248,7 @@ describe('a conversation with the writing buddy', () => {
     const words = [...shown.querySelectorAll<HTMLElement>('.nib-buddy-word')]
     expect(words.length).toBeGreaterThan(5)
     expect(words.map((word) => Number(word.style.getPropertyValue('--w')))).toEqual(words.map((_, index) => index))
-    expect(shown.textContent).toMatch(/choose Lock this note in Commands/)
+    expect(shown.textContent).toMatch(/choose Lock this note… in the ••• menu/)
   })
 
   it('has the buddy think as a question’s typed, nod at an answer, and not at what it doesn’t know', async () => {

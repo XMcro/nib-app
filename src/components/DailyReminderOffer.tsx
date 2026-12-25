@@ -3,7 +3,7 @@ import { DEFAULT_TIME } from '../lib/dailyReminder'
 import { macApp } from '../lib/platform'
 import { ReminderError } from '../lib/reminders'
 import { MacTime } from './MacTime'
-import { Sheet } from './Sheet'
+import { SMALL_ALERT, SMALL_ROW, SmallIcon, SmallSheet } from './SmallSheet'
 
 /**
  * The daily reminder (lib/dailyReminder), offered once, as the first stamp's
@@ -17,57 +17,53 @@ export function DailyReminderOffer({ onSet, onDecline, onClose }: { onSet: (time
   const [busy, setBusy] = useState(false)
   const remind = useRef<HTMLButtonElement>(null)
 
+  /** Whether it was set: its moment plays only then (components/SmallMoments). */
   async function set() {
     setBusy(true)
     setMessage('')
     try {
       await onSet(time)
+      return true
     } catch (error) {
       setMessage(error instanceof ReminderError ? error.message : 'Couldn’t set the reminder.')
       setBusy(false)
+      return false
     }
   }
 
   return (
-    <Sheet label="A reminder to write" onClose={onClose} unasked focus={remind} focusOnTouch className="nib-pop h-fit w-[min(360px,90vw)] rounded-lg border border-line bg-paper p-4">
-      <div className="text-[14px] font-medium">A reminder to write?</div>
-      <p className="mt-2 text-[12px] leading-[1.5] text-muted">
-        A notification at this time on each day your pack is still waiting, so a day’s stamps don’t slip by. On this device only. It’s in Settings, under
-        Goals, to change.
-      </p>
-      <label className="mt-3 flex items-center justify-between gap-3 rounded-md border border-line px-2 py-1.5">
-        <span className="text-[12px] font-medium">Each day at</span>
+    <SmallSheet
+      title="A reminder to write?"
+      label="A reminder to write"
+      picture={<SmallIcon kind="bell" />}
+      yes={{ label: 'Remind me', moment: 'reminder', onClick: set, disabled: busy || !time, ref: remind }}
+      no={{ label: 'Not now', onClick: onDecline }}
+      where="It’s in Settings, under Goals, to change."
+      onClose={onClose}
+      unasked
+      focus={remind}
+    >
+      <p className="mt-2">A notification at this time on each day your pack is still waiting, so a day’s stamps don’t slip by. On this device only.</p>
+      <label data-row className={SMALL_ROW}>
+        <span className="font-medium text-ink">Each day at</span>
         {/* The Mac's wheel isn't allowed there and ended Nib (components/MacTime). */}
         {macApp ? (
-          <MacTime defaultValue={time} onChange={setTime} label="Remind me at" className="bg-transparent text-right text-[12px] text-ink outline-none" />
+          <MacTime defaultValue={time} onChange={setTime} label="Remind me at" className="bg-transparent text-right text-[14px] font-semibold text-ink outline-none" />
         ) : (
           <input
             type="time"
             value={time}
             onChange={(event) => setTime(event.target.value)}
             aria-label="Remind me at"
-            className="bg-transparent text-right text-[12px] text-ink outline-none pointer-coarse:text-[16px]"
+            className="bg-transparent text-right text-[14px] font-semibold text-ink outline-none pointer-coarse:text-[16px]"
           />
         )}
       </label>
       {message && (
-        <p role="alert" className="mt-2 text-[12px] text-ink">
+        <p role="alert" className={SMALL_ALERT}>
           {message}
         </p>
       )}
-      <div className="mt-3 flex items-center justify-end gap-4">
-        <button onClick={onDecline} className="nib-tap cursor-pointer text-[12px] text-muted hover:text-ink">
-          Not now
-        </button>
-        <button
-          ref={remind}
-          disabled={busy || !time}
-          onClick={() => void set()}
-          className="nib-tap cursor-pointer rounded-md bg-ink px-3 py-1.5 text-[12px] font-medium text-paper disabled:opacity-50"
-        >
-          Remind me
-        </button>
-      </div>
-    </Sheet>
+    </SmallSheet>
   )
 }

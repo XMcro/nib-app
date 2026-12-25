@@ -10,7 +10,7 @@ import WidgetKit
 /// reuses each capture's id for its note, saves nothing twice.
 ///
 /// It leaves the widgets what they show (NibSnapshot.swift), and passes on
-/// nib:// links (widgets, Shortcuts), which Capacitor's
+/// nib:// links (widgets), which Capacitor's
 /// scene proxy announces when one opens the app. A link that cold-launches
 /// Nib arrives before the page is listening, so it is held until it is heard.
 @objc(NibInboxPlugin)
