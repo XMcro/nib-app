@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Features · Nib - Private Notes</title>
-<meta name="description" content="Notes, pages and whole books in Nib: writing groups, index cards, to-dos, Inkwell writing help and import from 12 apps, on iPhone, iPad and Mac.">
+<title>Notes and book writing app for iPhone, iPad and Mac · Nib</title>
+<meta name="description" content="Take notes, plan chapters on index cards and write a whole book. To-dos, writing groups, writing help with no AI, and import from 12 apps.">
 <link rel="canonical" href="https://nibprivacy.com/features/">
 <meta name="theme-color" content="#F4F2ED">
 <meta name="apple-itunes-app" content="app-id=6815422995">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Nib - Private Notes">
-<meta property="og:title" content="Features · Nib - Private Notes">
-<meta property="og:description" content="Notes, pages and whole books in Nib: writing groups, index cards, to-dos, Inkwell writing help and import from 12 apps, on iPhone, iPad and Mac.">
+<meta property="og:title" content="Notes and book writing app for iPhone, iPad and Mac · Nib">
+<meta property="og:description" content="Take notes, plan chapters on index cards and write a whole book. To-dos, writing groups, writing help with no AI, and import from 12 apps.">
 <meta property="og:url" content="https://nibprivacy.com/features/">
 <meta property="og:image" content="https://nibprivacy.com/assets/img/nib-icon.png">
 <link rel="icon" type="image/png" href="/assets/img/nib-icon.png">
@@ -237,6 +237,64 @@ p{margin:0}
 .lineup{padding-bottom:4%}
 .lineup .lp{width:37%;bottom:-3%}
 .lineup .lph{bottom:-3%}
+/* import picture: ink runs from each app into Nib */
+.ink{grid-template-columns:300px 1fr 180px}
+.ink .imf-src,.ink .imf-dst{position:relative;z-index:2}
+.ink .imf-dst b{position:absolute;left:0;right:0;top:100%}
+a.aptile{text-decoration:none;color:#141210;-webkit-tap-highlight-color:transparent}
+a.aptile:focus-visible{border-radius:18px}
+a.aptile:active{scale:.985}
+.aptile small{display:block;margin-top:2px;font-size:14px;line-height:1.3;color:#5A554D}
+.aptile .go{margin-left:auto;font-size:17px;color:#5A554D;transition:translate .35s var(--ease)}
+a.aptile:hover .go{translate:3px 0}
+.inks{position:relative;z-index:1;align-self:stretch;margin:0 -32px 0 -1px;pointer-events:none}
+.inks svg{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
+.inks path{fill:none;stroke:#141210;stroke-width:2.6;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.inks .way path{stroke:rgba(20,18,16,.55);stroke-width:1.6;stroke-dasharray:1 7;transition:stroke .4s var(--ease),stroke-width .4s var(--ease)}
+.inks .dry,.inks .run,.inks .drop{position:absolute;top:0;left:0;width:100%;height:100%}
+.inks .drop{opacity:0}
+.inks .drop i{position:absolute;left:-5.5px;top:-5.5px;width:11px;height:11px;border-radius:50%;background:#141210}
+.inks .l1{--n:0;--y:8.56%;--d:35.04%;--k:28deg}
+.inks .l2{--n:1;--y:29.28%;--d:17.52%;--k:15deg}
+.inks .l3{--n:2;--y:50%;--d:0%;--k:0deg}
+.inks .l4{--n:3;--y:70.72%;--d:-17.52%;--k:-15deg}
+.inks .l5{--n:4;--y:91.44%;--d:-35.04%;--k:-28deg}
+.ink:has(.aptile:nth-child(1):focus-visible) .way path:nth-child(1),.ink:has(.aptile:nth-child(2):focus-visible) .way path:nth-child(2),.ink:has(.aptile:nth-child(3):focus-visible) .way path:nth-child(3),.ink:has(.aptile:nth-child(4):focus-visible) .way path:nth-child(4),.ink:has(.aptile:nth-child(5):focus-visible) .way path:nth-child(5){stroke:#141210;stroke-width:2.6}
+@media (hover:hover){.ink:has(.aptile:nth-child(1):hover) .way path:nth-child(1),.ink:has(.aptile:nth-child(2):hover) .way path:nth-child(2),.ink:has(.aptile:nth-child(3):hover) .way path:nth-child(3),.ink:has(.aptile:nth-child(4):hover) .way path:nth-child(4),.ink:has(.aptile:nth-child(5):hover) .way path:nth-child(5){stroke:#141210;stroke-width:2.6}}
+/* on a phone the cards stay beside Nib, so the ink runs there too */
+@media (max-width:760px){
+.ink{grid-template-columns:168px 1fr 76px;gap:0;margin:0 -8px}
+.ink+.imf-more{margin-left:-8px}
+.ink .imf-src{gap:12px}
+.ink .aptile{height:58px;padding:8px 8px 8px 9px;gap:8px;border-radius:15px}
+.ink .aptile .ai,.ink .aptile .ai img{width:36px;height:36px}
+.ink .aptile b{display:block;font-size:14px;line-height:1.3}
+.ink .aptile small{margin-top:1px;font-size:13px}
+.ink .aptile .go{display:none}
+.ink .imf-dst{order:0}
+.ink .imf-dst img{width:76px;height:76px;border-radius:18px;box-shadow:0 16px 32px rgba(20,18,16,.28)}
+.ink .imf-dst b{margin-top:10px;font-size:15px}
+.inks{margin-right:-8px}
+.inks .drop i{left:-4.5px;top:-4.5px;width:9px;height:9px}
+.inks .l1{--k:68deg}.inks .l2{--k:52deg}.inks .l4{--k:-52deg}.inks .l5{--k:-68deg}
+}
+@media (max-width:350px){.ink{grid-template-columns:150px 1fr 66px}.ink .aptile .ai,.ink .aptile .ai img{width:28px;height:28px}.ink .aptile b{font-size:13px}.ink .aptile small{font-size:12px}.ink .imf-dst img{width:66px;height:66px;border-radius:15px}}
+@media (prefers-reduced-motion:no-preference){
+.inks .dry{animation:ink-dry 7.6s linear calc(var(--n)*.19s) infinite both}
+.inks .run{animation:ink-run 7.6s linear calc(var(--n)*.38s) infinite both}
+.inks .drop{animation:ink-drop 7.6s linear calc(var(--n)*.38s) infinite both,ink-show 7.6s linear calc(var(--n)*.38s) infinite both}
+.inks .drop i{animation:ink-lean 7.6s linear calc(var(--n)*.38s) infinite both}
+.ink .aptile .ai{animation:ink-hop 7.6s linear infinite both}
+.ink .aptile:nth-child(2) .ai{animation-delay:0.38s}.ink .aptile:nth-child(3) .ai{animation-delay:0.76s}.ink .aptile:nth-child(4) .ai{animation-delay:1.14s}.ink .aptile:nth-child(5) .ai{animation-delay:1.52s}
+.ink .imf-dst img{animation:ink-nib 7.6s linear infinite both}
+@keyframes ink-run{0%,4.61%,80.13%,100%{clip-path:inset(0 100% 0 0)}5.59%{clip-path:inset(0 98.39% 0 0)}6.58%{clip-path:inset(0 96.37% 0 0)}7.57%{clip-path:inset(0 92.7% 0 0)}8.55%{clip-path:inset(0 87.25% 0 0)}9.54%{clip-path:inset(0 79.39% 0 0)}10.53%{clip-path:inset(0 69.49% 0 0)}11.51%{clip-path:inset(0 58.5% 0 0)}12.5%{clip-path:inset(0 47.66% 0 0)}13.49%{clip-path:inset(0 37.81% 0 0)}14.47%{clip-path:inset(0 29.22% 0 0)}15.46%{clip-path:inset(0 21.98% 0 0)}16.45%{clip-path:inset(0 16.07% 0 0)}17.43%{clip-path:inset(0 11.32% 0 0)}18.42%{clip-path:inset(0 7.6% 0 0)}19.41%{clip-path:inset(0 4.62% 0 0)}20.39%{clip-path:inset(0 2.49% 0 0)}21.38%{clip-path:inset(0 1.03% 0 0)}22.37%{clip-path:inset(0 0.05% 0 0)}23.36%,24.34%,80%{clip-path:inset(0 0% 0 0)}}
+@keyframes ink-dry{0%,100%{clip-path:inset(0 0 0 0%)}57.24%{clip-path:inset(0 0 0 0%);animation-timing-function:cubic-bezier(.5,0,.6,1)}72.37%,99.87%{clip-path:inset(0 0 0 100%)}}
+@keyframes ink-drop{0%,4.61%{transform:translate(0%,calc(var(--y) + var(--d)*0))}5.59%{transform:translate(0.91%,calc(var(--y) + var(--d)*0.0001))}6.58%{transform:translate(2.93%,calc(var(--y) + var(--d)*0.0014))}7.57%{transform:translate(6.6%,calc(var(--y) + var(--d)*0.0073))}8.55%{transform:translate(12.05%,calc(var(--y) + var(--d)*0.0254))}9.54%{transform:translate(19.91%,calc(var(--y) + var(--d)*0.0741))}10.53%{transform:translate(29.81%,calc(var(--y) + var(--d)*0.1793))}11.51%{transform:translate(40.8%,calc(var(--y) + var(--d)*0.3544))}12.5%{transform:translate(51.64%,calc(var(--y) + var(--d)*0.5599))}13.49%{transform:translate(61.49%,calc(var(--y) + var(--d)*0.7318))}14.47%{transform:translate(70.08%,calc(var(--y) + var(--d)*0.8475))}15.46%{transform:translate(77.32%,calc(var(--y) + var(--d)*0.9174))}16.45%{transform:translate(83.23%,calc(var(--y) + var(--d)*0.957))}17.43%{transform:translate(87.98%,calc(var(--y) + var(--d)*0.9788))}18.42%{transform:translate(91.7%,calc(var(--y) + var(--d)*0.9902))}19.41%{transform:translate(94.68%,calc(var(--y) + var(--d)*0.9961))}20.39%{transform:translate(96.81%,calc(var(--y) + var(--d)*0.9986))}21.38%{transform:translate(98.27%,calc(var(--y) + var(--d)*0.9996))}22.37%{transform:translate(99.25%,calc(var(--y) + var(--d)*0.9999))}23.36%,24.34%,100%{transform:translate(100%,calc(var(--y) + var(--d)*1))}}
+@keyframes ink-show{0%,4.61%,24.34%,100%{opacity:0}6.71%,22.5%{opacity:1}}
+@keyframes ink-lean{0%,23.03%,100%{transform:rotate(0deg) scale(1,1)}4.61%{transform:rotate(0deg) scale(1,1);animation-timing-function:ease-in-out}11.97%{transform:rotate(var(--k)) scale(1.45,.94);animation-timing-function:ease-in-out}}
+@keyframes ink-hop{0%,10.13%,100%{transform:translateY(0)}1.18%{transform:translateY(0);animation-timing-function:ease-out}4.08%{transform:translateY(-3px);animation-timing-function:cubic-bezier(.16,1,.3,1)}}
+@keyframes ink-nib{0%,24.34%,29.34%,34.34%,39.34%,44.34%,88.82%,100%{transform:scale(1)}20%,25%,30%,35%,40%{transform:scale(1);animation-timing-function:cubic-bezier(.16,1,.3,1)}21.71%,26.71%,31.71%,36.71%,41.71%{transform:scale(1.035);animation-timing-function:ease-out}75.66%{transform:scale(1);animation-timing-function:ease-out}79.08%{transform:scale(.955);animation-timing-function:ease-out}83.82%{transform:scale(1.03);animation-timing-function:ease-out}}
+}
 </style>
 </head>
 <body>
@@ -356,10 +414,9 @@ p{margin:0}
 <h2 class="serif" style="font-size: 52px; line-height: 1.02; color: #141210">Bring your notes with you.</h2>
 <p style="margin: 18px auto 0; font-size: 18px; line-height: 1.55; color: #3A3630; max-width: 560px">In Settings → Import &amp; export, choose Import notes, then the export or backup your app makes. Markdown export and your backup stay free, always.</p>
 </div>
-<div style="margin-top: 64px"><div class="imf">
-<div class="imf-src stag"><div class="aptile"><span class="ai"><img src="/assets/img/icon-apple-notes.png" alt="Apple Notes app icon"></span><b>Apple Notes</b></div><div class="aptile"><span class="ai"><img src="/assets/img/icon-google-keep.png" alt="Google Keep app icon"></span><b>Google Keep</b></div><div class="aptile"><span class="ai"><img src="/assets/img/icon-obsidian.png" alt="Obsidian app icon"></span><b>Obsidian</b></div><div class="aptile"><span class="ai"><img src="/assets/img/icon-evernote.png" alt="Evernote app icon"></span><b>Evernote</b></div></div>
-<svg class="imf-svg" viewBox="0 0 260 352" preserveAspectRatio="none" aria-hidden="true"><path d="M0 38 C 120 38, 140 176, 260 176" fill="none" stroke="rgba(20,18,16,.18)" stroke-width="1.5" vector-effect="non-scaling-stroke"></path><path class="flow" d="M0 38 C 120 38, 140 176, 260 176" fill="none" stroke="#141210" stroke-width="2" stroke-dasharray="2 18" stroke-linecap="round" opacity=".55" vector-effect="non-scaling-stroke"></path><path d="M0 130 C 120 130, 140 176, 260 176" fill="none" stroke="rgba(20,18,16,.18)" stroke-width="1.5" vector-effect="non-scaling-stroke"></path><path class="flow" d="M0 130 C 120 130, 140 176, 260 176" fill="none" stroke="#141210" stroke-width="2" stroke-dasharray="2 18" stroke-linecap="round" opacity=".55" vector-effect="non-scaling-stroke"></path><path d="M0 222 C 120 222, 140 176, 260 176" fill="none" stroke="rgba(20,18,16,.18)" stroke-width="1.5" vector-effect="non-scaling-stroke"></path><path class="flow" d="M0 222 C 120 222, 140 176, 260 176" fill="none" stroke="#141210" stroke-width="2" stroke-dasharray="2 18" stroke-linecap="round" opacity=".55" vector-effect="non-scaling-stroke"></path><path d="M0 314 C 120 314, 140 176, 260 176" fill="none" stroke="rgba(20,18,16,.18)" stroke-width="1.5" vector-effect="non-scaling-stroke"></path><path class="flow" d="M0 314 C 120 314, 140 176, 260 176" fill="none" stroke="#141210" stroke-width="2" stroke-dasharray="2 18" stroke-linecap="round" opacity=".55" vector-effect="non-scaling-stroke"></path></svg>
-<span class="imf-arrow" aria-hidden="true" style="display: none">↓</span>
+<div style="margin-top: 64px"><div class="imf ink">
+<div class="imf-src stag"><a class="aptile" href="/apple-notes/"><span class="ai"><img src="/assets/img/icon-apple-notes.png" alt=""></span><b>Apple Notes</b><span class="go" aria-hidden="true">→</span></a><a class="aptile" href="/google-keep/"><span class="ai"><img src="/assets/img/icon-google-keep.png" alt=""></span><b>Google Keep</b><span class="go" aria-hidden="true">→</span></a><a class="aptile" href="/obsidian/"><span class="ai"><img src="/assets/img/icon-obsidian.png" alt=""></span><b>Obsidian</b><span class="go" aria-hidden="true">→</span></a><a class="aptile" href="/evernote/"><span class="ai"><img src="/assets/img/icon-evernote.png" alt=""></span><b>Evernote</b><span class="go" aria-hidden="true">→</span></a><a class="aptile" href="/notion/"><span class="ai"><img src="/assets/img/icon-notion.png" alt=""></span><span><b>Notion</b><small>As Markdown</small></span><span class="go" aria-hidden="true">→</span></a></div>
+<div class="inks" aria-hidden="true"><svg class="way" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 8.56C46 8.56 50 43.6 100 43.6"></path><path d="M0 29.28C46 29.28 50 46.8 100 46.8"></path><path d="M0 50C46 50 50 50 100 50"></path><path d="M0 70.72C46 70.72 50 53.2 100 53.2"></path><path d="M0 91.44C46 91.44 50 56.4 100 56.4"></path></svg><span class="dry l1"><span class="run"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 8.56C46 8.56 50 43.6 100 43.6"></path></svg></span></span><span class="dry l2"><span class="run"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 29.28C46 29.28 50 46.8 100 46.8"></path></svg></span></span><span class="dry l3"><span class="run"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 50C46 50 50 50 100 50"></path></svg></span></span><span class="dry l4"><span class="run"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 70.72C46 70.72 50 53.2 100 53.2"></path></svg></span></span><span class="dry l5"><span class="run"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0 91.44C46 91.44 50 56.4 100 56.4"></path></svg></span></span><span class="drop l1"><i></i></span><span class="drop l2"><i></i></span><span class="drop l3"><i></i></span><span class="drop l4"><i></i></span><span class="drop l5"><i></i></span></div>
 <div class="imf-dst zin"><img src="/assets/img/nib-icon.png" alt="Nib app icon"><b>Nib</b></div>
 </div>
 <p class="imf-more rv">And 8 more apps, plus Markdown files and Word documents.</p></div>
@@ -425,7 +482,7 @@ p{margin:0}
 </nav>
 </div>
 <div style="margin-top: 56px; border-top: 1px solid #E2DDD2; padding-top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 24px; font-size: 14px; color: #5A554D">
-<span style="display: flex; flex-direction: column; justify-content: center; min-height: 44px">© 2027 Andrew Neitsch. All rights reserved.<small style="font-size: 12px; color: #8A847A">Other apps’ names and icons belong to their makers. Obsidian logo © Obsidian, CC BY 4.0.</small></span>
+<span style="display: flex; flex-direction: column; justify-content: center; min-height: 44px">© 2027 Andrew Neitsch. All rights reserved.<small style="font-size: 12px; color: #8A847A">Other apps’ names and icons belong to their makers. Nib isn’t affiliated with or endorsed by any of them. Evernote is a trademark of Bending Spoons US Inc.</small></span>
 <nav aria-label="Legal" style="display: flex; flex-wrap: wrap; gap: 0 22px">
 <a href="/privacy/" class="quiet" style="color: #5A554D; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px">Privacy Policy</a>
 <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" class="quiet" style="color: #5A554D; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px">Terms of Use</a>
